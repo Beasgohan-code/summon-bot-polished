@@ -8,6 +8,7 @@
   <meta name="description" content="SUMMON — your waifu album, shop, market and games." />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./theme.css" />
 </head>
 <body>
   <header class="topbar">
@@ -17,6 +18,7 @@
       <div class="sub" id="userSub">waifu collector</div>
     </div>
     <div class="balance" id="balancePill">🪙 0</div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">☾</button>
   </header>
 
   <div id="demoBanner" class="demo hidden">👀 Demo preview — open from Telegram for your real album.</div>
@@ -166,5 +168,6 @@
   <footer class="app-footer">SUMMON · collect · discover · summon</footer>
   <div id="toast" class="toast hidden"></div>
   <script src="./app.js"></script>
+  <script src="./theme.js"></script>
 </body>
 </html>

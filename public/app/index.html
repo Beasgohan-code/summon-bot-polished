@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fiona ✦ Waifu Album</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="avatar" id="avatar">✨</div>
+    <div class="who">
+      <div class="name"><span id="userName">Collector</span> <span id="premiumBadge" class="badge hidden">👑</span></div>
+      <div class="sub" id="userSub">waifu collector</div>
+    </div>
+    <div class="balance" id="balancePill">🪙 0</div>
+  </header>
+
+  <div id="demoBanner" class="demo hidden">👀 Demo preview — open from Telegram for your real album.</div>
+
+  <main>
+    <!-- HOME -->
+    <section class="view active" id="view-home">
+      <div class="hero">
+        <div class="hero-art" id="heroArt">🌸</div>
+        <div>
+          <h1 id="heroTitle">Welcome to Fiona</h1>
+          <p id="heroText">Chat in a group until a character spawns — type its exact name to claim the card.</p>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><b id="statCards">0</b><span>Cards</span></div>
+        <div class="stat"><b id="statUnique">0</b><span>Unique</span></div>
+        <div class="stat"><b id="statStreak">0</b><span>Streak 🔥</span></div>
+        <div class="stat"><b id="statClaims">0</b><span>Catches</span></div>
+      </div>
+
+      <button class="cta" id="dailyBtn">📅 Claim daily <span id="dailyHint"></span></button>
+      <p class="hint" id="dailyNote">Come back every day — streaks pay bonus coins.</p>
+
+      <h2>🎴 How to play</h2>
+      <ol class="how">
+        <li>Send ~100 messages in a group that has Fiona.</li>
+        <li>A character spawns — read the card, maybe tap <b>Hint</b>.</li>
+        <li>Type its <b>exact name</b> fast. First correct guess wins it!</li>
+        <li>Trade, auction and gift extras with <code>/gift</code>, <code>/trade</code>, <code>/auction</code>.</li>
+      </ol>
+    </section>
+
+    <!-- COLLECTION -->
+    <section class="view" id="view-collection">
+      <div class="row">
+        <input id="search" type="search" placeholder="🔎 Search name or series…" autocomplete="off" />
+      </div>
+      <div class="chips" id="rarityChips"></div>
+      <p class="hint" id="collectionMeta"></p>
+      <div class="grid" id="collectionGrid"></div>
+      <div class="empty hidden" id="collectionEmpty">No cards match that filter yet.<br />Catch one in a group to get started 🎴</div>
+    </section>
+
+    <!-- SHOP -->
+    <section class="view" id="view-shop">
+      <h2>🛍️ Shop <span class="muted" id="shopNote"></span></h2>
+      <p class="hint">Pick a rarity — you receive a random character of it, instantly.</p>
+      <div id="shopList"></div>
+    </section>
+
+    <!-- MARKET -->
+    <section class="view" id="view-market">
+      <h2>🏷️ Player market</h2>
+      <div id="marketList" class="list"></div>
+      <h2>🔨 Live auctions</h2>
+      <div id="auctionList" class="list"></div>
+      <p class="hint">Buy/bid from the bot chat with the buttons under /market and /auction (they're escrowed &amp; safe).</p>
+    </section>
+
+    <!-- TOP -->
+    <section class="view" id="view-top">
+      <h2>🏆 Richest collectors</h2>
+      <div id="topList" class="list"></div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="home" class="active">🏠<span>Home</span></button>
+    <button data-view="collection">🎴<span>Album</span></button>
+    <button data-view="shop">🛍️<span>Shop</span></button>
+    <button data-view="market">🏷️<span>Market</span></button>
+    <button data-view="top">🏆<span>Top</span></button>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Local development secrets for `wrangler dev` (copy to .dev.vars, never commit).
+# Production: use `npx wrangler secret put <NAME>` instead.
+
+BOT_TOKEN=
+WEBHOOK_SECRET=
+OWNER_ID=
+
+# Optional:
+# SETUP_SECRET=
+# SUPPORT_URL=
+# LOG_CHANNEL_ID=
+# PREMIUM_CHAT_ID=
+# BUTTON_EMOJI_ID=
+# WEBAPP_URL=

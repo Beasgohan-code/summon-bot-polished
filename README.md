@@ -1,85 +1,153 @@
-# Summon
+# ✨ Fiona — Waifu Collector (Serverless)
 
-Telegram group collector. Characters spawn after a run of chat messages. The first person to type the exact name keeps the card. Coins, a shop, a market, auctions, streaks, and Telegram Stars sit on top of that loop.
+A complete rewrite of the Fiona/Summon waifu collector as a **true serverless
+Telegram bot**: no VPS, no polling, no background process, nothing to keep
+alive. Telegram wakes a Cloudflare Worker for each update, D1 (Cloudflare's
+SQLite) holds the game, and a 5-minute Cron Trigger settles auctions.
 
-Aiogram 3.31 talks to Bot API 10.3. Kurigram is an optional MTProto client started with `no_updates`, so it never races Aiogram for `getUpdates`.
+> **Old world:** one always-on Python process (aiogram/pyrogram + Mongo +
+> Postgres + on-disk art + ping loops + supervisor).
+> **This world:** `wrangler deploy` and you're done. The Worker sleeps
+> between updates and costs $0 on the free tier for normal group traffic.
 
-## Run
+## What's inside
 
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-# fill BOT_TOKEN and OWNER_ID
-python -m summon_bot
-```
-
-With `WEBHOOK_URL` empty, the process long-polls and also serves `/health` and `/app/` on `PORT` for a later public deploy. Set `WEBAPP_URL` to that public HTTPS origin so the album button appears. Telegram only opens Mini Apps from a public URL.
-
-PostgreSQL is used when `DATABASE_URL` (or `POSTGRES_URL`) answers. If that URL is missing or the server refuses the connection, game data falls back to `data/summon.db`. MongoDB (`MONGO_URI` or `MONGO_DB_URL`) only mirrors the log. If Mongo is missing or down, the bot keeps running on SQL.
-
-Set `LOG_CHANNEL_ID` (also accepted as `LOGGER_ID` or `LOGIC_CHANNEL_ID`) to a channel where the bot can post. Starts, group add and leave, new members, gifts, bans, mutes, backups, and cleanups go there as rich messages built with [richgram](https://github.com/Badmunda05/richgram). Optional heartbeats use `HEARTBEAT_MINUTES`.
-
-Empty accounts with no cards, no claims, no shop or auction activity, and no visit for `INACTIVE_DAYS` (default 30) are removed in batches of `INACTIVE_BATCH` (default 200). The owner account is never removed. Set `INACTIVE_DAYS=0` to turn cleanup off.
-
-Keep-alive works the same way as a free-host music bot: the process binds `PORT` and serves `GET /health` and `GET /ping`. Every `KEEPALIVE_SECONDS` (default 300) it pings itself. If `KEEPALIVE_URL` is empty it uses `RENDER_EXTERNAL_URL/ping`, then `RAILWAY_PUBLIC_DOMAIN`, then `http://127.0.0.1:$PORT/ping`. `python ping_server.py` is the same loop as a separate process. `supervisor.py` restarts the bot after a crash.
-
-The watchdog starts with the bot: scheduled SQLite or `pg_dump` backups, purge of inactive empty accounts (`INACTIVE_DAYS`), and an optional log-channel heartbeat (`HEARTBEAT_MINUTES`).
-
-Backups land in `data/backups/` on a schedule (`BACKUP_INTERVAL_HOURS`). Owner can run `/backup` anytime. Inactive empty accounts purge when `INACTIVE_DAYS` is greater than zero.
-
-The Mini App under `/app/` uses HTML, CSS, Three.js card orbit, and Anime.js taps. Set `WEBAPP_URL` to your public HTTPS origin.
-
-```bash
-sudo cp summon-bot.service.example /etc/systemd/system/summon-bot.service
-sudo systemctl enable --now summon-bot
-```
-
-`supervisor.py` restarts after a crash. Leave `AUTO_RESTART_MINUTES=0`.
-
-## Play
-
-In a group, chat until a portrait appears, then type the name. The hint button under the portrait spends coins and answers only you.
-
-| Command | What it does |
+| Area | Highlights |
 | --- | --- |
-| /collection /hmode /fav /profile | Album, rarity filter, favorite, profile card |
-| /daily /spin /quests /streak /achievements | Coins and goals |
-| /shop /market /sell /auction /bid | Buy, list, and bid |
-| /gift /pay /redeem | Move cards and coins (gift notifies receiver in DM) |
-| /search /check /nguess /top | Lookup, quiz, leaderboard |
-| /premium /vault | Stars invoice and paid-media pull |
-| /ban /unban /warn /warns /setwarns /kick /mute /purge /lock /setwelcome /groups | Admin, sudo, and owner tools |
-| /owner /gencode /broadcast /stars /refund /sublink /backup | Owner tools |
+| 🎴 Catch loop | Message-count spawns per group, exact-name catches, alias support, Fiona-style hint masks (`G__u`), spawn timers (`/checkspawn`) |
+| 🎒 Album | Fiona/Summon layout — copies counted, grouped by series with owned/total, rarity filter grid, pagination, favourites |
+| 💰 Economy | Balance, daily + streaks (48h grace), dice spin, daily quests, badges, leaderboards |
+| 🏷️ Trading | Shop (Premium −10%), player market, escrowed auctions with anti-snipe + quick/custom bids, gifts, coin payments, card-for-card trades |
+| 👑 Premium | Silver/Gold/Diamond Telegram Stars tiers (60/120/240 ⭐), verified pre-checkout, idempotent fulfilment, subscription invite links |
+| 🛡️ Staff tools | `/addchar` from photos, spawn/chance control, sudo tiers, ban/mute/warn-with-auto-ban, lock, purge, welcome, tagall |
+| 🕹️ Owner | Live stats panel, code minting with copy-buttons, broadcast, full JSON export, Stars refunds |
+| 📱 Mini App | Telegram-themed album/shop/market UI at `/app/`, signed `initData` auth, same services as the bot |
 
-Group admins, sudo, and the owner can set a join welcome (`{name}`, `{username}`, `{chat}`), purge messages the bot has seen, and lock the chat. Warnings in the log channel read `by actor · chat · target`. At the group's warn limit (default 3) the member is banned. `/groups` is owner-only.
+Every game rule lives once in `src/services.ts` (framework-free, fully
+unit-tested); the Telegram handlers in `src/handlers/` and the Mini App API
+in `src/webapp.ts` are thin adapters over it.
 
-`/addchar` replies to a photo: `Name | Series | Rarity | optional alias`.
+## About the music half
 
-Event rarities (Valentine, Summer, Halloween, Christmas, Celestial, Limited) spawn rarely and are not sold in the shop. Add them with `/addchar` or the built-in cast.
+The original Fiona also played music in voice chats. That part **cannot**
+run serverless — it needs a 24/7 MTProto userbot (`py-tgcalls`) holding an
+audio stream open. A serverless function sleeps between requests by
+design, so voice-chat playback would die after seconds. This rewrite is
+the complete **waifu collector**; if you still want music, run the old
+music bot as a small separate VPS process and keep Fiona-the-collector
+serverless here. Nothing in this codebase fights that split.
 
-## Bot API used on purpose
+## Deploy (Cloudflare, ~5 minutes)
 
-- Ephemeral commands and `receiver_user_id` so balance, album, and hints do not flood the group
-- Rich messages for the menu and help
-- Inline button `style` and optional `icon_custom_emoji_id`
-- `copy_text` on redeem codes
-- Message effects and `setMessageReaction` on a catch
-- `setChatMemberTag` after a mythic catch when the bot can manage tags
-- Stars invoices (`XTR`), `getMyStarBalance`, `refundStarPayment`, `pre_checkout_query`
-- Paid media for `/vault`, granted only from `purchased_paid_media`
-- `createChatSubscriptionInviteLink` when `PREMIUM_CHAT_ID` is set
-- Quiz polls with `correct_option_ids`, description, and `members_only`
-- Inline mode, guest replies via `answerGuestQuery`, and join-request handling for the premium channel
-- WebApp button plus checked Mini App `initData`
-
-Kurigram, when `API_ID` and `API_HASH` are set, resolves public usernames the bot has not seen and checks custom emoji documents. A user `SESSION_STRING` is optional. Do not commit it.
-
-## Checks
+You need: a Telegram bot token from [@BotFather](https://t.me/BotFather),
+and a free Cloudflare account.
 
 ```bash
-python -m unittest tests.test_game
+npm install
+npx wrangler login
+
+# 1 · Create the database and paste the printed database_id into wrangler.toml
+npx wrangler d1 create fiona-waifu
+npx wrangler d1 migrations apply fiona-waifu --remote
+
+# 2 · Secrets (generate the webhook secret with: openssl rand -hex 32)
+npx wrangler secret put BOT_TOKEN
+npx wrangler secret put WEBHOOK_SECRET
+npx wrangler secret put OWNER_ID        # your numeric Telegram id
+
+# 3 · Deploy
+npm run deploy
+
+# 4 · Register the webhook + BotFather command menu + seed the catalogue
+curl -X POST "https://fiona-waifu.<you>.workers.dev/setup" \
+  -H "x-setup-secret: <WEBHOOK_SECRET>"
 ```
 
-Built with [BrainDaemon](https://braindaemon.com)
+Then DM your bot `/start`. In BotFather, optionally set the menu button to
+`https://fiona-waifu.<you>.workers.dev/app/` (Mini App), and set `WEBAPP_URL`
+to the same as a `[vars]` entry in `wrangler.toml` before deploying if you
+want the “Open Mini App” button on `/start`.
+
+Verify anytime: `GET /health` returns `{"ok":true,...}`; your webhook status
+is one call away:
+`https://api.telegram.org/bot<TOKEN>/getWebhookInfo`.
+
+**Local development:**
+
+```bash
+cp .dev.vars.example .dev.vars   # fill BOT_TOKEN etc. for localhost
+npx wrangler d1 migrations apply fiona-waifu --local
+npm run dev                      # http://localhost:8787 (+ /app Mini App)
+```
+
+To receive real updates locally, expose the port with a tunnel
+(`cloudflared tunnel --url localhost:8787`), then hit `/setup` on the
+tunnel URL. Remember to re-run `/setup` against production afterwards.
+
+## Configuration
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `BOT_TOKEN` | ✅ | BotFather token (secret) |
+| `WEBHOOK_SECRET` | ✅ | Random string; Telegram echoes it in `X-Telegram-Bot-Api-Secret-Token` and the Worker rejects anything else (secret) |
+| `OWNER_ID` | ✅ | Your Telegram user id (secret) |
+| `SETUP_SECRET` | – | Guards `/setup`; defaults to `WEBHOOK_SECRET` |
+| `WEBAPP_URL` | – | Public origin + `/app` for the Mini App button |
+| `SUPPORT_URL` | – | “Support” button on `/start` |
+| `LOG_CHANNEL_ID` | – | Channel for start/ban/purchase audit posts (bot must post there) |
+| `PREMIUM_CHAT_ID` | – | Private channel for `/sublink` Stars subscription invites |
+| `BUTTON_EMOJI_ID` | – | Custom emoji id shown on main menu buttons |
+
+See `.env.example` for the same list as a template.
+
+## Bot UI
+
+- **`/start`** opens one panel: styled primary/green buttons, custom-emoji
+  icon support, Mini App + add-to-group + support buttons. Fiona's
+  signature `⏳ Loading… → ⚡ Connecting… → 🚀 Ready!` flash plays first.
+- **Navigation edits in place** (`nav:*` callbacks) — collection, wallet,
+  shop, market, auctions, top, premium, help — no message flooding.
+- **Spawn cards** carry rarity + series hints and a 💡 Hint button that
+  answers only the tapper (ephemeral when the Bot API allows, alert
+  fallback otherwise).
+- **Mini App** (`/app/`) mirrors the bot: home stats, searchable album with
+  rarity gradients, shop purchases, market/auctions, leaderboards — all in
+  Telegram theme variables.
+
+## Commands
+
+Full reference: [COMMANDS.md](COMMANDS.md). The short version:
+`/collection /daily /spin /shop /market /auction /gift /pay /trade /premium /check /nguess /hclaim /top`
+plus staff (`/addchar /spawn /chance /ban /warn /lock`) and owner
+(`/owner /gencode /broadcast /export`) toolsets.
+
+## Data & backups
+
+Everything is in D1 — no files on disk. Owner exports the whole game state
+as JSON anytime with `/export` in the bot's DM, and Cloudflare can dump the
+database with `wrangler d1 export fiona-waifu`. Auction settlement runs on
+the Worker Cron Trigger every 5 minutes; stale FSM states and processed
+update ids are pruned there too (webhook redeliveries are deduplicated by
+update id, Stars charges by payment charge id).
+
+## Develop & test
+
+```bash
+npm test              # 39 tests: rules, services, bot e2e (fake Telegram), Mini App auth, worker guards
+npm run typecheck
+```
+
+Layout:
+
+```
+src/index.ts          Worker: /webhook, /setup, /health, /api, cron
+src/bot.ts            grammY wiring, identity/spawn/catch middleware
+src/services.ts       ALL game logic (store-only, deterministic)
+src/game.ts           Pure rules: rarities, economy math, hints
+src/store/            Store contract + D1 & in-memory implementations
+src/handlers/         panels · play · economy · trade · staff · owner · premium
+src/webapp.ts         Mini App initData verification + JSON API
+public/app/           Mini App static UI
+migrations/           D1 schema
+tests/                vitest suites
+```

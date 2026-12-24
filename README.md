@@ -154,6 +154,8 @@ npx tgcloud status
 
 ## History
 
+v3.4.0 — everything-better pass, mainly the bot: unified 10% selling everywhere (legacy 40% button exploit closed), ❄️ Streak Freeze item, duplicate/milestone catch bonuses, typo rescue, anti-flood throttle, persistent cooldowns, 🎮 Games panels, richer profile/group/owner panels, Mini App sell-spare. Details in the Round 6 section below.
+
 v3.3.0 — "better than ever" pass on top of parity: every remaining Fiona
 command ported (`/sips`, `/ctop`, `/TopGroups`, `/auctionstats`, `/add`,
 `/maxupdate`, `/findani`, `/rdelete`, `/transferall` + `/backtransfer`,
@@ -173,6 +175,15 @@ v3.0.0 — rewritten for Telegram's official Serverless (`tgcloud`); renamed to
 **Summon Bot**; rich messages; premium emoji with fallback; jackpot, set
 bonuses, album value, referrals. The previous Cloudflare Workers build
 (grammY + D1) was replaced — Telegram Serverless is the target platform.
+
+## Round 6 (v3.4.0): make everything better — mainly the bot
+
+- **One selling rule everywhere (bug fix):** the card Sell button previously paid a legacy 40% for *any* card, letting players sell their last copy and bypass Fiona's duplicate protection. `sellCard` now matches `/sell` exactly — spare copies only at 10%, last-copy protected, fresh-balance accounting — across the bot buttons, `/sell`, `/sellall` and a new Mini App album "Sell spare" button (`POST /api/sell`). `/value` now reports what `/sellall` would really pay.
+- **❄️ Streak Freeze** (new `/market` item, 20,000🪙, 7-day life): spent automatically when a missed day would break your streak. `/streak` shows freezes held + daily countdown.
+- **Catch rewards:** duplicate catches pay +25🪙 consolation; every 10th lifetime catch pays a +500🪙 milestone bonus — both shown in the group catch celebration.
+- **Bot polish:** typo rescue for unknown commands ("did you mean /daily?"), 700 ms command anti-flood throttle, persistent `/tagall` + `/nguess` cooldowns (meta-backed, survive serverless restarts), capped quest progress, 🎮 Games panel on Home/Wallet (`nav:games`), richer `/profile` (spare count), `/ginfo` spawn progress bar, collection spares hint, and a fuller owner panel (auctions, event ×, backup state).
+- **Parity fixes:** wallet Daily button now matches `/daily` (magnet, freeze, surprise drop); fresh-balance fixes in hints/gifts/payments so stale snapshots can't clobber coins.
+- **Tests:** 55 passing. **Deploy:** `tgcloud push` only — no migrate (freeze/state are meta + existing inventory).
 
 ## Round 5 (v3.3.0): Mini App games & rewards ladder
 

@@ -107,6 +107,11 @@ export const EXCHANGE_MIN_STARS = 100;
 export const REFERRAL_STARS = 25;
 export const REFERRAL_COINS = 1_000;
 export const CATCH_REWARD = 40;
+/** Catching a character you already own pays a small consolation bonus. */
+export const DUPLICATE_CATCH_BONUS = 25;
+/** Every Nth lifetime catch pays a milestone bonus. */
+export const CATCH_MILESTONE_EVERY = 10;
+export const CATCH_MILESTONE_BONUS = 500;
 export const DUPLICATE_SELL_RATIO = 0.10; // Fiona /sell duplicate refund
 export const MAGNET_BONUS = 2_000;
 export const LUCKY_BONUS_COINS = 50;
@@ -116,6 +121,8 @@ export const PIN_CAP = 10;
 export const BOMB_COOLDOWN = 24 * 60 * 60;
 export const STEAL_COOLDOWN = 60 * 60;
 export const ITEM_TTL = 24 * 60 * 60;
+/** Streak freezes are insurance, not battle gear — they last a week. */
+export const FREEZE_ITEM_TTL = 7 * 24 * 60 * 60;
 export const SET_BONUS_PER_CHARACTER = 2_500;
 
 const STREAK_BONUS: readonly (readonly [number, number])[] = [
@@ -238,12 +245,6 @@ export function shopPrice(rarityKey: string, premium: boolean): number {
   const rarity = RARITY_BY_KEY[rarityKey];
   if (!rarity) return 0;
   return premium ? Math.max(1, Math.floor((rarity.price * 90) / 100)) : rarity.price;
-}
-
-/** Sell-back value for a card of this rarity (duplicates, shop buy-backs). */
-export function sellValue(rarityKey: string): number {
-  const rarity = RARITY_BY_KEY[rarityKey];
-  return rarity ? Math.floor(rarity.price * 0.4) : 0;
 }
 
 export function streakBonus(streak: number): number {
@@ -398,6 +399,7 @@ export const MARKET_ITEMS: readonly MarketItem[] = [
   { key: "sshield", name: "🔒 Steal Shield", cost: 8_000, max: 5, uses: 1, desc: "Blocks an incoming /steal" },
   { key: "bshield", name: "🛡️ Bomb Shield", cost: 9_000, max: 3, uses: 1, desc: "Blocks an incoming /bomb" },
   { key: "xp", name: "⚡ XP Boost", cost: 12_000, max: 5, uses: 5, desc: "2× coin reward on your next catches" },
+  { key: "freeze", name: "❄️ Streak Freeze", cost: 20_000, max: 3, uses: 1, desc: "Saves your /daily streak when a day is missed (keeps 7 days)" },
 ];
 export const MARKET_ITEM_BY_KEY: Record<string, MarketItem> = Object.fromEntries(
   MARKET_ITEMS.map((i) => [i.key, i]),

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   RARITY_BY_KEY, dailyPayout, formatCoins, hintText, minBid, nextStreak,
   normalizeName, parsePrice, pickRarity, pickWeighted, rarityFromText,
-  sellValue, shopPrice, spinReward,
+  duplicateSellValue, shopPrice, spinReward,
 } from "../src/game.js";
 
 describe("game rules", () => {
@@ -21,7 +21,7 @@ describe("game rules", () => {
   it("keeps the classic price ladder, premium −10%", () => {
     expect(shopPrice("rare", false)).toBe(25_000);
     expect(shopPrice("rare", true)).toBe(22_500);
-    expect(sellValue("rare")).toBe(10_000);
+    expect(duplicateSellValue("rare")).toBe(2_500); // unified 10% spare-copy rate
   });
 
   it("weighted pick honours the RNG", () => {

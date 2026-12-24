@@ -3,13 +3,13 @@
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, say, sendTextSafe, badgeLine, now, isOwner } from './core.js';
 import {
-  ACHIEVEMENTS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, MARKET_ITEMS, PREMIUM_TIER_BY_KEY,
-  RARITY_BY_KEY, formatCoins, premiumActive,
+  ACHIEVEMENTS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS,
+  PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, formatCoins, premiumActive,
 } from './game.js';
 import {
   bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest,
-  exchangeStars, getStars, respondTrade, rollQuestDay, sellAllDuplicates, sellCard,
-  setFavorite, syncAchievements, grantPremium,
+  consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay,
+  sellAllDuplicates, sellCard, setFavorite, syncAchievements, grantPremium,
 } from './services.js';
 import {
   HELP_HOME, HELP_TOPICS, backKeyboard, esc, helpKeyboard, homeKeyboard, homeText,
@@ -52,8 +52,24 @@ export async function handleCallback(callback, ctx) {
         case 'daily': {
           const result = await claimDaily(store, user, t);
           if (result.status === 'ok') {
+            let extra = '';
+            if (result.freezeUsed) extra += '\n❄️ <b>Streak freeze used!</b> Your streak was saved.';
+            if ((await ownedUses(store, user.id, 'magnet', t).catch(() => 0)) > 0
+              && (await consumeItem(store, user.id, 'magnet', t).catch(() => 0)) > 0) {
+              const withMagnet = (await store.getUser(user.id)) ?? user;
+              await store.patchUser(user.id, { balance: withMagnet.balance + MAGNET_BONUS });
+              extra += `\n🧲 Magnet bonus: +${formatCoins(MAGNET_BONUS)}🪙`;
+            }
+            if (Math.random() < 0.10) {
+              const dropKeys = ['magnet', 'lucky', 'xp', 'sshield', 'bshield', 'skip', 'freeze'];
+              const dropKey = dropKeys[Math.floor(Math.random() * dropKeys.length)];
+              if (await grantItem(store, user.id, dropKey, t).catch(() => false)) {
+                const dropItem = MARKET_ITEMS.find((m) => m.key === dropKey);
+                extra += `\n🎁 Daily surprise: you found a <b>${dropItem ? esc(dropItem.name) : dropKey}</b>! Check /inv`;
+              }
+            }
             const fresh = (await freshUser(user)) ?? user;
-            await showPanel(callback, chatId, `📅 Daily claimed! <b>+${formatCoins(result.payout)}</b> 🪙 · streak ${result.streak}\n\n${walletText(fresh, t)}${await badgeLine(user)}`, walletKeyboard());
+            await showPanel(callback, chatId, `📅 Daily claimed! <b>+${formatCoins(result.payout)}</b> 🪙 · streak ${result.streak}${extra}\n\n${walletText(fresh, t)}${await badgeLine(user)}`, walletKeyboard());
           } else {
             await toast(callback, 'Daily already claimed — come back soon.', true);
           }
@@ -67,13 +83,13 @@ export async function handleCallback(callback, ctx) {
         }
         case 'quests': {
           const rolled = rollQuestDay(user, t);
-          await showPanel(callback, chatId, `<blockquote><b>🎯 Today's quests</b></blockquote>\n🎴 Catch — ${rolled.questCatch}/1\n💬 Messages — ${rolled.questMsgs}/15\nClaim rewards with the buttons.`, questKeyboard(rolled, t));
+          await showPanel(callback, chatId, `<blockquote><b>🎯 Today's quests</b></blockquote>\n🎴 Catch — ${Math.min(rolled.questCatch, QUESTS.catch.goal)}/${QUESTS.catch.goal}\n💬 Messages — ${Math.min(rolled.questMsgs, QUESTS.msgs.goal)}/${QUESTS.msgs.goal}\nClaim rewards with the buttons.`, questKeyboard(rolled, t));
           break;
         }
         case 'badges': {
           const have = new Set(await store.achievementsOf(user.id));
           const lines = ACHIEVEMENTS.map(([key, label]) => `${have.has(key) ? '✅' : '▫️'} ${label}`);
-          await showPanel(callback, chatId, `<blockquote><b>🏅 Badges</b> (${have.size}/${ACHIEVEMENTS.length})</blockquote>\n${lines.join('\n')}`, backKeyboard('nav:wallet'));
+          await showPanel(callback, chatId, `<blockquote><b>🏅 Badges</b> (${have.size}/${ACHIEVEMENTS.length})</blockquote>\n${lines.join('\n')}\n🎁 Unlocked badges pay coins in the Mini App 🎮 Games tab.`, backKeyboard('nav:wallet'));
           break;
         }
         case 'collection': {
@@ -117,6 +133,17 @@ export async function handleCallback(callback, ctx) {
           const cards = await store.cardsByUser(user.id);
           const unique = new Set(cards.map((c) => c.characterId)).size;
           await showPanel(callback, chatId, profileText(user, cards.length, unique, t), backKeyboard('nav:home'));
+          break;
+        }
+        case 'games': {
+          const webappUrl = await getWebappUrl(store).catch(() => '');
+          const rows = [];
+          if (webappUrl) rows.push([{ text: '✨ Open Mini App — 🎮 Games', web_app: { url: webappUrl } }]);
+          rows.push([{ text: '🧠 Quiz Rush · 🃏 Memory · 🎰 Reel referrals', callback_data: 'nav:home' }]);
+          rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
+          await showPanel(callback, chatId,
+            `<blockquote><b>🎮 Games &amp; rewards</b></blockquote>\n🧠 <b>Quiz Rush</b> — streak payouts up to 400🪙\n🃏 <b>Memory Match</b> — clear the board, +300🪙 perfect bonus\n🎰 <b>Lucky Reel</b> — triple 🔮 pays 7,777🪙\n📅 <b>Daily calendar</b> — 7-day ladder to 10,000🪙\n🏆 <b>Achievement coins</b> · ⭐ <b>Collector level milestones</b>\n\n<i>All payouts are verified server-side. Games share a 12,000🪙 daily cap.</i>`,
+            { inline_keyboard: rows });
           break;
         }
         case 'owner': {
@@ -163,14 +190,14 @@ export async function handleCallback(callback, ctx) {
         try {
           await api.sendMessage({
             chat_id: chatId, receiver_user_id: user.id,
-            text: `${plain} · −${formatCoins(50)}🪙`, parse_mode: 'HTML',
+            text: `${plain} · −${formatCoins(HINT_PRICE)}🪙`, parse_mode: 'HTML',
           });
           await toast(callback, 'Hint sent to you 👀');
         } catch {
           await toast(callback, plain, true);
         }
       } else if (result.status === 'poor') {
-        await toast(callback, 'Not enough coins for a hint (50🪙).', true);
+        await toast(callback, `Not enough coins for a hint (${formatCoins(HINT_PRICE)}🪙).`, true);
       } else if (result.status === 'used') {
         await toast(callback, 'Hint already used for this spawn.', true);
       } else {
@@ -289,7 +316,15 @@ export async function handleCallback(callback, ctx) {
       }
       if (action === 'sell') {
         const result = await sellCard(store, user, cardId);
-        await toast(callback, result.status === 'ok' ? `Sold for +${formatCoins(result.amount)}🪙` : `Can't sell (${result.status}).`, result.status !== 'ok');
+        if (result.status === 'ok') {
+          await toast(callback, `Sold spare for +${formatCoins(result.amount)}🪙 · ${result.copiesLeft} left`);
+        } else if (result.status === 'last_copy') {
+          await toast(callback, 'Last copy protected — sell spares only, or trade uniques via /marketlist.', true);
+        } else if (result.status === 'locked') {
+          await toast(callback, 'That card is locked (listed / auctioned).', true);
+        } else {
+          await toast(callback, `Can't sell (${result.status}).`, true);
+        }
         return;
       }
       await store.setState({

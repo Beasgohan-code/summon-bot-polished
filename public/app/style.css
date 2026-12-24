@@ -201,3 +201,4 @@ input[type="search"]:focus { border-color: var(--button); }
 .mem-tile.matched { background: #2e9e5b; cursor: default; }
 .reel-row { display: flex; gap: 10px; justify-content: center; margin: 12px 0; }
 .reel-box { width: 66px; height: 66px; display: grid; place-items: center; font-size: 38px; border-radius: 16px; background: var(--panel); border: 1px solid rgba(255,255,255,.12); }
+.card .sell-spare { margin-top: 8px; width: 100%; }

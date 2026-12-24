@@ -2,7 +2,7 @@
 import { store } from '../lib/store.js';
 import { requireUser } from '../lib/endpoint.js';
 import { collectionView } from '../lib/services.js';
-import { RARITY_BY_KEY } from '../lib/game.js';
+import { RARITY_BY_KEY, duplicateSellValue } from '../lib/game.js';
 
 export default async function (input, ctx) {
   const user = await requireUser(ctx);
@@ -13,6 +13,8 @@ export default async function (input, ctx) {
     .filter((e) => (!rarity || rarity === 'all' || e.character.rarity === rarity)
       && (!q || e.character.name.toLowerCase().includes(q) || e.character.series.toLowerCase().includes(q)))
     .map((e) => ({
+      id: e.character.id,
+      spareValue: e.copies > 1 ? duplicateSellValue(e.character.rarity) : 0,
       name: e.character.name, series: e.character.series, rarity: e.character.rarity,
       rarityLabel: RARITY_BY_KEY[e.character.rarity]?.label ?? e.character.rarity,
       rarityEmoji: RARITY_BY_KEY[e.character.rarity]?.emoji ?? '',

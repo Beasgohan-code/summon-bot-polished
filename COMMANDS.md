@@ -14,9 +14,9 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | `/collection` `/harem` | Album grouped by series, ×copies, pagination; `/collection 2` page, `/collection legendary` or `/collection <series>` filters |
 | `/fav <card id>` | Favourite a card (`/fav` shows current, `/fav clear` removes) |
 | `/hmode` | Pick the rarity filter your album opens with |
-| `/daily` | Daily coins + streak bonus + 10% surprise gear drop |
+| `/daily` | Daily coins + streak bonus + 10% surprise gear drop (❄️ Streak Freeze auto-saves a missed day) |
 | *(Mini App 🎮 Games)* | Quiz Rush, Memory Match, Lucky Reel, daily calendar, achievement coin rewards, collector levels (Lv 3/5/8/12/17/23/30) |
-| *(catch combo)* | Catching within 10 minutes of your last catch pays a combo bonus (+10🪙 per combo, up to +100🪙) |
+| *(catch combo)* | Catching within 10 minutes of your last catch pays a combo bonus (+10🪙 per combo, up to +100🪙); duplicate catches +25🪙, every 10th catch +500🪙 milestone |
 | `/spin` | Weighted daily spin (50–2,500🪙, premium boosts coins) |
 | `/streak` | Current / best streak |
 | `/quests` | Today's three quests with claim buttons |
@@ -30,12 +30,12 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | `/stats` | Global totals + your wealth rank |
 | `/check <name>` `/search` `/find` `/info` | Character lookup (name or alias) |
 | `/shop` | Buy a random character by rarity (Premium −10%) |
-| `/market` | Gear shop: bombs, shields, tickets, boosts (items expire in 24h; premium free) |
+| `/market` | Gear shop: bombs, shields, tickets, boosts, ❄️ Streak Freeze (items expire in 24h — freeze lasts 7 days; premium free) |
 | `/inv` `/inventory` | Your gear inventory with time left |
 | `/marketlist` | Player listings with Buy buttons |
 | `/sellcard <card id> <price>` | List a card on the market |
 | `/cancellisting <id>` | Withdraw a listing |
-| `/sell <name\|id>` | Sell ONE spare copy at 10% of rarity value — your last copy is protected |
+| `/sell <name\|id>` | Sell ONE spare copy at 10% of rarity value — your last copy is protected (same rule on the Sell button, Mini App album & /sellall) |
 | `/sellall` | Preview, confirm, then sell every duplicate (keeps 1 each) |
 | `/bomb`, `/steal`, `/skipticket <1\|2\|3>` | Reply to a user: steal their card / coins, or spend a ticket (reset daily, bomb shield, steal shield) |
 | `/auction` | Browse live auctions; `/auction <card id> <start price>` starts one (24h) |

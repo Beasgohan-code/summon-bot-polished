@@ -11,7 +11,8 @@ import {
   PREMIUM_SECONDS, QUESTS, QuestKey, RARITY_BY_KEY, RARITIES, SHOP_RARITIES,
   SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue,
   hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive,
-  sellValue, shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf,
+  shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf,
+  CATCH_MILESTONE_BONUS, CATCH_MILESTONE_EVERY, DUPLICATE_CATCH_BONUS, FREEZE_ITEM_TTL,
   PREMIUM_TIER_BY_KEY, ACHIEVEMENT_REWARDS, CALENDAR_REWARDS, GAME_DAILY_CAP,
   LEVEL_MILESTONES, QUIZ_BASE_REWARD, QUIZ_MAX_STREAK_BONUS, QUIZ_STREAK_BONUS,
   REEL_DAILY_PLAYS, dailyPayout, reelPayout, reelRoll, seasonalMultiplier,
@@ -158,7 +159,7 @@ export async function pickSpawnCharacter(
 // ---------------------------------------------------------------- spawning
 
 export type CatchResult =
-  | { status: "caught"; character: Character; card: Card; isNew: boolean }
+  | { status: "caught"; character: Character; card: Card; isNew: boolean; catchPay: number; duplicateBonus: number; milestoneBonus: number }
   | { status: "no_spawn" }
   | { status: "expired" }
   | { status: "miss"; spawnCharacter: Character };
@@ -198,12 +199,15 @@ export async function tryCatch(
   await store.patchCharacter(character.id, { catchCount: character.catchCount + 1 });
   const rolled = await saveRolled(store, guesser, now);
   const catchPay = Math.round(CATCH_REWARD * (await eventMultiplier(store)));
+  const duplicateBonus = isNew ? 0 : DUPLICATE_CATCH_BONUS;
+  const newClaims = rolled.claims + 1;
+  const milestoneBonus = newClaims % CATCH_MILESTONE_EVERY === 0 ? CATCH_MILESTONE_BONUS : 0;
   await store.patchUser(guesser.id, {
-    claims: rolled.claims + 1,
+    claims: newClaims,
     questCatch: rolled.questCatch + 1,
-    balance: rolled.balance + catchPay,
+    balance: rolled.balance + catchPay + duplicateBonus + milestoneBonus,
   });
-  return { status: "caught", character, card, isNew };
+  return { status: "caught", character, card, isNew, catchPay, duplicateBonus, milestoneBonus };
 }
 
 export type HintResult =
@@ -218,10 +222,11 @@ export async function buyHint(store: Store, chatId: number, user: User, now: num
     return { status: "expired" };
   }
   if (spawn.hintUsed) return { status: "used" };
-  if (user.balance < HINT_PRICE) return { status: "poor" };
+  const fresh = (await store.getUser(user.id)) ?? user;
+  if (fresh.balance < HINT_PRICE) return { status: "poor" };
   const character = await store.getCharacter(spawn.characterId);
   if (!character) return { status: "no_spawn" };
-  await store.patchUser(user.id, { balance: user.balance - HINT_PRICE });
+  await store.patchUser(user.id, { balance: fresh.balance - HINT_PRICE });
   await patchSpawnHint(store, chatId, true);
   return { status: "ok", text: hintText(character.name, character.series), character, price: HINT_PRICE };
 }
@@ -234,7 +239,7 @@ async function patchSpawnHint(store: Store, chatId: number, hintUsed: boolean): 
 // ---------------------------------------------------------------- economy
 
 export type DailyResult =
-  | { status: "ok"; payout: number; streak: number; balance: number }
+  | { status: "ok"; payout: number; streak: number; balance: number; freezeUsed: boolean }
   | { status: "wait"; waitSeconds: number };
 
 export async function claimDaily(store: Store, userIn: User, now: number): Promise<DailyResult> {
@@ -242,14 +247,24 @@ export async function claimDaily(store: Store, userIn: User, now: number): Promi
   if (user.lastDaily > 0 && now - user.lastDaily < DAILY_COOLDOWN) {
     return { status: "wait", waitSeconds: user.lastDaily + DAILY_COOLDOWN - now };
   }
-  const streak = nextStreak(user.lastDaily, user.streak, now);
+  let streak = nextStreak(user.lastDaily, user.streak, now);
+  // ❄️ Streak freeze: a missed day would reset the streak — spend one
+  // freeze item (if held) to keep it alive instead.
+  let freezeUsed = false;
+  if (streak === 1 && user.lastDaily > 0 && user.streak > 1
+    && (await ownedUses(store, user.id, "freeze", now)) > 0) {
+    if ((await consumeItem(store, user.id, "freeze", now)) > 0) {
+      streak = user.streak + 1;
+      freezeUsed = true;
+    }
+  }
   const payout = Math.floor(dailyPayout(streak) * (await eventMultiplier(store)));
   const balance = user.balance + payout;
   const updated = await store.patchUser(user.id, {
     lastDaily: now, streak, bestStreak: Math.max(user.bestStreak, streak), balance,
   });
   void updated;
-  return { status: "ok", payout, streak, balance };
+  return { status: "ok", payout, streak, balance, freezeUsed };
 }
 
 export type SpinResult =
@@ -346,21 +361,32 @@ export async function buyShop(
 }
 
 export type SellResult =
-  | { status: "ok"; amount: number; characterName: string }
-  | { status: "not_found" | "not_owned" | "locked" };
+  | { status: "ok"; amount: number; characterName: string; copiesLeft: number }
+  | { status: "not_found" | "not_owned" | "locked" | "last_copy" };
 
-export async function sellCard(store: Store, user: User, cardId: number): Promise<SellResult> {
+/**
+ * Sell one specific card — the SAME rule as Fiona /sell everywhere
+ * (bot, buttons, Mini App): spare copies only, at 10% of rarity price.
+ * Your last copy of a character can never be sold this way; use
+ * /marketlist or /auction to trade a unique card to another player.
+ */
+export async function sellCard(store: Store, userIn: User, cardId: number): Promise<SellResult> {
+  const user = (await store.getUser(userIn.id)) ?? userIn;
   const card = await store.getCard(cardId);
   if (!card) return { status: "not_found" };
   if (card.userId !== user.id) return { status: "not_owned" };
   if (card.locked) return { status: "locked" };
+  const mine = await store.cardsByUser(user.id);
+  const copies = mine.filter((c) => c.characterId === card.characterId);
+  const unlocked = copies.filter((c) => !c.locked);
+  if (copies.length < 2 || unlocked.length < 2) return { status: "last_copy" };
   const character = await store.getCharacter(card.characterId);
-  const amount = character ? sellValue(character.rarity) : 0;
+  const amount = character ? duplicateSellValue(character.rarity) : 0;
   await store.deleteCard(cardId);
   const patch: Partial<User> = { balance: user.balance + amount };
   if (user.favCardId === cardId) patch.favCardId = null;
   await store.patchUser(user.id, patch);
-  return { status: "ok", amount, characterName: character?.name ?? "?" };
+  return { status: "ok", amount, characterName: character?.name ?? "?", copiesLeft: copies.length - 1 };
 }
 
 export async function sellAllDuplicates(
@@ -664,7 +690,8 @@ export async function giftCard(
   if (card.userId !== from.id) return { status: "not_owned" };
   if (card.locked) return { status: "locked" };
   await store.patchCard(cardId, { userId: toId, source: "gift" });
-  if (from.favCardId === cardId) await store.patchUser(from.id, { favCardId: null });
+  const freshFrom = (await store.getUser(from.id)) ?? from;
+  if (freshFrom.favCardId === cardId) await store.patchUser(from.id, { favCardId: null });
   return { status: "ok" };
 }
 
@@ -678,7 +705,8 @@ export async function payCoins(
   const from = (await store.getUser(fromIn.id)) ?? fromIn;
   if (from.balance < amount) return { status: "poor" };
   await store.patchUser(from.id, { balance: from.balance - amount });
-  await store.patchUser(toId, { balance: target.balance + amount });
+  const freshTarget = (await store.getUser(toId)) ?? target;
+  await store.patchUser(toId, { balance: freshTarget.balance + amount });
   return { status: "ok" };
 }
 
@@ -1052,17 +1080,23 @@ export async function claimSetBonus(
   return { status: "ok", bonus: progress.bonus };
 }
 
+/**
+ * What /sellall would actually pay: spare copies only, at the 10%
+ * duplicate rate. Your last copy of each character is worth 0 here —
+ * unique cards trade player-to-player on the market/auctions instead.
+ */
 export async function collectionValue(store: Store, userId: number): Promise<number> {
   const cards = await store.cardsByUser(userId);
-  let total = 0;
-  const cache = new Map<number, Character>();
+  const spares = new Map<number, number>();
   for (const card of cards) {
-    let character = cache.get(card.characterId);
-    if (!character) {
-      character = (await store.getCharacter(card.characterId)) ?? undefined;
-      if (character) cache.set(character.id, character);
-    }
-    if (character) total += sellValue(character.rarity);
+    if (card.locked) continue;
+    spares.set(card.characterId, (spares.get(card.characterId) ?? 0) + 1);
+  }
+  let total = 0;
+  for (const [characterId, n] of spares) {
+    if (n < 2) continue;
+    const character = await store.getCharacter(characterId);
+    if (character) total += duplicateSellValue(character.rarity) * (n - 1);
   }
   return total;
 }
@@ -1237,7 +1271,8 @@ async function grantItemRow(store: Store, userId: number, itemKey: string, now: 
   const item = MARKET_ITEM_BY_KEY[itemKey];
   if (!item) return;
   const rows = await getInventory(store, userId, now);
-  rows.push({ item: itemKey, uses: item.uses, expires: now + ITEM_TTL });
+  const ttl = itemKey === "freeze" ? FREEZE_ITEM_TTL : ITEM_TTL;
+  rows.push({ item: itemKey, uses: item.uses, expires: now + ttl });
   await saveInventory(store, userId, rows);
 }
 

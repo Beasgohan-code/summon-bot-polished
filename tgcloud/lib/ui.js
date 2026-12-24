@@ -48,6 +48,7 @@ export function homeKeyboard({ lang, botUsername, privateChat, supportUrl, webap
      btn(`💰 ${t(lang, 'wallet')}`, 'nav:wallet', { icon: 'wallet' })],
     [btn(`🛍️ ${t(lang, 'shop')}`, 'nav:shop'), btn(`🏷️ ${t(lang, 'market')}`, 'nav:market')],
     [btn(`🔨 ${t(lang, 'auctions')}`, 'nav:auctions'), btn(`🏆 ${t(lang, 'top')}`, 'nav:top')],
+    [btn('🎮 Games & rewards', 'nav:games', { style: 'primary', icon: 'dice' })],
   ];
   if (webappUrl) rows.push([webAppBtn('✨ Open Mini App', webappUrl)]);
   rows.push([
@@ -67,8 +68,8 @@ export function walletKeyboard() {
   return { inline_keyboard: [
     [btn('📅 Daily', 'nav:daily', { style: 'primary' }), btn('🎲 Spin', 'nav:spin')],
     [btn('🎯 Quests', 'nav:quests'), btn('🏅 Badges', 'nav:badges')],
-    [btn('💱 Exchange stars', 'wallet:exchange'), btn('💫 Bio bonus', 'wallet:bio')],
-    [btn('🏠 Home', 'nav:home')],
+    [btn('🎮 Games', 'nav:games'), btn('💱 Exchange stars', 'wallet:exchange')],
+    [btn('💫 Bio bonus', 'wallet:bio'), btn('🏠 Home', 'nav:home')],
   ] };
 }
 
@@ -87,6 +88,7 @@ Chat in a group until a character spawns, then type its exact name to catch it. 
 • Send <code>100</code> group messages → a spawn appears
 • Type the character's name to claim it
 • <code>/daily</code> every day for streaks, <code>/spin</code> for bonus coins
+• 🎮 Mini App <b>Games</b>: Quiz Rush, Memory Match, Lucky Reel, daily calendar &amp; level milestones
 • Spend coins in the <code>/shop</code>, flip cards on the <code>/market</code>, or bid in <code>/auction</code></blockquote>`;
 
 export const HELP_TOPICS = {
@@ -100,6 +102,7 @@ export const HELP_TOPICS = {
 <code>/checkspawn</code> — what's alive right now
 <code>/hclaim</code> — free claim (daily quota; 👑 premium draws high rarities)
 <code>/nguess</code> — picture-name quiz for coins
+🎮 Mini App <b>Games</b>: Quiz Rush streaks · Memory Match · Lucky Reel · 7-day calendar · collector levels
 <code>/sets</code> — series progress + set bonuses · <code>/value</code> — album value</blockquote>`,
   trade: `<blockquote><b>💰 Economy &amp; trading</b></blockquote>
 <blockquote expandable><code>/balance</code> · <code>/daily</code> · <code>/spin</code> · <code>/streak</code>
@@ -207,7 +210,7 @@ export function tradeKeyboard(tradeId) {
 export function cardKeyboard(cardId, isFav) {
   return { inline_keyboard: [
     [btn(isFav ? '💔 Unfavourite' : '❤️ Favourite', `card:fav:${cardId}`)],
-    [btn('💸 Sell', `card:sell:${cardId}`), btn('🎁 Gift', `card:gift:${cardId}`)],
+    [btn('💸 Sell spare', `card:sell:${cardId}`), btn('🎁 Gift', `card:gift:${cardId}`)],
   ] };
 }
 
@@ -245,19 +248,24 @@ export function profileText(user, cardCount, uniqueCount, now) {
   const premium = user.premiumUntil > now
     ? `${em('crown', '👑')} ${user.premiumTier || 'Premium'} · ${formatDuration(user.premiumUntil - now)} left`
     : '—';
+  const level = collectorLevel({ claims: user.claims, unique: uniqueCount, cards: cardCount });
+  const spares = Math.max(0, cardCount - uniqueCount);
   return `<blockquote><b>${esc(user.firstName || 'Collector')}</b> ${user.premiumUntil > now ? em('crown', '👑') : ''}</blockquote>
-🎴 Cards: <b>${cardCount}</b> (${uniqueCount} unique)
+🎴 Cards: <b>${cardCount}</b> (${uniqueCount} unique${spares ? ` · 💸 ${spares} spare${spares === 1 ? '' : 's'}` : ''})
 💰 Coins: <b>${formatCoins(user.balance)}</b>
 🎯 Total catches: <b>${user.claims}</b>
-⭐ Collector level: <b>${collectorLevel({ claims: user.claims, unique: uniqueCount, cards: cardCount })}</b>
+⭐ Collector level: <b>${level}</b> — milestones pay coins + Stars in the Mini App 🎮
 🔥 Streak: <b>${user.streak}</b> (best ${user.bestStreak})
 👑 Premium: ${premium}`;
 }
 
 export function groupInfoText(group, members, alive, expiresIn) {
+  const progress = Math.min(100, Math.round(((group.msgCount ?? 0) / Math.max(1, group.spawnEvery)) * 100));
+  const filled = Math.round(progress / 10);
+  const bar = '█'.repeat(filled) + '░'.repeat(10 - filled);
   return `<blockquote><b>Group overview</b></blockquote>
 👥 Tracked members: <b>${members}</b>
-💬 Messages to spawn: every <b>${group.spawnEvery}</b>
+💬 Messages to spawn: every <b>${group.spawnEvery}</b> · <code>${bar}</code> ${group.msgCount ?? 0}/${group.spawnEvery}
 ⏳ Spawn lifetime: <b>${group.spawnSeconds}s</b>
 🔒 Locked: <b>${group.locked ? 'yes' : 'no'}</b>
 🎴 Alive now: ${alive ? `<b>${esc(alive.name)}</b> (${formatDuration(Math.max(0, expiresIn))} left)` : 'none'}`;

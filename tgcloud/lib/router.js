@@ -96,7 +96,11 @@ async function celebrate(result, guesser, chatId, spawnMessageId, guessMessageId
   const { character, card, isNew } = result;
   if (guessMessageId) await react(chatId, guessMessageId, '❤️');
   const badges = await badgeLine(guesser);
-  const caption = `<blockquote><b>🎉 Caught!</b> ${mention(guesser)}</blockquote>\n${character.art} <b>${esc(character.name)}</b> · ${rarityLabel(character.rarity)}\n🎒 Card <code>#${card.id}</code>${isNew ? ' · ✨ New character!' : ''}${badges}\n<i>Type /collection to view your album.</i>`;
+  const bonusLines = [
+    result.milestoneBonus > 0 ? `🏅 Catch milestone bonus: +${formatCoins(result.milestoneBonus)}🪙` : '',
+    !isNew && result.duplicateBonus > 0 ? `🎴 Duplicate bonus: +${formatCoins(result.duplicateBonus)}🪙` : '',
+  ].filter(Boolean).join('\n');
+  const caption = `<blockquote><b>🎉 Caught!</b> ${mention(guesser)}</blockquote>\n${character.art} <b>${esc(character.name)}</b> · ${rarityLabel(character.rarity)}\n🎒 Card <code>#${card.id}</code>${isNew ? ' · ✨ New character!' : ''}${badges}${bonusLines ? `\n${bonusLines}` : ''}\n<i>Type /collection to view your album.</i>`;
   let edited = false;
   if (spawnMessageId) {
     for (const edit of [
@@ -216,7 +220,6 @@ function parseDurationMinutes(raw, fallback = 10) {
   return Math.max(1, Math.round(value * mult));
 }
 
-const tagallCooldown = new Map();
 
 // ------------------------------------------------------------------ FSM
 async function processFsm(message, user, chatId) {
@@ -334,6 +337,48 @@ async function handleSuccessfulPayment(message, user) {
   }
 }
 
+// ------------------------------------------------------------ typo rescue
+function editDistance(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i += 1) {
+    const cur = [i];
+    for (let j = 1; j <= n; j += 1) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
+const COMMAND_CANDIDATES = [
+  ...BOT_COMMANDS.map((c) => c.command),
+  'bal', 'wallet', 'harem', 'album', 'coll', 'me', 'pinfo', 'ach', 'badges', 'dailygift',
+  'ref', 'net', 'wish', 'unwish', 'vip', 'buypremium', 'exchange', 'exch', 'biobonus',
+  'summon', 'guess', 'grab', 'hunt', 'claim', 'search', 'find', 'info', 'charinfo',
+  'sellcard', 'listcard', 'sellall', 'sellchar', 'mybids', 'myauctions', 'cancelauction',
+  'auctionlist', 'auctionhistory', 'ginfo', 'groupinfo', 'savegroup', 'tour',
+  'rarities', 'rarity', 'checkspawn', 'claimlist', 'chances', 'warns', 'unwarn', 'pin',
+  'purge', 'lock', 'unlock', 'mute', 'unmute', 'kick', 'ban', 'unban', 'setwelcome',
+  'tagall', 'owner', 'panel', 'backup', 'export', 'blocklist', 'synccommands',
+];
+
+function suggestCommand(name) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const cand of COMMAND_CANDIDATES) {
+    const d = editDistance(name, cand);
+    if (d < bestDist || (d === bestDist && cand.length < (best?.length ?? Infinity))) {
+      best = cand;
+      bestDist = d;
+    }
+  }
+  const limit = Math.max(2, Math.floor(name.length / 3));
+  return bestDist <= limit || best?.startsWith(name) || name.startsWith(best ?? '') ? best : null;
+}
+
 // ------------------------------------------------------------------ main
 export async function handleMessage(message, ctx) {
   const chat = message.chat;
@@ -374,6 +419,14 @@ export async function handleMessage(message, ctx) {
 
     const cmd = parseCommand(message.text ?? '');
     if (cmd) {
+      // Soft anti-spam throttle: drop double-taps / scripted command floods
+      // (owner exempt). Plain chat is never throttled — spawns need it.
+      if (user && !(await isOwner(store, user.id).catch(() => false))) {
+        const msNow = Date.now();
+        const lastCmdMs = Number((await store.metaGet(`cmdcd:${user.id}`).catch(() => null)) ?? '0') || 0;
+        if (lastCmdMs > 0 && msNow - lastCmdMs < 700) return; // double-tap / flood — drop quietly
+        await store.metaSet(`cmdcd:${user.id}`, String(msNow)).catch(() => undefined);
+      }
       await handleCommand(cmd.name, cmd.args, message, user, group, ctx);
       return;
     }
@@ -485,20 +538,28 @@ async function handleCommand(name, args, message, user, group, ctx) {
       }
       let surpriseNote = '';
       if (Math.random() < 0.10) {
-        const dropKeys = ['magnet', 'lucky', 'xp', 'sshield', 'bshield', 'skip'];
+        const dropKeys = ['magnet', 'lucky', 'xp', 'sshield', 'bshield', 'skip', 'freeze'];
         const dropKey = dropKeys[Math.floor(Math.random() * dropKeys.length)];
         if (await grantItem(store, u.id, dropKey, now())) {
           const dropItem = MARKET_ITEMS.find((m) => m.key === dropKey);
           surpriseNote = `\n🎁 Daily surprise: you found a <b>${dropItem ? esc(dropItem.name) : dropKey}</b>! Check /inv`;
         }
       }
-      await say(chatId, `📅 Daily claimed! <b>+${formatCoins(result.payout)}</b> 🪙\n🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${magnetNote}${surpriseNote}${await badgeLine(u)}`, walletKeyboard());
+      const freezeNote = result.freezeUsed ? '\n❄️ <b>Streak freeze used!</b> Your streak was saved.' : '';
+      await say(chatId, `📅 Daily claimed! <b>+${formatCoins(result.payout)}</b> 🪙\n🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${freezeNote}${magnetNote}${surpriseNote}${await badgeLine(u)}`, walletKeyboard());
       return;
     }
     case 'streak': {
       const u = needUser();
       const fresh = (await freshUser(u)) ?? u;
-      await say(chatId, `🔥 Streak: <b>${fresh.streak}</b> days (best ${fresh.bestStreak})`);
+      const freezes = await ownedUses(store, u.id, 'freeze', now()).catch(() => 0);
+      const dailyLeft = fresh.lastDaily > 0 ? Math.max(0, fresh.lastDaily + 86400 - now()) : 0;
+      const dailyLine = fresh.lastDaily <= 0
+        ? '📅 /daily is ready now!'
+        : dailyLeft > 0
+          ? `📅 Next /daily in <b>${formatDuration(dailyLeft)}</b>`
+          : '📅 /daily is ready now — claim it to grow the streak!';
+      await say(chatId, `🔥 Streak: <b>${fresh.streak}</b> days (best ${fresh.bestStreak})\n${dailyLine}\n❄️ Streak freezes held: <b>${freezes}</b> — one is spent automatically if a day is ever missed. Get more in /market.`);
       return;
     }
     case 'spin': {
@@ -510,7 +571,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
     case 'quests': {
       const u = needUser();
       const rolled = rollQuestDay(u, now());
-      await say(chatId, `<blockquote><b>🎯 Today's quests</b></blockquote>\n🎴 Catch — ${rolled.questCatch}/1\n💬 Messages — ${rolled.questMsgs}/15\nClaim rewards with the buttons.`, questKeyboard(rolled, now()));
+      await say(chatId, `<blockquote><b>🎯 Today's quests</b></blockquote>\n🎴 Catch — ${Math.min(rolled.questCatch, QUESTS.catch.goal)}/${QUESTS.catch.goal}\n💬 Messages — ${Math.min(rolled.questMsgs, QUESTS.msgs.goal)}/${QUESTS.msgs.goal}\nClaim rewards with the buttons.`, questKeyboard(rolled, now()));
       return;
     }
     case 'achievements': case 'ach': case 'badges': {
@@ -588,7 +649,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       const u = needUser();
       const value = await collectionValue(store, u.id);
       const cards = await store.cardsByUser(u.id);
-      await say(chatId, `💎 Your album's buy-back value: <b>${formatCoins(value)}🪙</b>\n🎴 ${cards.length} card(s) · at 40% sell-back rates.`);
+      await say(chatId, `💎 Spare-copy value: <b>${formatCoins(value)}🪙</b>\n🎴 ${cards.length} card(s) · that's what /sellall pays for your spare copies (10% each). Last copies stay valuable in your album — trade uniques on /marketlist or auctions instead of selling them.`);
       return;
     }
 
@@ -1224,6 +1285,11 @@ async function handleCommand(name, args, message, user, group, ctx) {
       return;
     }
     case 'nguess': {
+      const cdKey = `nguesscd:${chatId}`;
+      const cdLast = Number((await store.metaGet(cdKey).catch(() => null)) ?? '0') || 0;
+      const cdLeft = cdLast + 60 - now();
+      if (cdLeft > 0) { await say(chatId, `🧠 Quiz is cooling down — next one in <b>${formatDuration(cdLeft)}</b>.`); return; }
+      await store.metaSet(cdKey, String(now()));
       const all = await store.listCharacters();
       if (all.length < 4) { await say(chatId, 'Not enough characters for a quiz yet.'); return; }
       const correct = all[Math.floor(Math.random() * all.length)];
@@ -2004,9 +2070,10 @@ async function handleCommand(name, args, message, user, group, ctx) {
     case 'tagall': case 'all': case 'mentionall': {
       if (!(await requirePerm(chatId, from.id, 'moderate'))) return;
       if (isPriv) { await say(chatId, 'Tag-all works inside groups.'); return; }
-      const last = tagallCooldown.get(chatId) ?? 0;
+      const cdKey = `tagallcd:${chatId}`;
+      const last = Number((await store.metaGet(cdKey).catch(() => null)) ?? '0') || 0;
       if (now() - last < 60) { await say(chatId, `⏳ Tag-all cooldown — wait ${60 - (now() - last)}s.`); return; }
-      tagallCooldown.set(chatId, now());
+      await store.metaSet(cdKey, String(now()));
       const members = await store.listMembers(chatId, 100);
       if (members.length === 0) { await say(chatId, 'No tracked members yet — chat here first.'); return; }
       const mentions = members.map((m) => mention({ id: m.userId, firstName: m.firstName })).join(' ');
@@ -2262,13 +2329,21 @@ async function handleCommand(name, args, message, user, group, ctx) {
     case 'synccommands': {
       if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
       await api.setMyCommands({ commands: BOT_COMMANDS }).catch(() => undefined);
-      await say(chatId, '✅ Bot command menu synced (33 commands).');
+      await say(chatId, `✅ Bot command menu synced (${BOT_COMMANDS.length} commands).`);
       return;
     }
-    default:
-      // Unknown command: gentle pointer (groups stay quiet to avoid spam).
-      if (isPriv) await say(chatId, `Unknown command <code>/${esc(name)}</code> — try /help.`);
+    default: {
+      // Unknown command: suggest the closest real command (typo rescue).
+      const suggestion = suggestCommand(name);
+      if (isPriv) {
+        await say(chatId, suggestion
+          ? `Unknown command <code>/${esc(name)}</code> — did you mean <code>/${esc(suggestion)}</code>? All commands: /help`
+          : `Unknown command <code>/${esc(name)}</code> — try /help.`);
+      } else if (suggestion && editDistance(name, suggestion) <= 2) {
+        await say(chatId, `Did you mean <code>/${esc(suggestion)}</code>?`);
+      }
       return;
+    }
   }
 }
 

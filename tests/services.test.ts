@@ -8,7 +8,7 @@ import {
   getInventory, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow,
   noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf,
   placeBid, proposeTrade, recordReferral, redeemCode, referralCount, respondTrade, rollJackpot,
-  sellAllDuplicates, sellDuplicate, setClaimWeight, settleDueAuctions, setsProgress,
+  sellAllDuplicates, sellCard, sellDuplicate, setClaimWeight, settleDueAuctions, setsProgress,
   stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket,
   calendarClaim, calendarState, claimAchievementReward, claimLevelReward, creditGameCoins, grantItem,
   levelState, memoryDeal, memoryFlip, quizAnswer, quizDeal, reelPlay,
@@ -275,12 +275,17 @@ describe("sets, value, jackpot, referrals", () => {
     expect((await claimSetBonus(store, user, "Nope", T0)).status).toBe("unknown_series");
   });
 
-  it("values an album at 40% sell-back", async () => {
+  it("values only spare copies at the unified 10% duplicate rate", async () => {
     const user = await makeUser(78, 0);
     expect(await collectionValue(store, user.id)).toBe(0);
     const common = (await store.listCharacters()).find((c) => c.rarity === "common")!;
     await store.addCard({ userId: user.id, characterId: common.id, source: "test", locked: false, obtainedAt: T0 });
-    expect(await collectionValue(store, user.id)).toBe(6_000);
+    // A lone copy is worth 0 to /sellall — last copies can't be sold.
+    expect(await collectionValue(store, user.id)).toBe(0);
+    await store.addCard({ userId: user.id, characterId: common.id, source: "test", locked: false, obtainedAt: T0 });
+    await store.addCard({ userId: user.id, characterId: common.id, source: "test", locked: false, obtainedAt: T0 });
+    // 2 spares × 10% of 15,000 = 3,000
+    expect(await collectionValue(store, user.id)).toBe(3_000);
   });
 
   it("Fiona dice jackpot: 16+ wins 2000, else 5x score, max 2/day", async () => {
@@ -632,5 +637,84 @@ describe("round 5: mini-app games + rewards", () => {
     expect(await ownedUses(store, 508, "magnet", T0)).toBe(5);
     expect(await grantItem(store, 508, "nope", T0)).toBe(false);
     void user;
+  });
+});
+
+describe("round 6: unified selling, streak freeze, catch bonuses", () => {
+  it("sellCard refuses the last copy and pays 10% for a spare (fresh balance)", async () => {
+    const user = await makeUser(601, 1_000);
+    const ch = (await store.listCharacters()).find((c) => c.rarity === "rare")!;
+    const only = await store.addCard({ userId: 601, characterId: ch.id, source: "test", locked: false, obtainedAt: T0 });
+    expect((await sellCard(store, user, only.id)).status).toBe("last_copy");
+    const spare = await store.addCard({ userId: 601, characterId: ch.id, source: "test", locked: false, obtainedAt: T0 });
+    // Stale snapshot: DB balance moved after `user` was read — must not clobber it.
+    await store.patchUser(601, { balance: 5_000 });
+    const res = await sellCard(store, user, spare.id);
+    expect(res.status).toBe("ok");
+    if (res.status === "ok") {
+      expect(res.amount).toBe(2_500); // 10% of rare 25,000
+      expect(res.copiesLeft).toBe(1);
+    }
+    expect((await store.getUser(601))?.balance).toBe(7_500);
+    // Locked spare can't be sold either.
+    const locked = await store.addCard({ userId: 601, characterId: ch.id, source: "test", locked: true, obtainedAt: T0 });
+    expect((await sellCard(store, (await store.getUser(601))!, locked.id)).status).toBe("locked");
+  });
+
+  it("streak freeze saves a broken streak exactly once", async () => {
+    const user = await makeUser(602, 100_000);
+    await store.patchUser(602, { lastDaily: T0, streak: 6, bestStreak: 6 });
+    const bought = await buyItem(store, (await store.getUser(602))!, "freeze", T0);
+    expect(bought.status).toBe("ok");
+    // 3 days later: grace (48h) has passed — freeze should keep the streak.
+    const saved = await claimDaily(store, (await store.getUser(602))!, T0 + 3 * 86_400);
+    expect(saved.status).toBe("ok");
+    if (saved.status === "ok") {
+      expect(saved.freezeUsed).toBe(true);
+      expect(saved.streak).toBe(7);
+    }
+    expect(await ownedUses(store, 602, "freeze", T0 + 3 * 86_400)).toBe(0);
+    // Without a freeze the next gap resets to 1.
+    const again = await claimDaily(store, (await store.getUser(602))!, T0 + 6 * 86_400);
+    expect(again.status).toBe("ok");
+    if (again.status === "ok") {
+      expect(again.freezeUsed).toBe(false);
+      expect(again.streak).toBe(1);
+    }
+    void user;
+  });
+
+  it("duplicate catches pay a consolation and every 10th catch a milestone bonus", async () => {
+    const user = await makeUser(603, 0);
+    const ch = (await pickSpawnCharacter(store, -77, () => 0))!;
+    await store.addCard({ userId: 603, characterId: ch.id, source: "test", locked: false, obtainedAt: T0 });
+    await store.putSpawn({ chatId: -77, characterId: ch.id, messageId: 1, expiresAt: T0 + 120, hintUsed: false });
+    const dup = await tryCatch(store, -77, user, ch.name, T0);
+    expect(dup.status).toBe("caught");
+    if (dup.status === "caught") {
+      expect(dup.isNew).toBe(false);
+      expect(dup.duplicateBonus).toBe(25);
+      expect(dup.milestoneBonus).toBe(0);
+      expect(dup.catchPay).toBe(40);
+    }
+    expect((await store.getUser(603))?.balance).toBe(65);
+    // 9 lifetime catches → this one is #10: +500 milestone.
+    await store.patchUser(603, { claims: 9 });
+    const ch2 = (await pickSpawnCharacter(store, -78, () => 0.5))!;
+    await store.putSpawn({ chatId: -78, characterId: ch2.id, messageId: 1, expiresAt: T0 + 120, hintUsed: false });
+    const tenth = await tryCatch(store, -78, (await store.getUser(603))!, ch2.name, T0 + 10);
+    expect(tenth.status).toBe("caught");
+    if (tenth.status === "caught") expect(tenth.milestoneBonus).toBe(500);
+    expect((await store.getUser(603))?.balance).toBe(65 + 40 + (tenth.status === "caught" && !tenth.isNew ? 25 : 0) + 500);
+  });
+
+  it("buyHint charges the fresh balance, not a stale snapshot", async () => {
+    const user = await makeUser(604, 1_000);
+    const ch = (await pickSpawnCharacter(store, -79, () => 0))!;
+    await store.putSpawn({ chatId: -79, characterId: ch.id, messageId: 1, expiresAt: T0 + 120, hintUsed: false });
+    await store.patchUser(604, { balance: 2_000 }); // snapshot `user` still says 1,000
+    const res = await buyHint(store, -79, user, T0);
+    expect(res.status).toBe("ok");
+    expect((await store.getUser(604))?.balance).toBe(1_950);
   });
 });

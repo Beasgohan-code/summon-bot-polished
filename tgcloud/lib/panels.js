@@ -51,8 +51,9 @@ export async function renderCollectionPanel(target, page, filter) {
       lines.push(`\n<b>${esc(lastSeries)}</b> ${ownedBySeries.get(lastSeries) ?? 0}/${catalogueBySeries.get(lastSeries) ?? 0}`);
     }
     const rarity = RARITY_BY_KEY[entry.character.rarity];
+    const spareHint = entry.copies > 1 ? ` · 💸${entry.copies - 1} spare` : '';
     lines.push(
-      `◈ <code>${entry.firstCardId}</code> ${entry.character.art} ${esc(entry.character.name)} ${rarity?.emoji ?? ''} ×${entry.copies}`,
+      `◈ <code>${entry.firstCardId}</code> ${entry.character.art} ${esc(entry.character.name)} ${rarity?.emoji ?? ''} ×${entry.copies}${spareHint}`,
     );
   }
   text += `\n${lines.join('\n')}\n\n<b>Page:</b> ${safePage + 1}/${pages}${filter !== 'all' ? ` · filter: ${esc(filter)}` : ''}`;
@@ -115,10 +116,16 @@ export async function renderOwnerPanel() {
     store.countUsers(), store.listGroups().then((g) => g.length),
     store.countCharacters(), store.countCards(), store.premiumCount(t),
   ]);
+  const eventMult = Math.min(10, Math.max(1, Number((await store.metaGet('event_mult').catch(() => null)) ?? '1') || 1));
+  const backupOn = (await store.metaGet('backup_enabled').catch(() => null)) !== '0';
+  const backupLast = Number((await store.metaGet('backup_lastrun').catch(() => null)) ?? '0') || 0;
+  const openAuctions = (await store.listOpenAuctions(1000).catch(() => [])).length;
   const text = `<blockquote><b>🕹️ Owner panel — Summon Bot</b></blockquote>`
     + `👥 Users: <b>${users}</b>${premium ? ` (👑 ${premium})` : ''}\n`
-    + `💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards: <b>${cards}</b>\n\n`
-    + `<i>Commands: /gencode · /broadcast · /export · /addsudo · /setemoji · /synccommands</i>`;
+    + `💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards: <b>${cards}</b>\n`
+    + `🔨 Open auctions: <b>${openAuctions}</b>\n🎉 Event multiplier: <b>×${eventMult}</b>${eventMult > 1 ? ' (active!)' : ''}\n`
+    + `💾 Daily backup: <b>${backupOn ? 'ON' : 'OFF'}</b>${backupLast ? ` · last ${new Date(backupLast * 1000).toISOString().slice(0, 10)}` : ''}\n\n`
+    + `<i>Commands: /gencode · /broadcast · /export · /event · /addsudo · /setemoji · /synccommands</i>`;
   return { text, keyboard: ownerKeyboard() };
 }
 

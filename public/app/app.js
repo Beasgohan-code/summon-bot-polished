@@ -16,10 +16,10 @@ if (tg) {
 
 const DEMO_ME = { firstName: "Demo Collector", balance: 125000, premium: true, premiumTier: "gold", streak: 6, bestStreak: 12, claims: 47, cards: 63, unique: 18, lastDaily: 0 };
 const DEMO_COLLECTION = [
-  { characterId: 1, name: "Moon Librarian", series: "Night Stacks", rarity: "special", rarityLabel: "Special Edition", rarityEmoji: "💮", art: "🌙", photo: null, copies: 2, firstCardId: 101 },
+  { characterId: 1, name: "Moon Librarian", series: "Night Stacks", rarity: "special", rarityLabel: "Special Edition", rarityEmoji: "💮", art: "🌙", photo: null, copies: 2, firstCardId: 101, spareValue: 5000 },
   { characterId: 2, name: "Velvet Fox", series: "Glass Market", rarity: "rare", rarityLabel: "Rare", rarityEmoji: "🔵", art: "🦊", photo: null, copies: 1, firstCardId: 102 },
   { characterId: 3, name: "Eclipse Saint", series: "Daybreak", rarity: "mythic", rarityLabel: "Mythic Edition", rarityEmoji: "🛸", art: "🌒", photo: null, copies: 1, firstCardId: 103 },
-  { characterId: 4, name: "Pebble Scout", series: "Road Lanterns", rarity: "common", rarityLabel: "Common", rarityEmoji: "⚪", art: "🪨", photo: null, copies: 4, firstCardId: 104 },
+  { characterId: 4, name: "Pebble Scout", series: "Road Lanterns", rarity: "common", rarityLabel: "Common", rarityEmoji: "⚪", art: "🪨", photo: null, copies: 4, firstCardId: 104, spareValue: 1500 },
 ];
 const DEMO_SHOP = { balance: 125000, premium: true, rarities: [
   { key: "common", label: "Common", emoji: "⚪", price: 13500, basePrice: 15000 },
@@ -66,6 +66,13 @@ async function api(path, opts = {}) {
       { key: "magnet", name: "🧲 Coin magnet", desc: "+2,000🪙 on your next daily", uses: 5, max: 5, cost: 0, owned: 5, expires: Math.floor(Date.now() / 1000) + 20 * 3600 },
     ] };
     if (path === "/api/exchange") return { ok: true, stars: 100, coins: 100000, balance: DEMO_ME.balance + 100000, starsBalance: 240 };
+    if (path === "/api/sell") {
+      const body = JSON.parse(opts.body || "{}");
+      const item = DEMO_COLLECTION.find((x) => x.firstCardId === Number(body.cardId));
+      const amount = item?.spareValue ?? 1500;
+      if (item && item.copies > 1) item.copies -= 1;
+      return { ok: true, amount, characterName: item?.name ?? "Card", copiesLeft: item?.copies ?? 1, balance: DEMO_ME.balance + amount };
+    }
     if (path === "/api/quizdeal") return { ok: true, questionId: "demo1", art: "🦊", photo: null, rarity: "rare", rarityEmoji: "🔵", rarityLabel: "Rare", series: "Glass Market", options: ["Velvet Fox", "Moon Librarian", "Pebble Scout", "Eclipse Saint"] };
     if (path === "/api/quizanswer") {
       const body = JSON.parse(opts.body || "{}");
@@ -198,6 +205,24 @@ async function renderCollection() {
     div.innerHTML = `${item.copies > 1 ? `<span class="copies">×${item.copies}</span>` : ""}${art}
       <div class="cname">${escape(item.name)}</div>
       <div class="csub">${item.rarityEmoji} ${escape(item.series)}</div>`;
+    if (item.copies > 1 && item.spareValue) {
+      const btn = document.createElement("button");
+      btn.className = "buy-btn sell-spare";
+      btn.textContent = `💸 Sell spare +${fmt(item.spareValue)}🪙`;
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          const res = await api("/api/sell", { method: "POST", body: JSON.stringify({ cardId: item.firstCardId }) });
+          toast(`💸 Sold a spare ${res.characterName} +${fmt(res.amount)}🪙`);
+          await renderMe();
+          await renderCollection();
+        } catch (e) {
+          btn.disabled = false;
+          toast(e.message || "Couldn't sell that spare.");
+        }
+      });
+      div.appendChild(btn);
+    }
     grid.appendChild(div);
   }
 }

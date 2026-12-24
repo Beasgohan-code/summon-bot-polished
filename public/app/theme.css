@@ -1,0 +1,65 @@
+/* Summon Bot Mini App — light theme + theme toggle.
+   Mirrors the Fiona / Waifu web UI: the same palette keys flip to a warm
+   paper canvas with a deep plum accent, so every component keeps working
+   without a second set of rules. */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f2f0;
+  --bg-glow: #efe7f2;
+  --panel: #fffdfb;
+  --panel-strong: #f0ebf0;
+  --panel-soft: #f9f6f7;
+  --line: #e2dce2;
+  --line-soft: #ece6eb;
+  --text: #29232e;
+  --muted: #746d7a;
+  --faint: #a09aa3;
+  --accent: #704c8b;
+  --accent-strong: #805a9d;
+  --accent-ink: #fff;
+  --chip: #eee7ef;
+  --gold: #a97c2f;
+  --rose: #b06a86;
+  --shadow: 0 22px 65px rgba(67, 47, 63, .09);
+}
+
+:root[data-theme="light"] body {
+  background:
+    radial-gradient(120% 55% at 50% -12%, rgba(112, 76, 139, .10), transparent 62%),
+    radial-gradient(90% 45% at 92% 108%, rgba(176, 106, 134, .08), transparent 60%),
+    var(--bg);
+}
+
+:root[data-theme="light"] .hero {
+  background: linear-gradient(115deg, #f3ecf5, #f7f1f2 68%, #f6eef0);
+  border-color: #e0d3e4;
+}
+:root[data-theme="light"] .hero h1 { color: #2b2330; }
+:root[data-theme="light"] .hero p { color: #6f6676; }
+:root[data-theme="light"] .hero .eyebrow { color: #8a6a9c; }
+:root[data-theme="light"] .hero::after { border-color: rgba(112, 76, 139, .10); }
+
+:root[data-theme="light"] .avatar { background: #d9c7e6; color: #3a2a44; }
+:root[data-theme="light"] .chip.active { background: #eee7f1; color: #67447e; border-color: #d8c6e4; }
+:root[data-theme="light"] .cal-dot.done { background: #eee7f1; border-color: #d8c6e4; color: #67447e; }
+:root[data-theme="light"] .mem-tile.flipped { background: #eee7f1; border-color: #d8c6e4; }
+:root[data-theme="light"] .demo { background: #f1eaf5; border-color: #dfcfe9; color: #735482; }
+:root[data-theme="light"] .toast { background: rgba(255, 253, 251, .97); color: #29232e; }
+:root[data-theme="light"] .copies { background: rgba(255, 253, 251, .82); color: #29232e; border-color: rgba(0, 0, 0, .10); }
+:root[data-theme="light"] .card:hover { border-color: #c9b3d6; }
+:root[data-theme="light"] .chip:hover { border-color: #d3c6da; }
+:root[data-theme="light"] .shop-row:hover { border-color: #d3c6da; }
+:root[data-theme="light"] .quiz-opts button:hover { border-color: #d3c6da; }
+:root[data-theme="light"] .mem-tile:hover { border-color: #d3c6da; }
+:root[data-theme="light"] .cta:not(:disabled):hover,
+:root[data-theme="light"] .buy-btn:not(:disabled):hover { background: #805a9d; }
+
+/* ------------------------------------------------------------ theme button */
+.theme-btn {
+  flex: none; width: 38px; height: 38px; border-radius: 11px;
+  display: grid; place-items: center; font-size: 16px; line-height: 1;
+  background: var(--panel); border: 1px solid var(--line); color: var(--muted);
+  transition: color .15s, border-color .15s, background .15s;
+}
+.theme-btn:hover { color: var(--text); border-color: var(--accent-strong); }

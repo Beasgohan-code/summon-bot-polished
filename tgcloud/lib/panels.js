@@ -1,6 +1,6 @@
 // Panel renderers shared by message commands and callback navigation.
 import {
-  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
+  ACHIEVEMENTS, MARKET_ITEM, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
 } from './game.js';
 import {
   buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
@@ -9,7 +9,7 @@ import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
   backKeyboard, collectionKeyboard, esc, mention, ownerKeyboard, rarityLabel,
 } from './ui.js';
-import { heading, section, statTable } from './rich.js';
+import { cardHeading, eyebrow, section, statTable } from './rich.js';
 import {
   auctionsRich, collectionRich, gearRich, inventoryRich, marketRich, sipsRich,
 } from './ui_rich.js';
@@ -128,7 +128,8 @@ export async function renderOwnerPanel() {
 export async function renderOwnerRich() {
   const s = await ownerStats();
   return [
-    heading(2, '🕹️ Owner panel — Summon Bot'),
+    eyebrow('owner console'),
+    cardHeading('Owner panel — Summon Bot', '🕹️'),
     statTable([
       ['👥 Users', `${s.users}${s.premium ? ` (👑 ${s.premium} premium)` : ''}`],
       ['💬 Groups', s.groups],

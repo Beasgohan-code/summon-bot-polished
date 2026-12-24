@@ -8,7 +8,10 @@ import {
   formatDuration, shopPrice,
 } from './game.js';
 import { HINT_PRICE, collectorLevel, levelScore, levelThreshold } from './game.js';
-import { bulletList, card, heading, mdEscape, progressBar, quote, section, statTable, table as richTable } from './rich.js';
+import {
+  bulletList, card, cardHeading, eyebrow, heading, mdEscape, note, progressBar, quote, sansBold,
+  section, sparkBar, statTable, table as richTable,
+} from './rich.js';
 import { t } from './i18n.js';
 import { pe } from './emoji.js';
 
@@ -173,7 +176,7 @@ export function questKeyboard(user, now) {
   void now;
   const state = (done, claimed) => (claimed ? '✅ Claimed' : done ? '🎁 Claim' : '▫️');
   return { inline_keyboard: [
-    [btn(`${state(user.questCatch >= 1, user.questCatchClaimed)} Catch`, 'quest:catch'),
+    [btn(`${state(user.questCatch >= 1, user.questCatchClaimed)} Catch", 'quest:catch'),
      btn(`${state(user.questMsgs >= QUESTS.msgs.goal, user.questMsgsClaimed)} Messages`, 'quest:msgs')],
     [btn('📅 Daily claim', 'nav:daily'), btn('🏠 Home', 'nav:home')],
   ] };
@@ -341,7 +344,8 @@ export function homeRich(user, privateChat) {
     ? '👑 active'
     : '— (see /premium)';
   const lines = [
-    heading(2, '✨🌸 Summon Bot'),
+    eyebrow('waifu collector'),
+    cardHeading('Summon Bot', '✨🌸'),
     quote(`Welcome, **${mde(user.firstName || 'collector')}**! Your waifu collection lives here — catch characters in groups, grow your album, trade with friends, and chase the rarest cards.`),
     '',
     statTable([
@@ -366,7 +370,8 @@ export function homeRich(user, privateChat) {
 export function helpRich(topic = 'home') {
   if (topic === 'play') {
     return [
-      heading(2, '🎴 Playing'),
+      eyebrow('command guide'),
+      cardHeading('Playing', '🎴'),
       section('Your album', '🎒'),
       bulletList([
         '`/collection` `/harem` — album grouped by series (spares marked 💸)',
@@ -386,7 +391,8 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'trade') {
     return [
-      heading(2, '💰 Economy & trading'),
+      eyebrow('command guide'),
+      cardHeading('Economy & trading', '💰'),
       section('Earning', '🪙'),
       bulletList([
         '`/balance` · `/daily` · `/spin` · `/streak` · `/quests` · `/achievements`',
@@ -405,7 +411,8 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'staff') {
     return [
-      heading(2, '🛡️ Group staff'),
+      eyebrow('command guide'),
+      cardHeading('Group staff', '🛡️'),
       quote('Admins, sudo and the owner can:'),
       bulletList([
         '`/addchar` reply to a photo · `/updatechar` · `/delchar` · `/spawn` · `/chance` · `/setspawn` · `/ctime`',
@@ -419,7 +426,8 @@ export function helpRich(topic = 'home') {
     ].join('\n');
   }
   return [
-    heading(2, '✨ Summon Bot — Waifu Collector'),
+    eyebrow('command guide'),
+    cardHeading('Summon Bot — Waifu Collector', '✨'),
     quote('Chat in a group until a character spawns, then type its exact name to catch it. First correct guess wins the card.'),
     section('Quick start', '🚀'),
     bulletList([
@@ -441,7 +449,8 @@ export function profileRich(user, cardCount, uniqueCount, nowSec) {
   const spares = Math.max(0, cardCount - uniqueCount);
   const premiumOn = user.premiumUntil > nowSec;
   return [
-    heading(2, `${mde(user.firstName || 'Collector')}${premiumOn ? ' 👑' : ''}`),
+    eyebrow('collector card'),
+    cardHeading(`${mde(user.firstName || 'Collector')}${premiumOn ? ' 👑' : ''}`, '🌸'),
     statTable([
       ['🎴 Cards', `${cardCount} (${uniqueCount} unique${spares ? ` · 💸 ${spares} spare${spares === 1 ? '' : 's'}` : ''})`],
       ['🪙 Coins', formatCoins(user.balance)],
@@ -451,8 +460,8 @@ export function profileRich(user, cardCount, uniqueCount, nowSec) {
     ]),
     '',
     section(`Collector level ${level}`, '⭐'),
-    progressBar(into, span, 14),
-    quote(`${formatCoins(score - into)} pts · next level at ${formatCoins(score - into + span)} pts — milestones pay coins + Stars in the Mini App 🎮`),
+    sparkBar(into, span, 14),
+    note(`${formatCoins(score - into)} pts · next level at ${formatCoins(score - into + span)} pts — milestones pay coins + Stars in the Mini App 🎮`),
   ].join('\n');
 }
 
@@ -460,7 +469,8 @@ export function walletRich(user, nowSec) {
   const premiumOn = user.premiumUntil > nowSec;
   const dailyLeft = user.lastDaily > 0 ? Math.max(0, user.lastDaily + 86400 - nowSec) : 0;
   return [
-    heading(2, '💰 Wallet'),
+    eyebrow('your purse'),
+    cardHeading('Wallet', '💰'),
     statTable([
       ['🪙 Coins', formatCoins(user.balance)],
       ['👑 Premium', premiumOn ? `${user.premiumTier || 'Premium'} active` : 'none — /premium'],
@@ -474,7 +484,8 @@ export function walletRich(user, nowSec) {
 export function premiumRich() {
   const rows = PREMIUM_TIERS.map((tier) => [tier.emoji, `**${tier.label}**`, `${tier.stars} ⭐`, `${tier.days}d`]);
   return [
-    heading(2, '👑 Summon Premium'),
+    eyebrow('membership'),
+    cardHeading('Summon Premium', '👑'),
     richTable(['', 'Tier', 'Stars', 'Days'], rows),
     '',
     section('Perks', '✨'),
@@ -496,7 +507,8 @@ export function pinfoRich(user, nowSec) {
     ]
     : [['Status', '— none'], ['Tier', 'Free collector']];
   const lines = [
-    heading(2, '👑 Premium card'),
+    eyebrow('membership card'),
+    cardHeading('Premium card', '👑'),
     quote(`Premium membership for **${mde(user.firstName || 'collector')}**`),
     statTable(rows),
     '',
@@ -514,7 +526,8 @@ export function pinfoRich(user, nowSec) {
 export function topRich(richUsers, collectors) {
   const rows = richUsers.map((u, i) => [medal(i), mde(u.firstName || 'collector'), formatCoins(u.balance)]);
   return [
-    heading(2, '🏆 Richest collectors'),
+    eyebrow('leaderboard'),
+    cardHeading('Richest collectors', '🏆'),
     richTable(['#', 'Player', 'Coins'], rows),
     '',
     section('Top catchers', '🎴'),
@@ -531,21 +544,29 @@ export function rarityRich(rows) {
     r.seasonal > 1 ? `🎉 ×${r.seasonal}` : '—',
   ]);
   return [
-    heading(2, '🎴 Rarity catalogue'),
+    eyebrow('catalogue'),
+    cardHeading('Rarity catalogue', '🎴'),
     quote('Shop price · spawn weight · characters in catalogue. Seasonal rarities flood spawns during their window.'),
     richTable(['Rarity', 'Price', 'Weight', 'Catalogue', 'Season'], body),
   ].join('\n');
 }
 
 export function setsRich(progress) {
-  if (!progress.length) return [heading(2, '🗂️ Series sets'), quote('No series in the catalogue yet — catch characters to start a set!')].join('\n');
+  if (!progress.length) {
+    return [
+      eyebrow('album sets'),
+      cardHeading('Series sets', '🗂️'),
+      quote('No series in the catalogue yet — catch characters to start a set!'),
+    ].join('\n');
+  }
   const rows = progress.map((p) => [
     `${p.complete ? '✅' : '▫️'} ${mde(p.series)}`,
-    progressBar(p.owned, p.total, 8),
+    sparkBar(p.owned, p.total, 8),
     p.complete ? `${formatCoins(p.bonus)}🪙 via /sets` : '—',
   ]);
   return [
-    heading(2, '🗂️ Series sets'),
+    eyebrow('album sets'),
+    cardHeading('Series sets', '🗂️'),
     richTable(['Series', 'Progress', 'Set bonus'], rows),
     quote('Complete a series, then run `/sets <series>` to claim its bonus once.'),
   ].join('\n');
@@ -555,7 +576,8 @@ export function achievementsRich(haveSet) {
   const lines = ACHIEVEMENTS.map(([key, label]) => `${haveSet.has(key) ? '✅' : '▫️'} ${mde(label)}`);
   const unlocked = ACHIEVEMENTS.filter(([key]) => haveSet.has(key)).length;
   return [
-    heading(2, `🏅 Badges (${unlocked}/${ACHIEVEMENTS.length})`),
+    eyebrow('trophy case'),
+    cardHeading(`Badges (${unlocked}/${ACHIEVEMENTS.length})`, '🏅'),
     bulletList(lines),
     quote('🎁 Unlocked badges pay coins in the Mini App 🎮 Games tab.'),
   ].join('\n');
@@ -564,7 +586,8 @@ export function achievementsRich(haveSet) {
 export function questsRich(user) {
   const done = (n, goal, claimed) => (claimed ? '✅ claimed' : n >= goal ? '🎁 ready to claim' : `▫️ ${Math.min(n, goal)}/${goal}`);
   return [
-    heading(2, "🎯 Today's quests"),
+    eyebrow('daily goals'),
+    cardHeading("Today's quests", '🎯'),
     bulletList([
       `🎴 Catch a character — ${done(user.questCatch, QUESTS.catch.goal, user.questCatchClaimed)} (+${formatCoins(QUESTS.catch.reward)}🪙)`,
       `💬 Send group messages — ${done(user.questMsgs, QUESTS.msgs.goal, user.questMsgsClaimed)} (+${formatCoins(QUESTS.msgs.reward)}🪙)`,
@@ -575,7 +598,7 @@ export function questsRich(user) {
 
 /** Fiona /checkspawn dashboard: alive state, flee timer, next-spawn progress. */
 export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed = false } = {}) {
-  const lines = [heading(2, '🎴 Spawn dashboard')];
+  const lines = [eyebrow('live spawn'), cardHeading('Spawn dashboard', '🎴')];
   if (spawn && left > 0) {
     lines.push(
       statTable([
@@ -585,7 +608,7 @@ export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed 
       ]),
       '',
       section('Time left', '⏳'),
-      progressBar(left, Math.max(1, group?.spawnSeconds || left), 14),
+      sparkBar(left, Math.max(1, group?.spawnSeconds || left), 14),
       quote('Type its **exact name** in chat to claim it — first correct guess wins.'),
     );
   } else {
@@ -595,7 +618,7 @@ export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed 
     lines.push(
       '',
       section('Next spawn', '💬'),
-      progressBar(group.msgCount ?? 0, Math.max(1, group.spawnEvery), 14),
+      sparkBar(group.msgCount ?? 0, Math.max(1, group.spawnEvery), 14),
       quote(`Every ${group.spawnEvery} messages in this group (catches do not count).`),
     );
   }
@@ -605,7 +628,8 @@ export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed 
 export function tourRich(index) {
   const step = TOUR_STEPS[Math.min(Math.max(0, index), TOUR_STEPS.length - 1)];
   return [
-    heading(2, mde(step.title)),
+    eyebrow('guided tour'),
+    cardHeading(mde(step.title), ''),
     quote(mde(step.body)),
     '',
     `*Step ${index + 1}/${TOUR_STEPS.length}*`,

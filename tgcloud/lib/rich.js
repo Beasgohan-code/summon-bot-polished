@@ -38,3 +38,31 @@ export function divider() {
 export function mdEscape(text) {
   return String(text ?? '').replace(/([\\`*_[\]()>#+.!=-])/g, '\\$1');
 }
+
+/** Section heading (###) with optional leading emoji — Fiona rich_section parity. */
+export function section(title, emoji = '') {
+  return `### ${emoji ? `${emoji} ` : ''}${title}`;
+}
+
+/**
+ * Text progress bar with counts, e.g. `████░░░░░░ 4/10`.
+ * Width is clamped; counts are clamped to [0, max].
+ */
+export function progressBar(current, maximum, width = 12) {
+  const max = Math.max(1, Number(maximum) || 0);
+  const cur = Math.min(max, Math.max(0, Number(current) || 0));
+  const w = Math.min(24, Math.max(2, Math.floor(Number(width) || 12)));
+  const filled = Math.round((cur / max) * w);
+  return `${'█'.repeat(filled)}${'░'.repeat(w - filled)} ${cur}/${max}`;
+}
+
+/** Two-column Metric|Value table from [label, value] pairs. */
+export function statTable(pairs) {
+  return table(['Metric', 'Value'], pairs.map(([k, v]) => [String(k), String(v)]));
+}
+
+/** Card: bold title line followed by a blockquote body. */
+export function card(title, lines) {
+  const body = (Array.isArray(lines) ? lines : [lines]).map((l) => `> ${l}`).join('\n');
+  return `**${title}**\n${body}`;
+}

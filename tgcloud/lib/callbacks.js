@@ -1,7 +1,7 @@
 // Inline-button navigation: one message edited in place (nav:*, coll:*,
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, showPanel, toast, say, sendTextSafe, badgeLine, now, isOwner } from './core.js';
+import { store, prepare, freshUser, showPanel, toast, say, sendTextSafe, sendRich, badgeLine, now, isOwner } from './core.js';
 import {
   ACHIEVEMENTS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS,
   PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, formatCoins, premiumActive,
@@ -12,9 +12,9 @@ import {
   sellAllDuplicates, sellCard, setFavorite, syncAchievements, grantPremium,
 } from './services.js';
 import {
-  HELP_HOME, HELP_TOPICS, backKeyboard, esc, helpKeyboard, homeKeyboard, homeText,
+  HELP_HOME, HELP_TOPICS, backKeyboard, checkspawnRich, esc, helpKeyboard, homeKeyboard, homeText,
   premiumKeyboard, premiumText, profileText, questKeyboard, rarityFilterKeyboard,
-  rarityLabel, shopKeyboard, tourKeyboard, tourText, walletKeyboard, walletText,
+  rarityLabel, shopKeyboard, spawnKeyboard, tourKeyboard, tourText, walletKeyboard, walletText,
 } from './ui.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderMarketPanel, renderOwnerPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
@@ -211,6 +211,26 @@ export async function handleCallback(callback, ctx) {
       if (!spawn) { await toast(callback, 'Nothing alive right now. Chat to spawn one!', true); return; }
       const left = spawn.expiresAt - t;
       await toast(callback, left > 0 ? `A character is alive — ${left}s left!` : 'It just ran away…', left <= 0);
+      return;
+    }
+
+    if (data === 'spawn:refresh') {
+      if (!user || !chatId) return;
+      const msNow = Date.now();
+      const last = Number((await store.metaGet(`spawnrefresh:${user.id}`).catch(() => null)) ?? '0') || 0;
+      if (last > 0 && msNow - last < 5000) { await toast(callback, '⏳ Refreshing too fast — wait a few seconds.'); return; }
+      await store.metaSet(`spawnrefresh:${user.id}`, String(msNow)).catch(() => undefined);
+      const spawn = await store.getSpawn(chatId).catch(() => null);
+      const left = spawn ? spawn.expiresAt - t : 0;
+      const alive = Boolean(spawn && left > 0);
+      const grp = chat.type && chat.type !== 'private' ? await store.getGroup(chatId).catch(() => null) : null;
+      const kbRows = alive
+        ? [...spawnKeyboard(spawn.hintUsed).inline_keyboard, [{ text: '🔄 Refresh', callback_data: 'spawn:refresh' }]]
+        : [[{ text: '🔄 Refresh', callback_data: 'spawn:refresh' }]];
+      await sendRich(chatId, checkspawnRich({
+        spawn: alive ? spawn : null, left: Math.max(0, left), group: grp, hintUsed: spawn?.hintUsed ?? false,
+      }), { inline_keyboard: kbRows }).catch(() => undefined);
+      await toast(callback, alive ? `🎴 Alive — ${left}s left!` : 'Nothing alive right now. Chat to spawn one!');
       return;
     }
 

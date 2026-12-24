@@ -154,6 +154,8 @@ npx tgcloud status
 
 ## History
 
+v3.5.0 — FINAL round: Fiona Waifu audit confirmed 100% (237/237 waifu command tokens; only the impossible music voice-chat half, /eval, and Pillow image cards excluded) + full Rich-message UI upgrade across all main commands. Details in the Round 7 section below.
+
 v3.4.0 — everything-better pass, mainly the bot: unified 10% selling everywhere (legacy 40% button exploit closed), ❄️ Streak Freeze item, duplicate/milestone catch bonuses, typo rescue, anti-flood throttle, persistent cooldowns, 🎮 Games panels, richer profile/group/owner panels, Mini App sell-spare. Details in the Round 6 section below.
 
 v3.3.0 — "better than ever" pass on top of parity: every remaining Fiona
@@ -175,6 +177,22 @@ v3.0.0 — rewritten for Telegram's official Serverless (`tgcloud`); renamed to
 **Summon Bot**; rich messages; premium emoji with fallback; jackpot, set
 bonuses, album value, referrals. The previous Cloudflare Workers build
 (grammY + D1) was replaced — Telegram Serverless is the target platform.
+
+## Round 7 (v3.5.0 — FINAL): Fiona audit confirmation + Rich UI upgrade
+
+### ✅ Fiona Waifu audit — confirmed complete
+Every waifu command token in Fiona/Nyxa (`waifu/aoiwaifu`, extracted mechanically from its handlers) exists in Summon Bot — **237 command tokens, zero missing** (re-verified this round after the `/pinfo` split). Feature parity includes: spawns/catches/hints, shop, market listings, gear items (bomb/steal/shields/tickets/magnet/xp/freeze), escrowed auctions + history/stats, trades/gifts/payments, `/hclaim` quotas + weights, sets, achievements, quests, dice jackpot, weekly, Stars exchange, bio bonus, referrals, wishlist, pins, favourites, rarity filters, seasonal spawns, event mode, premium tiers + Stars invoices, group moderation (warn/ban/kick/mute/pin/purge/lock/tagall/welcome), sudo/owner tooling (broadcast, export/backups, blocklists, rarity delete, collection transfers, `/kill`, `/removeall`, emoji config), inline search, quiz polls, and audit logging.
+
+**Deliberately not ported (impossible or unsafe on Telegram Serverless):**
+- 🎵 **Music voice-chat half** (play/queue/skip/pause/lyrics/…): needs MTProto + py-tgcalls streaming into voice chats — the Bot API Serverless runtime cannot do this at all.
+- 🧪 **`/eval`** (owner arbitrary Python exec): incompatible with Serverless/no-secret-execution rules; owner tools cover the safe equivalents.
+- 🖼️ **Pillow image profile cards**: no image rendering on Serverless — replaced by the richer Rich-text profile below.
+- General music-fork group tools (filters/notes/rules/autofilter…) belong to the music half, not the waifu game.
+
+### ✨ Bot UI upgraded to Rich messages (Bot API 10.x)
+Command surfaces now send native **Rich messages** (headings, stat tables, section lists, progress bars) with automatic classic-HTML fallback: `/start` home, `/help` (+ play/trade/staff topics), `/profile` (level progress bar), **`/pinfo`** (dedicated premium card, Fiona parity), `/balance`, `/quests`, `/achievements`, `/sets`, `/rarity`, `/top` (now rich in groups too), `/stats`, `/premium`, `/tour`, `/owner`, and a live **`/checkspawn` dashboard** (flee timer + next-spawn progress + 🔄 Refresh button). Callback panels keep in-place HTML edits (rich messages are send-once surfaces), so navigation stays snappy. Bonus: bot-join intro + audit log when added to a group (Fiona joinlog parity).
+
+**Tests:** 66 passing (incl. Rich builder unit tests). **Deploy:** `tgcloud push` only — no migrate.
 
 ## Round 6 (v3.4.0): make everything better — mainly the bot
 

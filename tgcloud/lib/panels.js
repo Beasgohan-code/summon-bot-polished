@@ -9,6 +9,7 @@ import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
   backKeyboard, collectionKeyboard, esc, mention, ownerKeyboard, rarityLabel,
 } from './ui.js';
+import { heading, section, statTable } from './rich.js';
 
 const PAGE_SIZE = 10;
 
@@ -110,7 +111,7 @@ export async function renderAuctionsPanel() {
   return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
 }
 
-export async function renderOwnerPanel() {
+async function ownerStats() {
   const t = now();
   const [users, groups, characters, cards, premium] = await Promise.all([
     store.countUsers(), store.listGroups().then((g) => g.length),
@@ -120,13 +121,40 @@ export async function renderOwnerPanel() {
   const backupOn = (await store.metaGet('backup_enabled').catch(() => null)) !== '0';
   const backupLast = Number((await store.metaGet('backup_lastrun').catch(() => null)) ?? '0') || 0;
   const openAuctions = (await store.listOpenAuctions(1000).catch(() => [])).length;
+  return { users, groups, characters, cards, premium, eventMult, backupOn, backupLast, openAuctions };
+}
+
+export async function renderOwnerPanel() {
+  const s = await ownerStats();
   const text = `<blockquote><b>🕹️ Owner panel — Summon Bot</b></blockquote>`
-    + `👥 Users: <b>${users}</b>${premium ? ` (👑 ${premium})` : ''}\n`
-    + `💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards: <b>${cards}</b>\n`
-    + `🔨 Open auctions: <b>${openAuctions}</b>\n🎉 Event multiplier: <b>×${eventMult}</b>${eventMult > 1 ? ' (active!)' : ''}\n`
-    + `💾 Daily backup: <b>${backupOn ? 'ON' : 'OFF'}</b>${backupLast ? ` · last ${new Date(backupLast * 1000).toISOString().slice(0, 10)}` : ''}\n\n`
+    + `👥 Users: <b>${s.users}</b>${s.premium ? ` (👑 ${s.premium})` : ''}\n`
+    + `💬 Groups: <b>${s.groups}</b>\n🎴 Characters: <b>${s.characters}</b>\n🃏 Cards: <b>${s.cards}</b>\n`
+    + `🔨 Open auctions: <b>${s.openAuctions}</b>\n🎉 Event multiplier: <b>×${s.eventMult}</b>${s.eventMult > 1 ? ' (active!)' : ''}\n`
+    + `💾 Daily backup: <b>${s.backupOn ? 'ON' : 'OFF'}</b>${s.backupLast ? ` · last ${new Date(s.backupLast * 1000).toISOString().slice(0, 10)}` : ''}\n\n`
     + `<i>Commands: /gencode · /broadcast · /export · /event · /addsudo · /setemoji · /synccommands</i>`;
   return { text, keyboard: ownerKeyboard() };
+}
+
+/** Rich (Bot API 10.x markdown) owner dashboard for the /owner command. */
+export async function renderOwnerRich() {
+  const s = await ownerStats();
+  return [
+    heading(2, '🕹️ Owner panel — Summon Bot'),
+    statTable([
+      ['👥 Users', `${s.users}${s.premium ? ` (👑 ${s.premium} premium)` : ''}`],
+      ['💬 Groups', s.groups],
+      ['🎴 Characters', s.characters],
+      ['🃏 Cards', s.cards],
+      ['🔨 Open auctions', s.openAuctions],
+      ['🎉 Event multiplier', `×${s.eventMult}${s.eventMult > 1 ? ' (active!)' : ''}`],
+      ['💾 Daily backup', `${s.backupOn ? 'ON' : 'OFF'}${s.backupLast ? ` · last ${new Date(s.backupLast * 1000).toISOString().slice(0, 10)}` : ''}`],
+    ]),
+    '',
+    section('Quick actions', '⚡'),
+    '- `/gencode` codes · `/broadcast` all users · `/export` full backup',
+    '- `/event <1-10|off>` coin multiplier · `/addsudo` staff · `/setemoji` premium emoji',
+    '- `/synccommands` refresh the command menu · `/backupstatus` backup history',
+  ].join('\n');
 }
 
 export async function topText() {

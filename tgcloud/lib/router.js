@@ -24,12 +24,14 @@ import {
   unpinCharacter, useSkipTicket,
 } from './services.js';
 import {
-  HELP_HOME, HELP_TOPICS, backKeyboard, characterLine, esc, groupInfoText, helpKeyboard,
-  homeKeyboard, homeText, mention, premiumKeyboard, premiumText, profileText, questKeyboard,
-  rarityFilterKeyboard, rarityLabel, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourText,
-  walletKeyboard, walletText,
+  HELP_HOME, HELP_TOPICS, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText,
+  helpKeyboard, helpRich, homeKeyboard, homeRich, mention, ownerKeyboard, pinfoRich,
+  premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard,
+  questsRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard,
+  spawnCaption, spawnKeyboard, topRich, tourKeyboard, tourRich, tourText, walletKeyboard,
+  walletRich, walletText, achievementsRich,
 } from './ui.js';
-import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
+import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { heading, table as mdTable, mdEscape } from './rich.js';
 
 const PRIVATE = (chat) => chat?.type === 'private';
@@ -402,7 +404,14 @@ export async function handleMessage(message, ctx) {
 
     // Welcome for new members.
     if (message.new_chat_members?.length && group) {
+      const botUsername = await getBotUsername().catch(() => null);
       for (const member of message.new_chat_members) {
+        if (botUsername && member.username?.toLowerCase() === String(botUsername).toLowerCase()) {
+          await audit('Bot added to group', `${chatId} · ${chat.title ?? ''}`);
+          const intro = `${heading(2, '👋 Summon Bot joined!')}\n\n> Chat here — every **${group.spawnEvery}** messages a character spawns. Type its exact name to catch it!\n\n- 🎴 /collection — your album\n- 📅 /daily + /spin — free coins\n- 🛠️ /ginfo — group dashboard · /checkspawn — what's alive`;
+          await sendRich(chatId, intro).catch(() => undefined);
+          continue;
+        }
         const text = (group.welcome || '')
           .replaceAll('{name}', mention({ id: member.id, firstName: member.first_name ?? 'collector' }));
         if (text) await say(chatId, text).catch(() => undefined);
@@ -492,13 +501,9 @@ async function handleCommand(name, args, message, user, group, ctx) {
         lang: from?.language_code, botUsername: await getBotUsername(), privateChat: isPriv,
         supportUrl: await getSupportUrl(store), webappUrl: await getWebappUrl(store),
       });
-      if (isPriv && !payload) {
-        // Rich home panel (Bot API 10.x) with automatic HTML fallback.
-        const md = `${heading(2, `✨🌸 Summon Bot`)} ${mdEscape(fresh.firstName || 'collector')}\n\nYour waifu collection lives here. Catch characters in groups, grow your album, trade with friends, and chase the rarest cards.\n\n- Chat in a group — a character spawns every ~100 messages\n- Type its exact name to claim it\n- /daily + /spin keep your purse full`;
-        await sendRich(chatId, md, kb).catch(async () => { await say(chatId, homeText(fresh, true), kb); });
-      } else {
-        await say(chatId, homeText(fresh, isPriv), kb);
-      }
+      // Rich home panel (Bot API 10.x) with automatic HTML fallback.
+      await sendRich(chatId, homeRich(fresh, isPriv), kb)
+        .catch(async () => { await say(chatId, homeText(fresh, isPriv), kb); });
       await audit('Start', `${fresh.id} · ${fresh.username ? '@' + fresh.username : fresh.firstName}`);
       return;
     }
@@ -508,9 +513,13 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await api.editMessageText({ chat_id: chatId, message_id: probe.message_id, text: `🏓 Pong — ${Date.now() - t0} ms`, parse_mode: 'HTML' }).catch(() => undefined);
       return;
     }
-    case 'help': case 'menu': case 'commands':
-      await say(chatId, HELP_HOME, helpKeyboard('home', from?.language_code));
+    case 'help': case 'menu': case 'commands': {
+      const topicArg = args.trim().toLowerCase().split(/\s+/)[0];
+      const topic = ['play', 'trade', 'staff'].includes(topicArg) ? topicArg : 'home';
+      await sendRich(chatId, helpRich(topic), helpKeyboard(topic === 'home' ? 'home' : topic, from?.language_code))
+        .catch(async () => { await say(chatId, HELP_HOME, helpKeyboard('home', from?.language_code)); });
       return;
+    }
     case 'cancel':
       if (user) await store.deleteState(user.id, chatId);
       await say(chatId, 'Cancelled.');
@@ -520,7 +529,8 @@ async function handleCommand(name, args, message, user, group, ctx) {
     case 'balance': case 'bal': case 'wallet': {
       const u = needUser();
       const fresh = (await freshUser(u)) ?? u;
-      await say(chatId, walletText(fresh, now()), walletKeyboard());
+      await sendRich(chatId, walletRich(fresh, now()), walletKeyboard())
+        .catch(async () => { await say(chatId, walletText(fresh, now()), walletKeyboard()); });
       return;
     }
     case 'daily': case 'dailygift': {
@@ -571,14 +581,16 @@ async function handleCommand(name, args, message, user, group, ctx) {
     case 'quests': {
       const u = needUser();
       const rolled = rollQuestDay(u, now());
-      await say(chatId, `<blockquote><b>🎯 Today's quests</b></blockquote>\n🎴 Catch — ${Math.min(rolled.questCatch, QUESTS.catch.goal)}/${QUESTS.catch.goal}\n💬 Messages — ${Math.min(rolled.questMsgs, QUESTS.msgs.goal)}/${QUESTS.msgs.goal}\nClaim rewards with the buttons.`, questKeyboard(rolled, now()));
+      await sendRich(chatId, questsRich(rolled), questKeyboard(rolled, now()))
+        .catch(async () => { await say(chatId, `<blockquote><b>🎯 Today's quests</b></blockquote>\n🎴 Catch — ${Math.min(rolled.questCatch, QUESTS.catch.goal)}/${QUESTS.catch.goal}\n💬 Messages — ${Math.min(rolled.questMsgs, QUESTS.msgs.goal)}/${QUESTS.msgs.goal}\nClaim rewards with the buttons.`, questKeyboard(rolled, now())); });
       return;
     }
     case 'achievements': case 'ach': case 'badges': {
       const u = needUser();
       const have = new Set(await store.achievementsOf(u.id));
       const lines = ACHIEVEMENTS.map(([key, label]) => `${have.has(key) ? '✅' : '▫️'} ${label}`);
-      await say(chatId, `<blockquote><b>🏅 Badges</b> (${have.size}/${ACHIEVEMENTS.length})</blockquote>\n${lines.join('\n')}\n🎁 Claim coin rewards for unlocked badges in the Mini App (🎮 Games tab).`);
+      await sendRich(chatId, achievementsRich(have))
+        .catch(async () => { await say(chatId, `<blockquote><b>🏅 Badges</b> (${have.size}/${ACHIEVEMENTS.length})</blockquote>\n${lines.join('\n')}\n🎁 Claim coin rewards for unlocked badges in the Mini App (🎮 Games tab).`); });
       return;
     }
     case 'redeem': {
@@ -642,7 +654,8 @@ async function handleCommand(name, args, message, user, group, ctx) {
       }
       const progress = await setsProgress(store, u.id);
       const lines = progress.map((p) => `${p.complete ? '✅' : '▫️'} <b>${esc(p.series)}</b> — ${p.owned}/${p.total}${p.complete ? ` · bonus ${formatCoins(p.bonus)}🪙 (/sets ${esc(p.series)})` : ''}`);
-      await say(chatId, `<blockquote><b>🗂️ Series sets</b></blockquote>\n${lines.join('\n') || '<i>No series yet.</i>'}`);
+      await sendRich(chatId, setsRich(progress))
+        .catch(async () => { await say(chatId, `<blockquote><b>🗂️ Series sets</b></blockquote>\n${lines.join('\n') || '<i>No series yet.</i>'}`); });
       return;
     }
     case 'value': case 'networth': case 'net': case 'collectionvalue': case 'colvalue': case 'haremvalue': {
@@ -839,7 +852,8 @@ async function handleCommand(name, args, message, user, group, ctx) {
       return;
     }
     case 'tour': {
-      await say(chatId, tourText(0), tourKeyboard(0));
+      await sendRich(chatId, tourRich(0), tourKeyboard(0))
+        .catch(async () => { await say(chatId, tourText(0), tourKeyboard(0)); });
       return;
     }
     case 'rarity': case 'rarities': {
@@ -848,11 +862,14 @@ async function handleCommand(name, args, message, user, group, ctx) {
       for (const c of chars) counts[c.rarity] = (counts[c.rarity] ?? 0) + 1;
       const weights = await store.getWeights(0);
       const lines = ['<blockquote><b>🎴 Rarity catalogue</b></blockquote>', '<i>Shop price · spawn weight · characters in catalogue</i>'];
+      const richRows = [];
       for (const r of RARITIES) {
         const sm = seasonalMultiplier(r.key, new Date());
+        richRows.push({ emoji: r.emoji, label: r.label, price: r.price, weight: weights[r.key] ?? r.weight, count: counts[r.key] ?? 0, seasonal: sm });
         lines.push(`${rarityLabel(r.key)} <b>${esc(r.label)}</b> — ${formatCoins(r.price)}🪙 · weight ${weights[r.key] ?? r.weight} · ${counts[r.key] ?? 0} 🎴${sm > 1 ? ` · 🎉 <b>in season ×${sm}</b>` : ''}`);
       }
-      await say(chatId, lines.join('\n'));
+      await sendRich(chatId, rarityRich(richRows))
+        .catch(async () => { await say(chatId, lines.join('\n')); });
       return;
     }
 
@@ -1170,7 +1187,20 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, panel.text, panel.keyboard);
       return;
     }
-    case 'profile': case 'me': case 'pinfo': {
+    case 'pinfo': {
+      const u = needUser();
+      const target = (await resolveTarget(message, args)) ?? u;
+      const fresh = (await freshUser(target)) ?? target;
+      const on = fresh.premiumUntil > now();
+      await sendRich(chatId, pinfoRich(fresh, now()), premiumKeyboard())
+        .catch(async () => {
+          await say(chatId, on
+            ? `👑 <b>${esc(fresh.premiumTier || 'Premium')}</b> active · ${formatDuration(fresh.premiumUntil - now())} left (expires ${new Date(fresh.premiumUntil * 1000).toISOString().slice(0, 10)} UTC)`
+            : '👑 No premium yet — tap a tier below or run /premium.', premiumKeyboard());
+        });
+      return;
+    }
+    case 'profile': case 'me': {
       const u = needUser();
       const target = (await resolveTarget(message, '')) ?? u;
       const fresh = (await freshUser(target)) ?? target;
@@ -1185,7 +1215,8 @@ async function handleCommand(name, args, message, user, group, ctx) {
           return;
         }
       }
-      await say(chatId, text);
+      await sendRich(chatId, profileRich(fresh, cards.length, unique, now()))
+        .catch(async () => { await say(chatId, text); });
       return;
     }
     case 'fav': {
@@ -1247,10 +1278,17 @@ async function handleCommand(name, args, message, user, group, ctx) {
     }
     case 'checkspawn': {
       const spawn = await store.getSpawn(chatId);
-      if (!spawn) { await say(chatId, 'Nothing alive. Send messages to trigger a spawn.'); return; }
-      const left = spawn.expiresAt - now();
-      if (left <= 0) { await say(chatId, 'It just ran away… chat to spawn another.'); return; }
-      await say(chatId, `🎴 A character is alive for <b>${formatDuration(left)}</b>! Type its exact name to claim it.`, spawnKeyboard(spawn.hintUsed));
+      const left = spawn ? spawn.expiresAt - now() : 0;
+      const alive = Boolean(spawn && left > 0);
+      const kbRows = alive
+        ? [...spawnKeyboard(spawn.hintUsed).inline_keyboard, [{ text: '🔄 Refresh', callback_data: 'spawn:refresh' }]]
+        : [[{ text: '🔄 Refresh', callback_data: 'spawn:refresh' }]];
+      const md = checkspawnRich({ spawn: alive ? spawn : null, left: Math.max(0, left), group, hintUsed: spawn?.hintUsed ?? false });
+      await sendRich(chatId, md, { inline_keyboard: kbRows }).catch(async () => {
+        if (!spawn) { await say(chatId, 'Nothing alive. Send messages to trigger a spawn.'); return; }
+        if (left <= 0) { await say(chatId, 'It just ran away… chat to spawn another.'); return; }
+        await say(chatId, `🎴 A character is alive for <b>${formatDuration(left)}</b>! Type its exact name to claim it.`, { inline_keyboard: kbRows });
+      });
       return;
     }
     case 'claimlist': case 'chances': {
@@ -1316,33 +1354,31 @@ async function handleCommand(name, args, message, user, group, ctx) {
         store.countCharacters(), store.countCards(),
       ]);
       let rank = '';
+      let rankNum = 0;
       if (user) {
         const top = await store.topUsers('balance', 1000);
         const idx = top.findIndex((x) => x.id === user.id);
-        if (idx >= 0) rank = `\n🏅 Your wealth rank: <b>#${idx + 1}</b>`;
+        if (idx >= 0) { rankNum = idx + 1; rank = `\n🏅 Your wealth rank: <b>#${rankNum}</b>`; }
       }
-      if (isPriv) {
-        const md = `## 📊 Summon Bot at a glance\n\n- Collectors: **${users}**\n- Groups: **${groups}**\n- Characters: **${characters}**\n- Cards owned: **${cards}**${rank ? `\n- Your wealth rank: **#${rank.match(/#(\d+)/)?.[1]}**` : ''}`;
-        await sendRich(chatId, md).catch(async () => {
-          await say(chatId, `<blockquote><b>📊 Summon Bot at a glance</b></blockquote>👥 Collectors: <b>${users}</b>\n💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards owned: <b>${cards}</b>${rank}`);
-        });
-        return;
-      }
-      await say(chatId, `<blockquote><b>📊 Summon Bot at a glance</b></blockquote>👥 Collectors: <b>${users}</b>\n💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards owned: <b>${cards}</b>${rank}`);
+      const statRows = [
+        ['👥 Collectors', String(users)],
+        ['💬 Groups', String(groups)],
+        ['🎴 Characters', String(characters)],
+        ['🃏 Cards owned', String(cards)],
+        ...(rankNum ? [['🏅 Your wealth rank', `#${rankNum}`]] : []),
+      ];
+      const md = `## 📊 Summon Bot at a glance\n\n${mdTable(['Metric', 'Value'], statRows)}`;
+      await sendRich(chatId, md).catch(async () => {
+        await say(chatId, `<blockquote><b>📊 Summon Bot at a glance</b></blockquote>👥 Collectors: <b>${users}</b>\n💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards owned: <b>${cards}</b>${rank}`);
+      });
       return;
     }
     case 'top': {
-      if (isPriv) {
-        const [richUsers, collectors] = await Promise.all([
-          store.topUsers('balance', 10), store.topUsers('claims', 5),
-        ]);
-        const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`);
-        const rows = richUsers.map((u, i) => [medal(i), mdEscape(u.firstName || 'collector'), formatCoins(u.balance)]);
-        const md = `## 🏆 Richest collectors\n\n${mdTable(['#', 'Player', 'Coins'], rows)}\n\n**🎴 Top catchers**\n\n${collectors.map((u, i) => `${medal(i)} ${mdEscape(u.firstName || 'collector')} — ${u.claims}`).join('\n')}`;
-        await sendRich(chatId, md, backKeyboard('nav:home')).catch(async () => { await say(chatId, await topText(), backKeyboard('nav:home')); });
-        return;
-      }
-      await say(chatId, await topText(), backKeyboard('nav:home'));
+      const [richUsers, collectors] = await Promise.all([
+        store.topUsers('balance', 10), store.topUsers('claims', 5),
+      ]);
+      await sendRich(chatId, topRich(richUsers, collectors), backKeyboard('nav:home'))
+        .catch(async () => { await say(chatId, await topText(), backKeyboard('nav:home')); });
       return;
     }
 
@@ -1644,9 +1680,11 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, `Removed <b>${esc(character.name)}</b> from your wishlist.`);
       return;
     }
-    case 'premium': case 'buypremium': case 'vip':
-      await say(chatId, premiumText(), premiumKeyboard());
+    case 'premium': case 'buypremium': case 'vip': {
+      await sendRich(chatId, premiumRich(), premiumKeyboard())
+        .catch(async () => { await say(chatId, premiumText(), premiumKeyboard()); });
       return;
+    }
 
     // ------------------------------------------------------------ staff
     case 'addchar': case 'gupload': case 'upload': case 'u': {
@@ -2098,7 +2136,8 @@ async function handleCommand(name, args, message, user, group, ctx) {
         return;
       }
       const panel = await renderOwnerPanel();
-      await say(chatId, panel.text, panel.keyboard);
+      await sendRich(chatId, await renderOwnerRich().catch(() => panel.text), panel.keyboard)
+        .catch(async () => { await say(chatId, panel.text, panel.keyboard); });
       return;
     }
     case 'claimowner': {

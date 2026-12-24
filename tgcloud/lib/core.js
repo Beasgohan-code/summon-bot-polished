@@ -90,7 +90,26 @@ function stripIconFields(extra) {
   return { ...extra, reply_markup: markup };
 }
 
+/** Turn a classic HTML panel into the markdown card dialect used by sendRich. */
+export function htmlToRich(html) {
+  return String(html ?? '')
+    .replace(/<blockquote>\s*<b>([\s\S]*?)<\/b>\s*<\/blockquote>/g, '## $1')
+    .replace(/<b>([\s\S]*?)<\/b>/g, '**$1**')
+    .replace(/<i>([\s\S]*?)<\/i>/g, '*$1*')
+    .replace(/<code>([\s\S]*?)<\/code>/g, '`$1`')
+    .replace(/<a href="([^"]+)">([\s\S]*?)<\/a>/g, '[$2]($1)')
+    .replace(/<br\s*\/?>/g, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .trim();
+}
+
 export async function say(chatId, text, replyMarkup) {
+  // Panels built with lib/rich.js start with a markdown heading; classic HTML
+  // panels open with a blockquote title. Both go out as rich messages so every
+  // command surface shares the Nyxa card look.
+  const raw = String(text ?? '');
+  if (/^#{2,3} /.test(raw)) return sendRich(chatId, raw, replyMarkup);
+  if (/^<blockquote>\s*<b>/.test(raw)) return sendRich(chatId, htmlToRich(raw), replyMarkup);
   return sendTextSafe(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
 }
 

@@ -66,3 +66,44 @@ export function card(title, lines) {
   const body = (Array.isArray(lines) ? lines : [lines]).map((l) => `> ${l}`).join('\n');
   return `**${title}**\n${body}`;
 }
+
+// ---------------------------------------------------------------- Nyxa kit
+// Shared with the Fiona / Waifu web UI: a small, deliberate set of typographic
+// helpers so every panel opens the same way and reads the same way.
+
+/** Map ASCII letters/digits to Unicode Mathematical Sans-Serif Bold glyphs. */
+export function sansBold(text) {
+  let out = '';
+  for (const ch of String(text ?? '')) {
+    const o = ch.codePointAt(0);
+    if (ch >= 'A' && ch <= 'Z') out += String.fromCodePoint(0x1d5d4 + o - 65);
+    else if (ch >= 'a' && ch <= 'z') out += String.fromCodePoint(0x1d5ee + o - 97);
+    else if (ch >= '0' && ch <= '9') out += String.fromCodePoint(0x1d7ec + o - 48);
+    else out += ch;
+  }
+  return out;
+}
+
+/** Small tracked label above a heading, e.g. `C O L L E C T I O N`. */
+export function eyebrow(text) {
+  return String(text ?? '').toUpperCase().split('').join(' ');
+}
+
+/** Spark-framed progress bar: `✨●●●●○○○○✨ 4/8`. */
+export function sparkBar(current, maximum, width = 12) {
+  const max = Math.max(1, Number(maximum) || 0);
+  const cur = Math.min(max, Math.max(0, Number(current) || 0));
+  const w = Math.min(24, Math.max(4, Math.floor(Number(width) || 12)));
+  const filled = Math.round((cur / max) * w);
+  return `✨${'●'.repeat(filled)}${'○'.repeat(w - filled)}✨ ${cur}/${max}`;
+}
+
+/** Canonical card heading: `## ✨ Title` — one look for every panel. */
+export function cardHeading(title, emoji = '✨') {
+  return `## ${emoji ? `${emoji} ` : ''}${title}`;
+}
+
+/** A labelled callout line used for tips and footers. */
+export function note(text) {
+  return `> ${text}`;
+}

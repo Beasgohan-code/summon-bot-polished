@@ -8,6 +8,27 @@ handlers.
 
 > Official docs: <https://core.telegram.org/bots/serverless>
 
+## UI — the Nyxa look
+
+The bot panels and the Mini App share one visual language, taken from the
+Fiona / Waifu web UI:
+
+- **Palette** — deep plum canvas (`#0c0d13`), lavender accent (`#d8c3ef`),
+  gold for prices, rose for highlights.
+- **Type** — Playfair Display for headings, DM Sans for body copy, tracked
+  uppercase eyebrows above every section.
+- **Surfaces** — 1px hairline borders, 12–15px radii, glass top bar and tab
+  bar, soft plum glow behind the hero card.
+- **Bot cards** — every rich panel opens with an eyebrow + `## ✨ Title`
+  heading, uses spark-framed progress bars (`✨●●●○○○✨ 3/6`) and blockquote
+  callouts. Helpers live in `tgcloud/lib/rich.js` (`sansBold`, `eyebrow`,
+  `sparkBar`, `cardHeading`, `note`).
+- **Every command surface** — `say()` in `tgcloud/lib/core.js` upgrades any
+  panel that opens with a markdown heading or a `<blockquote><b>…</b></blockquote>`
+  title into a rich message, so `/collection`, `/shop`, `/market`, `/inv`,
+  `/sips`, `/auction`, `/marketlist` and the rest all render as cards with
+  automatic HTML fallback.
+
 ## Deploy (your login, one-time setup)
 
 You deploy with **your own** Telegram/BotFather identity — this repo contains
@@ -138,7 +159,7 @@ compiled counterparts for the tgcloud runtime (regenerate with
 `npx tsc src/game.ts src/services.ts src/seed.ts src/store/types.ts src/i18n.ts --outDir tgcloud/lib --module ESNext --target ES2022 --moduleResolution bundler --skipLibCheck` and fix the `./store/types.js` → `./types.js` import).
 
 ```bash
-npm test          # vitest — game rules + services (43 tests)
+npm test          # vitest — game rules + services + rich UI builders (72 tests)
 npx tsc --noEmit  # typecheck the TS engine
 npx tgcloud status
 ```
@@ -153,6 +174,12 @@ npx tgcloud status
 - BotFather owns the webhook: use `tgcloud webhook sync` after adding handlers.
 
 ## History
+
+v3.6.0 — Nyxa UI pass: Mini App restyled in the Fiona / Waifu palette
+(deep plum, lavender accent, Playfair Display + DM Sans, glass bars, rarity
+gradient cards), new rich-panel builders for `/collection`, `/shop`,
+`/market`, `/inv`, `/sips`, `/auction`, `/marketlist` and `/commands`, and
+`say()` now upgrades every titled panel to a rich message.
 
 v3.5.0 — FINAL round: Fiona Waifu audit confirmed 100% (237/237 waifu command tokens; only the impossible music voice-chat half, /eval, and Pillow image cards excluded) + full Rich-message UI upgrade across all main commands. Details in the Round 7 section below.
 
@@ -207,4 +234,3 @@ Command surfaces now send native **Rich messages** (headings, stat tables, secti
 
 - **🎮 Games tab** (all server-verified, no client-trusted payouts): Quiz Rush (streak payouts), Memory Match (6 pairs, perfect-bonus), Lucky Reel (slot vs rarity symbols), 7-day daily calendar ladder (1,000→10,000🪙, event-multiplied), achievement coin rewards (500🪙…15,000🪙), and collector levels (Lv 3/5/8/12/17/23/30 milestones paying coins + Stars). Games share a 12,000🪙 daily winnings cap.
 - **Bot upgrades**: catch combos (+10🪙 per combo within 10 min, up to +100🪙), 10% surprise gear drop on /daily, collector level on /profile, achievement rewards advertised in /achievements.
-

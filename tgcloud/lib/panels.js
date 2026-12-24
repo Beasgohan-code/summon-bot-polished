@@ -10,6 +10,9 @@ import {
   backKeyboard, collectionKeyboard, esc, mention, ownerKeyboard, rarityLabel,
 } from './ui.js';
 import { heading, section, statTable } from './rich.js';
+import {
+  auctionsRich, collectionRich, gearRich, inventoryRich, marketRich, sipsRich,
+} from './ui_rich.js';
 
 const PAGE_SIZE = 10;
 
@@ -34,96 +37,82 @@ export async function renderCollectionPanel(target, page, filter) {
   for (const c of catalogue) catalogueBySeries.set(c.series, (catalogueBySeries.get(c.series) ?? 0) + 1);
   const ownedBySeries = new Map();
   for (const e of entriesAll) ownedBySeries.set(e.character.series, (ownedBySeries.get(e.character.series) ?? 0) + 1);
-
-  let text = `🎒 <b>${esc(target.firstName || 'Collector')}'s Collection</b> (Total: ${totalCopies})`;
-  if (entriesAll.length === 0) {
-    text += `\n\n<i>No cards yet — chat in a group until one spawns, then type its name!</i>`;
-    return { text, keyboard: backKeyboard(), totalCopies };
-  }
-  if (entries.length === 0) {
-    text += `\n\n<i>Nothing matches this filter.</i>`;
-    return { text, keyboard: collectionKeyboard(safePage, pages, filter), totalCopies };
-  }
-  let lastSeries = '';
-  const lines = [];
-  for (const entry of slice) {
-    if (entry.character.series !== lastSeries) {
-      lastSeries = entry.character.series;
-      lines.push(`\n<b>${esc(lastSeries)}</b> ${ownedBySeries.get(lastSeries) ?? 0}/${catalogueBySeries.get(lastSeries) ?? 0}`);
-    }
-    const rarity = RARITY_BY_KEY[entry.character.rarity];
-    const spareHint = entry.copies > 1 ? ` · 💸${entry.copies - 1} spare` : '';
-    lines.push(
-      `◈ <code>${entry.firstCardId}</code> ${entry.character.art} ${esc(entry.character.name)} ${rarity?.emoji ?? ''} ×${entry.copies}${spareHint}`,
-    );
-  }
-  text += `\n${lines.join('\n')}\n\n<b>Page:</b> ${safePage + 1}/${pages}${filter !== 'all' ? ` · filter: ${esc(filter)}` : ''}`;
+  const seriesProgress = [...ownedBySeries.entries()]
+    .map(([series, owned]) => ({ series, owned, total: catalogueBySeries.get(series) ?? owned }))
+    .sort((a, b) => b.owned - a.owned)
+    .slice(0, 6);
+  const text = collectionRich({
+    ownerName: target.firstName || 'Collector',
+    totalCopies,
+    entries: slice.map((e) => {
+      const rarity = RARITY_BY_KEY[e.character.rarity];
+      return {
+        firstCardId: e.firstCardId,
+        art: e.character.art,
+        name: e.character.name,
+        series: e.character.series,
+        rarityEmoji: rarity?.emoji ?? '',
+        rarityLabel: rarity?.label ?? e.character.rarity,
+        copies: e.copies,
+      };
+    }),
+    page: safePage,
+    pages,
+    filter,
+    seriesProgress,
+  });
   return { text, keyboard: collectionKeyboard(safePage, pages, filter), totalCopies };
 }
-
 export async function renderMarketPanel() {
   const listings = await store.listListings(8);
   const rows = [];
-  if (listings.length === 0) {
-    return {
-      text: `<blockquote><b>🏷️ Market</b></blockquote>\n<i>No listings right now. List one with <code>/sellcard &lt;card id&gt; &lt;price&gt;</code>.</i>`,
-      keyboard: backKeyboard('nav:home'),
-    };
-  }
-  const lines = [`<blockquote><b>🏷️ Market</b></blockquote>`];
   for (const listing of listings) {
     const card = await store.getCard(listing.cardId);
     const character = card ? await store.getCharacter(card.characterId) : null;
-    const seller = await store.getUser(listing.sellerId);
-    lines.push(
-      `#${listing.id} · ${character ? `${character.art} <b>${esc(character.name)}</b> ${rarityLabel(character.rarity)}` : '?'} — <b>${formatCoins(listing.price)}🪙</b>${seller ? ` · ${mention(seller)}` : ''}`,
-    );
-    rows.push([{ text: `🛒 Buy #${listing.id} · ${formatCoins(listing.price)}`, callback_data: `mkt:buy:${listing.id}`, style: 'success' }]);
+    const rarity = character ? RARITY_BY_KEY[character.rarity] : null;
+    rows.push({
+      id: listing.id,
+      art: character?.art ?? '❔',
+      name: character?.name ?? 'Unknown',
+      rarityEmoji: rarity?.emoji ?? '',
+      rarityLabel: rarity?.label ?? '—',
+      price: listing.price,
+    });
   }
-  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
-  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+  const kb = { inline_keyboard: [
+    ...listings.map((l) => [{ text: `🛒 Buy #${l.id} · ${formatCoins(l.price)}`, callback_data: `mkt:buy:${l.id}`, style: 'success' }]),
+    [{ text: '🏠 Home', callback_data: 'nav:home' }],
+  ] };
+  return { text: marketRich(rows), keyboard: kb };
 }
-
 export async function renderAuctionsPanel() {
   const auctions = await store.listOpenAuctions(8);
-  const rows = [];
-  if (auctions.length === 0) {
-    return {
-      text: `<blockquote><b>🔨 Auctions</b></blockquote>\n<i>No live auctions. Start one with <code>/auction &lt;card id&gt; &lt;start price&gt;</code>.</i>`,
-      keyboard: backKeyboard('nav:home'),
-    };
-  }
   const t = now();
-  const lines = [`<blockquote><b>🔨 Live auctions</b></blockquote>`];
+  const rows = [];
   for (const auction of auctions) {
     const card = await store.getCard(auction.cardId);
     const character = card ? await store.getCharacter(card.characterId) : null;
-    const next = minBid(auction.currentBid, auction.startPrice);
-    lines.push(
-      `#${auction.id} · ${character ? `${character.art} <b>${esc(character.name)}</b>` : '?'} — ${auction.currentBid > 0 ? `top bid <b>${formatCoins(auction.currentBid)}🪙</b>` : `starts <b>${formatCoins(auction.startPrice)}🪙</b>`} · ends in ${formatDuration(Math.max(0, auction.endsAt - t))}`,
-    );
-    rows.push([
-      { text: `🔨 Bid ${formatCoins(next)}`, callback_data: `auc:bid:${auction.id}:${next}`, style: 'success' },
-      { text: '✏️ Custom', callback_data: `auc:custom:${auction.id}` },
-    ]);
+    rows.push({
+      id: auction.id,
+      art: character?.art ?? '❔',
+      name: character?.name ?? 'Unknown',
+      currentBid: auction.currentBid,
+      startPrice: auction.startPrice,
+      left: Math.max(0, auction.endsAt - t),
+    });
   }
-  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
-  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+  const kb = { inline_keyboard: [
+    ...auctions.map((a) => {
+      const next = minBid(a.currentBid, a.startPrice);
+      return [
+        { text: `🔨 Bid ${formatCoins(next)}`, callback_data: `auc:bid:${a.id}:${next}`, style: 'success' },
+        { text: '✏️ Custom', callback_data: `auc:custom:${a.id}` },
+      ];
+    }),
+    [{ text: '🏠 Home', callback_data: 'nav:home' }],
+  ] };
+  return { text: auctionsRich(rows), keyboard: kb };
 }
-
-async function ownerStats() {
-  const t = now();
-  const [users, groups, characters, cards, premium] = await Promise.all([
-    store.countUsers(), store.listGroups().then((g) => g.length),
-    store.countCharacters(), store.countCards(), store.premiumCount(t),
-  ]);
-  const eventMult = Math.min(10, Math.max(1, Number((await store.metaGet('event_mult').catch(() => null)) ?? '1') || 1));
-  const backupOn = (await store.metaGet('backup_enabled').catch(() => null)) !== '0';
-  const backupLast = Number((await store.metaGet('backup_lastrun').catch(() => null)) ?? '0') || 0;
-  const openAuctions = (await store.listOpenAuctions(1000).catch(() => [])).length;
-  return { users, groups, characters, cards, premium, eventMult, backupOn, backupLast, openAuctions };
-}
-
 export async function renderOwnerPanel() {
   const s = await ownerStats();
   const text = `<blockquote><b>🕹️ Owner panel — Summon Bot</b></blockquote>`
@@ -216,27 +205,27 @@ export async function renderGearPanel(user) {
   const inv = await getInventory(store, user.id, t);
   const owned = new Map();
   for (const row of inv) owned.set(row.item, (owned.get(row.item) ?? 0) + row.uses);
-  const lines = [
-    '<blockquote><b>🛍️ Market — gear shop</b></blockquote>',
-    premium ? '👑 Premium: <b>all items free</b> · expire in 24h' : 'Items expire 24h after purchase. Premium members pay nothing.',
-    '',
-  ];
-  const rows = [];
-  for (const item of MARKET_ITEMS) {
-    const have = owned.get(item.key) ?? 0;
-    lines.push(`${item.name} <b>${premium ? 'FREE' : formatCoins(item.cost) + '🪙'}</b> · uses ×${item.uses} · owned ${have}/${item.max}\n<i>${item.desc}</i>`);
-    rows.push([{
-      text: `${item.name.split(' ').slice(1).join(' ') || item.name} · ${premium ? 'FREE' : formatCoins(item.cost)}`,
-      callback_data: `mkt:gear:${item.key}`,
+  const items = MARKET_ITEMS.map((item) => ({
+    key: item.key,
+    emoji: item.name.split(' ')[0],
+    name: item.name.split(' ').slice(1).join(' ') || item.name,
+    cost: item.cost,
+    uses: item.uses,
+    max: item.max,
+    desc: item.desc,
+    owned: owned.get(item.key) ?? 0,
+  }));
+  const kb = { inline_keyboard: [
+    ...items.map((i) => [{
+      text: `${i.name} · ${premium ? 'FREE' : formatCoins(i.cost)}`,
+      callback_data: `mkt:gear:${i.key}`,
       style: 'success',
-    }]);
-  }
-  rows.push([{ text: '🎒 My inventory', callback_data: 'mkt:inv' }, { text: '🏷️ Player listings', callback_data: 'nav:plist' }]);
-  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
-  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+    }]),
+    [{ text: '🎒 My inventory', callback_data: 'mkt:inv' }, { text: '🏷️ Player listings', callback_data: 'nav:plist' }],
+    [{ text: '🏠 Home', callback_data: 'nav:home' }],
+  ] };
+  return { text: gearRich({ items, premium }), keyboard: kb };
 }
-
-/** Fiona inventory panel for /inv. */
 export async function renderInventoryPanel(user) {
   const t = now();
   const inv = await getInventory(store, user.id, t);
@@ -248,27 +237,23 @@ export async function renderInventoryPanel(user) {
     cur.expires = Math.max(cur.expires, row.expires);
     grouped.set(row.item, cur);
   }
-  const lines = ['<blockquote><b>🎒 Inventory</b></blockquote>'];
-  if (grouped.size === 0) {
-    lines.push('<i>Empty — gear up in /market.</i>');
-  }
+  const rows = [];
   for (const item of MARKET_ITEMS) {
     const g = grouped.get(item.key);
     if (!g) continue;
-    const hours = Math.max(0, Math.floor((g.expires - t) / 3600));
-    lines.push(`${item.name} — <b>×${g.uses}</b> use(s) · ${hours}h left`);
+    rows.push({
+      emoji: item.name.split(' ')[0],
+      name: item.name.split(' ').slice(1).join(' ') || item.name,
+      uses: g.uses,
+      hours: Math.max(0, Math.floor((g.expires - t) / 3600)),
+    });
   }
-  lines.push('', premium ? '👑 Premium active — shop items are free for you.' : '<i>Premium members pay 0 coins in the market.</i>');
-  return {
-    text: lines.join('\n'),
-    keyboard: { inline_keyboard: [[
-      { text: '🛍️ Market', callback_data: 'mkt:back' },
-      { text: '💰 Wallet', callback_data: 'nav:wallet' },
-    ]] },
-  };
+  const kb = { inline_keyboard: [[
+    { text: '🛍️ Market', callback_data: 'mkt:back' },
+    { text: '💰 Wallet', callback_data: 'nav:wallet' },
+  ]] };
+  return { text: inventoryRich({ rows, premium }), keyboard: kb };
 }
-
-/** Shared Fiona spin logic for /spin and the wallet button. */
 export async function performSpin(user) {
   const result = await markSpin(store, user, now());
   if (result.status === 'wait') {
@@ -297,18 +282,23 @@ export async function renderSipsPanel(query, page, userId) {
       owned.set(c.characterId, (owned.get(c.characterId) ?? 0) + 1);
     }
   }
-  const filled = pages ? Math.round(((p + 1) / pages) * 10) : 0;
-  const bar = '█'.repeat(filled) + '░'.repeat(Math.max(0, 10 - filled));
-  const lines = [
-    '<blockquote><b>🔎 Catalogue search</b></blockquote>',
-    `<b>${results.length}</b> match(es) for “${esc(String(query).slice(0, 60))}”`,
-    `<code>${bar}</code> Page <b>${p + 1}/${pages}</b>`,
-    '',
-  ];
-  if (slice.length === 0) lines.push('<i>No characters match that search.</i>');
-  slice.forEach((ch, i) => {
-    const n = owned.get(ch.id) ?? 0;
-    lines.push(`<code>${String(p * perPage + i + 1).padStart(2, '0')}.</code> ${ch.art} <b>${esc(ch.name)}</b> · ${esc(ch.series)} · ${rarityLabel(ch.rarity)} · <code>#${ch.id}</code>${n ? ` · 🎴×${n} yours` : ''}`);
+  const text = sipsRich({
+    query,
+    results: results.length,
+    slice: slice.map((ch) => {
+      const rarity = RARITY_BY_KEY[ch.rarity];
+      return {
+        art: ch.art,
+        name: ch.name,
+        series: ch.series,
+        rarityEmoji: rarity?.emoji ?? '',
+        rarityLabel: rarity?.label ?? ch.rarity,
+        owned: owned.get(ch.id) ?? 0,
+      };
+    }),
+    page: p,
+    pages,
+    offset: p * perPage,
   });
   const enc = encodeURIComponent(String(query).slice(0, 40));
   const rows = [];
@@ -317,10 +307,8 @@ export async function renderSipsPanel(query, page, userId) {
   if (p < pages - 1) nav.push({ text: 'Next ➡️', callback_data: `sips:p:${p + 1}:${enc}`, style: 'primary' });
   if (nav.length) rows.push(nav);
   rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
-  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+  return { text, keyboard: { inline_keyboard: rows } };
 }
-
-/** Fiona /rdelete backend: delete every character of a rarity (cards cascade in the store). */
 export async function deleteRarityCharacters(rarityKey) {
   const victims = (await store.listCharacters()).filter((c) => c.rarity === rarityKey);
   for (const ch of victims) {

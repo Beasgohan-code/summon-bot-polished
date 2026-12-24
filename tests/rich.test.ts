@@ -110,3 +110,68 @@ describe("rich panel builders", () => {
     expect(helpRich("bogus")).toContain("Quick start");
   });
 });
+
+describe("Nyxa typographic kit", () => {
+  it("sansBold maps ASCII to mathematical sans-serif bold", async () => {
+    const { sansBold } = await import("../tgcloud/lib/rich.js");
+    expect(sansBold("Aa1")).toBe("\u{1D5D4}\u{1D5EE}\u{1D7ED}");
+    expect(sansBold("✨")).toBe("✨");
+  });
+
+  it("eyebrow tracks letters and sparkBar frames the bar", async () => {
+    const { eyebrow, sparkBar, cardHeading, note } = await import("../tgcloud/lib/rich.js");
+    expect(eyebrow("album")).toBe("A L B U M");
+    expect(sparkBar(4, 8, 8)).toBe("✨●●●●○○○○✨ 4/8");
+    expect(sparkBar(99, 10, 4)).toBe("✨●●●●✨ 10/10");
+    expect(cardHeading("Wallet", "💰")).toBe("## 💰 Wallet");
+    expect(cardHeading("Plain", "")).toBe("## Plain");
+    expect(note("hi")).toBe("> hi");
+  });
+
+  it("rich panels open with an eyebrow + canonical heading", () => {
+    expect(homeRich(user, true)).toContain("W A I F U   C O L L E C T O R");
+    expect(profileRich(user, 63, 18, NOW)).toContain("✨");
+    expect(walletRich(user, NOW)).toContain("## 💰 Wallet");
+  });
+});
+
+describe("rich panels part 2", () => {
+  it("collectionRich renders stats, series progress and cards", async () => {
+    const { collectionRich } = await import("../tgcloud/lib/ui_rich.js");
+    const md = collectionRich({
+      ownerName: "Ada", totalCopies: 9, page: 0, pages: 2, filter: "all",
+      seriesProgress: [{ series: "Night Stacks", owned: 2, total: 5 }],
+      entries: [{ firstCardId: 7, art: "🌙", name: "Moon Librarian", series: "Night Stacks", rarityEmoji: "💮", rarityLabel: "Special", copies: 2 }],
+    });
+    expect(md).toContain("Ada's Collection");
+    expect(md).toContain("Night Stacks");
+    expect(md).toContain("Moon Librarian");
+    expect(md).toContain("1 spare");
+    expect(collectionRich({ ownerName: "Ada", totalCopies: 0, entries: [], page: 0, pages: 1, filter: "all" }))
+      .toContain("No cards yet");
+  });
+
+  it("marketRich, auctionsRich and gearRich build tables", async () => {
+    const { marketRich, auctionsRich, gearRich } = await import("../tgcloud/lib/ui_rich.js");
+    expect(marketRich([])).toContain("No listings");
+    expect(marketRich([{ id: 1, art: "🦊", name: "Velvet Fox", rarityEmoji: "🔵", rarityLabel: "Rare", price: 60000 }]))
+      .toContain("Velvet Fox");
+    expect(auctionsRich([{ id: 2, art: "🌙", name: "Moon", currentBid: 0, startPrice: 40000, left: 3600 }]))
+      .toContain("starts 40K");
+    const gear = gearRich({ premium: true, items: [{ emoji: "💣", name: "Bomb", cost: 100000, uses: 1, max: 1, owned: 0, desc: "Steal a card" }] });
+    expect(gear).toContain("FREE");
+    expect(gear).toContain("Steal a card");
+  });
+
+  it("inventoryRich, sipsRich, shopRich and commandsRich render", async () => {
+    const { inventoryRich, sipsRich, shopRich, commandsRich } = await import("../tgcloud/lib/ui_rich.js");
+    expect(inventoryRich({ rows: [], premium: false })).toContain("Empty");
+    expect(inventoryRich({ rows: [{ emoji: "💣", name: "Bomb", uses: 2, hours: 5 }], premium: true })).toContain("×2");
+    expect(sipsRich({ query: "moon", results: 1, slice: [{ art: "🌙", name: "Moon", series: "Night", rarityEmoji: "💮", rarityLabel: "Special", owned: 1 }], page: 0, pages: 1, offset: 0 }))
+      .toContain("Moon");
+    expect(shopRich({ balance: 5000, premium: false, rarities: [{ emoji: "⚪", label: "Common", price: 15000, basePrice: 15000 }] }))
+      .toContain("Common");
+    expect(commandsRich([{ title: "Collecting", emoji: "🎴", items: [["collection", "your album"]] }]))
+      .toContain("/collection");
+  });
+});

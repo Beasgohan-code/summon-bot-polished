@@ -207,6 +207,33 @@ export function pickRarity(
   return RARITY_BY_KEY[key];
 }
 
+/**
+ * Seasonal spawn windows (round 4): event rarities flood chat during their
+ * season. Windows are [startMD, endMD] in MMDD form; endMD < startMD wraps
+ * around New Year. When several windows overlap, only the largest applies.
+ */
+const SEASONAL_WINDOWS: readonly { key: string; from: number; to: number; mult: number }[] = [
+  { key: "valentine", from: 201, to: 214, mult: 6 },
+  { key: "summer", from: 601, to: 831, mult: 3 },
+  { key: "rainy", from: 615, to: 930, mult: 3 },
+  { key: "halloween", from: 1001, to: 1031, mult: 6 },
+  { key: "festival", from: 1001, to: 1115, mult: 4 },
+  { key: "christmas", from: 1201, to: 1225, mult: 6 },
+  { key: "newyear", from: 1226, to: 107, mult: 6 },
+  { key: "winter", from: 1201, to: 228, mult: 3 },
+];
+
+export function seasonalMultiplier(rarityKey: string, date: Date): number {
+  const md = (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
+  let best = 1;
+  for (const w of SEASONAL_WINDOWS) {
+    if (w.key !== rarityKey) continue;
+    const inside = w.from <= w.to ? md >= w.from && md <= w.to : md >= w.from || md <= w.to;
+    if (inside) best = Math.max(best, w.mult);
+  }
+  return best;
+}
+
 export function shopPrice(rarityKey: string, premium: boolean): number {
   const rarity = RARITY_BY_KEY[rarityKey];
   if (!rarity) return 0;

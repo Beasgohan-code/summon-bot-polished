@@ -93,7 +93,8 @@ export const HELP_TOPICS = {
 <blockquote expandable><code>/collection</code> <code>/harem</code> — your album (grouped by series)
 <code>/fav</code> — favourite a card · <code>/pincharacter</code> <code>/pinlist</code> — showcase pins (max 10)
 <code>/hmode</code> — rarity filter · <code>/tour</code> — guided tour
-<code>/profile</code> — your card · <code>/check</code> — look up a character
+<code>/profile</code> — your card · <code>/check</code> — look up a character · <code>/sips</code> — paginated search
+<code>/rank</code> — your leaderboard positions · <code>/ctop</code> — this group's top catchers · <code>/topgroups</code> — busiest groups
 <code>/summon</code> <code>/guess</code> — catch by name without chatting
 <code>/checkspawn</code> — what's alive right now
 <code>/hclaim</code> — free claim (daily quota; 👑 premium draws high rarities)
@@ -106,7 +107,7 @@ export const HELP_TOPICS = {
 <code>/market</code> — gear shop (bombs, shields, tickets) · <code>/inv</code> — your gear
 <code>/marketlist</code> — player listings · <code>/sell &lt;name|id&gt;</code> — spare copy at 10% · <code>/sellall</code> — all duplicates
 <code>/bomb</code> <code>/steal</code> <code>/skipticket</code> — gear warfare (reply to a user)
-<code>/auction</code> · <code>/bid</code> · <code>/mybids</code> · <code>/cancelauction</code>
+<code>/auction</code> · <code>/bid</code> · <code>/mybids</code> · <code>/cancelauction</code> · <code>/auctionstats</code> · <code>/auctionhistory</code>
 <code>/gift</code> · <code>/pay</code> · <code>/trade</code> · <code>/redeem</code>
 <code>/jackpot</code> — dice game: 16+ wins 2,000🪙 (2 plays/day)
 <code>/exchange</code> — Stars → coins · <code>/bio</code> — bio bonus · <code>/referrals</code> — +25⭐ &amp; 1,000🪙
@@ -117,10 +118,10 @@ export const HELP_TOPICS = {
 <code>/spawn</code> · <code>/checkspawn</code> · <code>/chance</code> · <code>/setspawn</code>
 <code>/ban</code> <code>/unban</code> <code>/warn</code> <code>/warns</code> <code>/kick</code> <code>/mute</code> <code>/pin</code> <code>/purge</code> <code>/lock</code>
 <code>/setwelcome</code> · <code>/tagall</code> · <code>/ginfo</code>
-<code>/kill c|b|f</code> (reply) · <code>/ctime</code> · <code>/chance</code>
+<code>/kill c|b|f</code> (reply) · <code>/ctime</code> · <code>/chance</code> · <code>/add c|b</code> · <code>/findani</code> · <code>/maxupdate</code> · <code>/rdelete</code> · <code>/transferall</code> · <code>/backtransfer</code> · <code>/event</code>
 Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/export</code> <code>/addsudo</code> · <code>/setemoji</code>
 <code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
-<code>/backup</code> <code>/backupstatus</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
+<code>/backup</code> <code>/backupstatus</code> <code>/listbackups</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
 };
 
 export function collectionKeyboard(page, pages, filter) {

@@ -2,7 +2,7 @@
 // Handlers (Telegram) and the Mini App API both call these functions, so a
 // rule fixed once is fixed everywhere. All functions take `now` (unix sec)
 // explicitly so tests are deterministic.
-import { ACHIEVEMENTS, ANTI_SNIPE_SECONDS, AUCTION_DURATION, BIO_BONUS_COINS, BIO_BONUS_STARS, BOMB_COOLDOWN, CATCH_REWARD, DAILY_COOLDOWN, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HIGH_RARITY_KEYS, HINT_PRICE, ITEM_TTL, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_MULTIPLIER, JACKPOT_REWARD, MARKET_ITEM_BY_KEY, MIN_LISTING_PRICE, PIN_CAP, PREMIUM_SECONDS, QUESTS, RARITY_BY_KEY, RARITIES, SHOP_RARITIES, SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue, hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive, sellValue, shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf, PREMIUM_TIER_BY_KEY, dailyPayout, SET_BONUS_PER_CHARACTER, } from "./game.js";
+import { ACHIEVEMENTS, ANTI_SNIPE_SECONDS, AUCTION_DURATION, BIO_BONUS_COINS, BIO_BONUS_STARS, BOMB_COOLDOWN, CATCH_REWARD, DAILY_COOLDOWN, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HIGH_RARITY_KEYS, HINT_PRICE, ITEM_TTL, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_MULTIPLIER, JACKPOT_REWARD, MARKET_ITEM_BY_KEY, MIN_LISTING_PRICE, PIN_CAP, PREMIUM_SECONDS, QUESTS, RARITY_BY_KEY, RARITIES, SHOP_RARITIES, SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue, hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive, sellValue, shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf, PREMIUM_TIER_BY_KEY, dailyPayout, seasonalMultiplier, SET_BONUS_PER_CHARACTER, } from "./game.js";
 import { newUser } from "./types.js";
 // ---------------------------------------------------------------- users/groups
 export async function ensureUser(store, tg, now) {
@@ -107,15 +107,27 @@ export async function registerAlias(store, alias, characterId) {
     if (key)
         await store.metaSet(`alias:${key}`, String(characterId));
 }
-export async function pickSpawnCharacter(store, chatId, rng = Math.random) {
+export async function pickSpawnCharacter(store, chatId, rng = Math.random, nowSec) {
     const all = await store.listCharacters();
     if (all.length === 0)
         return null;
-    const weights = await store.getWeights(chatId);
+    const stored = await store.getWeights(chatId);
+    const at = new Date((nowSec ?? Math.floor(Date.now() / 1000)) * 1000);
+    const weights = {};
+    for (const r of RARITIES) {
+        weights[r.key] = (stored[r.key] ?? r.weight) * seasonalMultiplier(r.key, at);
+    }
     const rarity = pickRarity(weights, rng);
     const candidates = all.filter((c) => c.rarity === rarity.key);
     const pool = candidates.length > 0 ? candidates : all;
     return pool[Math.floor(rng() * pool.length)];
+}
+/** Owner event mode (/event): global coin multiplier from meta, 1 = off. */
+export async function eventMultiplier(store) {
+    const raw = Number((await store.metaGet("event_mult").catch(() => null)) ?? "1");
+    if (!Number.isFinite(raw))
+        return 1;
+    return Math.min(10, Math.max(1, raw));
 }
 export async function tryCatch(store, chatId, guesser, guessRaw, now) {
     const spawn = await store.getSpawn(chatId);
@@ -143,10 +155,11 @@ export async function tryCatch(store, chatId, guesser, guessRaw, now) {
     await store.deleteSpawn(chatId);
     await store.patchCharacter(character.id, { catchCount: character.catchCount + 1 });
     const rolled = await saveRolled(store, guesser, now);
+    const catchPay = Math.round(CATCH_REWARD * (await eventMultiplier(store)));
     await store.patchUser(guesser.id, {
         claims: rolled.claims + 1,
         questCatch: rolled.questCatch + 1,
-        balance: rolled.balance + CATCH_REWARD,
+        balance: rolled.balance + catchPay,
     });
     return { status: "caught", character, card, isNew };
 }
@@ -181,7 +194,7 @@ export async function claimDaily(store, userIn, now) {
         return { status: "wait", waitSeconds: user.lastDaily + DAILY_COOLDOWN - now };
     }
     const streak = nextStreak(user.lastDaily, user.streak, now);
-    const payout = dailyPayout(streak);
+    const payout = Math.floor(dailyPayout(streak) * (await eventMultiplier(store)));
     const balance = user.balance + payout;
     const updated = await store.patchUser(user.id, {
         lastDaily: now, streak, bestStreak: Math.max(user.bestStreak, streak), balance,
@@ -197,7 +210,7 @@ export async function markSpin(store, userIn, now, rng = Math.random) {
     }
     const baseReward = pickSpinReward(rng);
     const tier = tierOf(user.premiumTier, user.premiumUntil, now);
-    const reward = Math.floor(baseReward * tierCoinMultiplier(tier));
+    const reward = Math.floor(baseReward * tierCoinMultiplier(tier) * (await eventMultiplier(store)));
     const balance = user.balance + reward;
     await store.patchUser(user.id, { lastSpin: now, balance });
     return { status: "ok", reward, baseReward, balance };

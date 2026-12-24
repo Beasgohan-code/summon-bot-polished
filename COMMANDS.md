@@ -20,6 +20,11 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | `/quests` | Today's three quests with claim buttons |
 | `/achievements` `/badges` | Badge shelf |
 | `/top` | Richest collectors + top catchers |
+| `/rank` | Your leaderboard positions (coins + catches, gap to the player above) |
+| `/ctop` | Top catchers in this group (lifetime) |
+| `/topgroups` | Busiest groups leaderboard |
+| `/sips <text>` | Paginated catalogue search with page buttons |
+| `/auctionstats` | Your auction wins/sales/escrow/net profit |
 | `/stats` | Global totals + your wealth rank |
 | `/check <name>` `/search` `/find` `/info` | Character lookup (name or alias) |
 | `/shop` | Buy a random character by rarity (Premium −10%) |
@@ -51,7 +56,10 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 
 Just type the character's exact name when one is alive — or use
 `/summon <name>` (`/guess` `/grab` `/collect` `/hunt` do the same).
-`/checkspawn` tells you how long the current one has left.
+`/checkspawn` tells you how long the current one has left. Seasonal rarities
+flood chat in their season — Valentine (Feb 1–14), Summer/Rainy (Jun–Sep),
+Halloween/Festival (Oct), Christmas (Dec 1–25), New Year (Dec 26–Jan 7),
+Winter (Dec–Feb) — spawn weights multiply up to ×6, shown live in `/rarity`.
 Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 
 ## Group staff (admins / sudo / owner)
@@ -78,6 +86,12 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/givemoney` `/rmmoney` | Adjust balances (economy sudo+) |
 | `/setclaim <rarity> <weight>` `/claimweights` | Owner: tune `/hclaim` rarity weights (0 disables) |
 | `/allowclaim` | Owner: restrict `/hclaim` to this group (`/allowclaim off` clears) |
+| `/add c\|b <amount> [target]` | Credit coins/Stars (negative deducts); `/add <name> <series> <rarity 1-18> <url>` adds a character |
+| `/findani <series>` `/maxupdate <ids> <field> <value>` | List series ids, then bulk-edit name/series/rarity/image |
+| `/rdelete <rarity>` | Owner: confirm, then permanently delete a whole rarity + all copies |
+| `/transferall <from> <to>` `/backtransfer <id>` | Owner: move a whole collection, revertible for 1h |
+| `/event <1-10>` `/event off` | Owner: global coin multiplier for catch/daily/spin payouts |
+| `/listbackups` | Backup history (auto + manual) |
 
 ## Owner
 

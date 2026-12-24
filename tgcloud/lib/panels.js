@@ -3,7 +3,7 @@ import {
   ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
 } from './game.js';
 import {
-  buyListing, collectionView, getInventory, markSpin, placeBid, syncAchievements,
+  buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
@@ -247,4 +247,74 @@ export async function performSpin(user) {
     wait: false,
     text: `🎲 <b>Today's spin</b>\n${wheel}\n\n+<b>${formatCoins(result.reward)}🪙</b>${result.reward !== result.baseReward ? ' (👑 premium boost)' : ''} · Balance ${formatCoins(fresh.balance)}`,
   };
+}
+
+/** Fiona /sips: paginated catalogue search card. */
+export async function renderSipsPanel(query, page, userId) {
+  const results = await searchCharacters(store, String(query ?? ''), 500);
+  const perPage = 8;
+  const pages = Math.max(1, Math.ceil(results.length / perPage));
+  const p = Math.min(Math.max(0, Math.floor(page) || 0), pages - 1);
+  const slice = results.slice(p * perPage, p * perPage + perPage);
+  const owned = new Map();
+  if (userId) {
+    for (const c of await store.cardsByUser(userId)) {
+      owned.set(c.characterId, (owned.get(c.characterId) ?? 0) + 1);
+    }
+  }
+  const filled = pages ? Math.round(((p + 1) / pages) * 10) : 0;
+  const bar = '█'.repeat(filled) + '░'.repeat(Math.max(0, 10 - filled));
+  const lines = [
+    '<blockquote><b>🔎 Catalogue search</b></blockquote>',
+    `<b>${results.length}</b> match(es) for “${esc(String(query).slice(0, 60))}”`,
+    `<code>${bar}</code> Page <b>${p + 1}/${pages}</b>`,
+    '',
+  ];
+  if (slice.length === 0) lines.push('<i>No characters match that search.</i>');
+  slice.forEach((ch, i) => {
+    const n = owned.get(ch.id) ?? 0;
+    lines.push(`<code>${String(p * perPage + i + 1).padStart(2, '0')}.</code> ${ch.art} <b>${esc(ch.name)}</b> · ${esc(ch.series)} · ${rarityLabel(ch.rarity)} · <code>#${ch.id}</code>${n ? ` · 🎴×${n} yours` : ''}`);
+  });
+  const enc = encodeURIComponent(String(query).slice(0, 40));
+  const rows = [];
+  const nav = [];
+  if (p > 0) nav.push({ text: '⬅️ Prev', callback_data: `sips:p:${p - 1}:${enc}` });
+  if (p < pages - 1) nav.push({ text: 'Next ➡️', callback_data: `sips:p:${p + 1}:${enc}`, style: 'primary' });
+  if (nav.length) rows.push(nav);
+  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
+  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+}
+
+/** Fiona /rdelete backend: delete every character of a rarity (cards cascade in the store). */
+export async function deleteRarityCharacters(rarityKey) {
+  const victims = (await store.listCharacters()).filter((c) => c.rarity === rarityKey);
+  for (const ch of victims) {
+    await store.deleteCharacter(ch.id);
+  }
+  return { characters: victims.length };
+}
+
+/** Fiona /transferall backend: execute a pending whole-collection transfer log. */
+export async function performXfer(xid) {
+  const raw = await store.metaGet(`xfer:${xid}`).catch(() => null);
+  if (!raw) return { ok: false, reason: 'not_found' };
+  let log;
+  try { log = JSON.parse(raw); } catch { return { ok: false, reason: 'bad_log' }; }
+  if (log.status !== 'pending') return { ok: false, reason: log.status };
+  let moved = 0;
+  for (const cid of log.cards ?? []) {
+    const card = await store.getCard(cid);
+    if (card && card.userId === log.from && !card.locked) {
+      await store.patchCard(cid, { userId: log.to, source: 'transferall' });
+      moved += 1;
+    }
+  }
+  const fromUser = await store.getUser(log.from);
+  if (fromUser?.favCardId && (log.cards ?? []).includes(fromUser.favCardId)) {
+    await store.patchUser(log.from, { favCardId: null });
+  }
+  log.status = 'done';
+  log.at = now();
+  await store.metaSet(`xfer:${xid}`, JSON.stringify(log));
+  return { ok: true, moved, log };
 }

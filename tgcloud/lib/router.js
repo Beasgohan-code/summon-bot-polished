@@ -10,12 +10,12 @@ import {
   JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS,
   MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS,
   REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice,
-  premiumActive, rarityFromText, tierClaims, tierOf, tierOddsBoost, XP_MULTIPLIER,
+  premiumActive, rarityFromText, seasonalMultiplier, tierClaims, tierOf, tierOddsBoost, XP_MULTIPLIER,
 } from './game.js';
 import {
   addStars, bioBonusClaimed, bombTarget, buyItem, buyShop, cancelAuction, cancelListing,
   claimBioBonus, claimDaily, claimQuest, claimSetBonus, claimWeekly, collectionValue,
-  consumeItem, createAuction, createListing, ensureGroup, exchangeStars, findCharacterByGuess,
+  consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess,
   generateCodeValue, getClaimWeights, getInventory, getStars, giftCard, grantPremium, hclaim,
   jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter,
   pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias,
@@ -29,7 +29,7 @@ import {
   rarityFilterKeyboard, rarityLabel, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourText,
   walletKeyboard, walletText,
 } from './ui.js';
-import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderGearPanel, renderInventoryPanel, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
+import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { heading, table as mdTable, mdEscape } from './rich.js';
 
 const PRIVATE = (chat) => chat?.type === 'private';
@@ -84,6 +84,11 @@ export const BOT_COMMANDS = [
   { command: 'kill', description: '💀 Admin: remove character / deduct / wipe (reply)' },
   { command: 'setclaim', description: '🎁 Owner: set /hclaim rarity weight' },
   { command: 'claimweights', description: '🎁 /hclaim rarity weights' },
+  { command: 'sips', description: '🔎 Paginated catalogue search' },
+  { command: 'rank', description: '🏅 Your leaderboard positions' },
+  { command: 'ctop', description: '🏆 Top catchers in this group' },
+  { command: 'topgroups', description: '🏆 Top groups leaderboard' },
+  { command: 'auctionstats', description: '📊 Your auction profit stats' },
 ];
 
 // ------------------------------------------------------------------ helpers
@@ -128,6 +133,16 @@ async function afterCatch(user, character, card) {
   if (notes.length) {
     await sendTextSafe(user.id, `🎒 <b>${esc(character.name)}</b> caught!\n${notes.join('\n')}`).catch(() => undefined);
   }
+}
+
+/** Lifetime per-group catch counters for /ctop + /TopGroups (meta keys). */
+async function bumpGroupScores(chatId, userId) {
+  if (!Number.isFinite(chatId) || chatId >= 0) return;
+  const g = await store.metaGet(`gscore:${chatId}`).catch(() => null);
+  await store.metaSet(`gscore:${chatId}`, String((Number(g) || 0) + 1));
+  const k = `gcatch:${chatId}:${userId}`;
+  const cur = await store.metaGet(k).catch(() => null);
+  await store.metaSet(k, String((Number(cur) || 0) + 1));
 }
 
 /** Resolve a user token (card id, character id, or name) to an owned character id. */
@@ -240,6 +255,23 @@ async function processFsm(message, user, chatId) {
     await say(chatId, `📣 Broadcast done: <b>${sent}</b> delivered, ${failed} failed (blocked the bot?).`);
     return true;
   }
+  if (state.action.startsWith('rdelete:')) {
+    const rarityKey = state.action.slice('rdelete:'.length);
+    await clear();
+    if (text.trim().toLowerCase() !== 'yes') { await say(chatId, 'Rarity deletion cancelled — nothing deleted.'); return true; }
+    const res = await deleteRarityCharacters(rarityKey);
+    await say(chatId, `🧹 Deleted ${res.characters} character(s) of rarity <b>${esc(rarityKey)}</b> and every owned copy.`);
+    await audit('Rarity delete', `${rarityKey} (${res.characters} chars) by ${user.id}`);
+    return true;
+  }
+  if (state.action.startsWith('xfer:')) {
+    const xid = state.action.slice('xfer:'.length);
+    await clear();
+    if (text.trim().toLowerCase() !== 'yes') { await say(chatId, 'Transfer cancelled — nothing moved.'); return true; }
+    const res = await performXfer(xid);
+    await say(chatId, res.ok ? `✅ Transfer complete: ${res.moved} card(s) moved. Revert within 1h with <code>/backtransfer ${xid}</code>.` : '❌ Transfer could not be completed (already done or expired).');
+    return true;
+  }
   if (state.action.startsWith('removeall:')) {
     const targetId = Number(state.action.slice('removeall:'.length));
     await clear();
@@ -345,6 +377,7 @@ export async function handleMessage(message, ctx) {
           if (result.status === 'caught') {
             await celebrate(result, user, chatId, alive.messageId, message.message_id);
             await afterCatch(user, result.character, result.card);
+            await bumpGroupScores(chatId, user.id);
             return;
           }
         }
@@ -423,7 +456,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, walletText(fresh, now()), walletKeyboard());
       return;
     }
-    case 'daily': {
+    case 'daily': case 'dailygift': {
       const u = needUser();
       const result = await claimDaily(store, u, now());
       if (result.status === 'wait') {
@@ -501,13 +534,13 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, `🎰 The jackpot is dice-based now: /jackpot roll — 3 dice, ${JACKPOT_MIN_SCORE}+ wins ${formatCoins(JACKPOT_REWARD)}🪙, ${JACKPOT_DAILY_LIMIT} plays/day.`);
       return;
     }
-    case 'referrals': case 'referral': case 'ref': {
+    case 'referrals': case 'referral': case 'ref': case 'refer': {
       const u = needUser();
       const count = await referralCount(store, u.id);
       await say(chatId, `👥 <b>Your referrals:</b> ${count}\nYou and each friend who starts with your link both earn <b>${formatCoins(REFERRAL_COINS)}🪙 + ${REFERRAL_STARS}⭐</b>:\n<code>https://t.me/${(await getBotUsername()) ?? 'YOUR_BOT'}?start=${u.id}</code>`);
       return;
     }
-    case 'sets': case 'setbonus': {
+    case 'sets': case 'setbonus': case 'setlist': {
       const u = needUser();
       const arg = args.trim();
       if (arg) {
@@ -528,7 +561,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, `<blockquote><b>🗂️ Series sets</b></blockquote>\n${lines.join('\n') || '<i>No series yet.</i>'}`);
       return;
     }
-    case 'value': case 'networth': case 'net': {
+    case 'value': case 'networth': case 'net': case 'collectionvalue': case 'colvalue': case 'haremvalue': {
       const u = needUser();
       const value = await collectionValue(store, u.id);
       const cards = await store.cardsByUser(u.id);
@@ -548,7 +581,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       }
       return;
     }
-    case 'exchange': {
+    case 'exchange': case 'exch': {
       const u = needUser();
       const starsNow = await getStars(store, u.id);
       const balance = (await store.getUser(u.id))?.balance ?? u.balance;
@@ -568,7 +601,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       }
       return;
     }
-    case 'bio': {
+    case 'bio': case 'biobonus': {
       const u = needUser();
       if (await bioBonusClaimed(store, u.id)) {
         await say(chatId, '💫 Bio bonus already claimed — thanks for repping Summon Bot!');
@@ -681,7 +714,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       else await say(chatId, "❌ You don't own that character yet.");
       return;
     }
-    case 'hunpin': {
+    case 'hunpin': case 'unpincharacter': {
       const u = needUser();
       const token = args.trim();
       if (!token) { await say(chatId, 'Usage: <code>/hunpin &lt;character name | card id&gt;</code>'); return; }
@@ -697,7 +730,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
         : `📌 ${ch ? esc(ch.name) : token} was not pinned.`);
       return;
     }
-    case 'pinlist': {
+    case 'pinlist': case 'pinnedcharacters': {
       const u = needUser();
       const target = (await resolveTarget(message, '')) ?? u;
       const pinned = await pinnedOf(store, target.id);
@@ -732,7 +765,8 @@ async function handleCommand(name, args, message, user, group, ctx) {
       const weights = await store.getWeights(0);
       const lines = ['<blockquote><b>🎴 Rarity catalogue</b></blockquote>', '<i>Shop price · spawn weight · characters in catalogue</i>'];
       for (const r of RARITIES) {
-        lines.push(`${rarityLabel(r.key)} <b>${esc(r.label)}</b> — ${formatCoins(r.price)}🪙 · weight ${weights[r.key] ?? r.weight} · ${counts[r.key] ?? 0} 🎴`);
+        const sm = seasonalMultiplier(r.key, new Date());
+        lines.push(`${rarityLabel(r.key)} <b>${esc(r.label)}</b> — ${formatCoins(r.price)}🪙 · weight ${weights[r.key] ?? r.weight} · ${counts[r.key] ?? 0} 🎴${sm > 1 ? ` · 🎉 <b>in season ×${sm}</b>` : ''}`);
       }
       await say(chatId, lines.join('\n'));
       return;
@@ -747,6 +781,290 @@ async function handleCommand(name, args, message, user, group, ctx) {
         store.countCards().catch(() => 0),
       ]);
       await say(chatId, `<blockquote><b>🖥️ Server status</b></blockquote>🏓 Ping: <b>${Date.now() - t0} ms</b>\n👥 Users: <b>${users}</b> · 💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b> · 🃏 Cards: <b>${cards}</b>\n⏰ ${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC`);
+      return;
+    }
+
+    // ------------------------------------------------------------ round 4: Fiona leftovers+
+    case 'waifu': {
+      const u = needUser();
+      const fresh = (await freshUser(u)) ?? u;
+      const kb = homeKeyboard({
+        lang: from?.language_code, botUsername: await getBotUsername(), privateChat: isPriv,
+        supportUrl: await getSupportUrl(store), webappUrl: await getWebappUrl(store),
+      });
+      await say(chatId, homeText(fresh, isPriv), kb);
+      return;
+    }
+    case 'sips': {
+      const u = needUser();
+      const query = args.trim();
+      if (!query) { await say(chatId, '🔎 Usage: <code>/sips &lt;search text&gt;</code> — paginated catalogue search (try a name fragment or series).'); return; }
+      const page = Math.max(0, Number(args.trim().split(/\s+/).pop()) || 0);
+      const panel = await renderSipsPanel(page > 0 ? query.replace(/\s+\d+$/, '') : query, page, u.id);
+      await say(chatId, panel.text, panel.keyboard);
+      return;
+    }
+    case 'ctop': {
+      if (isPriv) { await say(chatId, '🏆 /ctop shows this group\'s top catchers — run it inside a group.'); return; }
+      const rows = (await store.metaList(`gcatch:${chatId}:`).catch(() => []))
+        .map((r) => ({ uid: Number(r.key.split(':').pop()), n: Number(r.value) || 0 }))
+        .filter((r) => Number.isInteger(r.uid) && r.n > 0)
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 10);
+      if (rows.length === 0) { await say(chatId, '🏆 No catches recorded in this group yet — be the first!'); return; }
+      const lines = ['<blockquote><b>🏆 Group challengers</b></blockquote>', '<i>Most characters caught in this group</i>'];
+      for (let i = 0; i < rows.length; i += 1) {
+        const u = await store.getUser(rows[i].uid);
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`;
+        lines.push(`${medal} ${u ? mention(u) : `<code>${rows[i].uid}</code>`} — <b>${rows[i].n}</b> 🎴`);
+      }
+      await say(chatId, lines.join('\n'));
+      return;
+    }
+    case 'topgroups': {
+      const rows = (await store.metaList('gscore:').catch(() => []))
+        .map((r) => ({ cid: Number(r.key.slice('gscore:'.length)), n: Number(r.value) || 0 }))
+        .filter((r) => Number.isFinite(r.cid) && r.n > 0)
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 10);
+      if (rows.length === 0) { await say(chatId, '🏆 No group rankings yet. Be the first community on the board!'); return; }
+      const lines = ['<blockquote><b>🏆 Top 10 groups</b></blockquote>', '<i>Communities that caught the most characters</i>'];
+      for (let i = 0; i < rows.length; i += 1) {
+        const g = await store.getGroup(rows[i].cid).catch(() => null);
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`;
+        lines.push(`${medal} <b>${esc(g?.title || `Group ${rows[i].cid}`)}</b> — <b>${rows[i].n}</b> 🎴`);
+      }
+      await say(chatId, lines.join('\n'));
+      return;
+    }
+    case 'rank': {
+      const u = needUser();
+      const target = (await resolveTarget(message, '')) ?? u;
+      const fresh = (await freshUser(target)) ?? target;
+      const [byCoins, byClaims] = await Promise.all([
+        store.topUsers('balance', 1000), store.topUsers('claims', 1000),
+      ]);
+      const cards = await store.cardsByUser(target.id);
+      const unique = new Set(cards.map((c) => c.characterId)).size;
+      const rankLine = (list, label, valueOf, unit) => {
+        const idx = list.findIndex((x) => x.id === target.id);
+        if (idx < 0) return `${label}: <b>beyond #1000</b>`;
+        const above = idx > 0 ? list[idx - 1] : null;
+        const gap = above ? Math.max(0, valueOf(above) - valueOf(fresh)) : 0;
+        return `${label}: <b>#${idx + 1}</b>${above ? ` · ${formatCoins(gap)}${unit} behind #${idx} (${esc(above.firstName || 'collector')})` : ' · 👑 top of the board!'}`;
+      };
+      await say(chatId, [
+        `<blockquote><b>🏅 ${esc(fresh.firstName || 'Collector')}'s rank</b></blockquote>`,
+        `💰 Balance: <b>${formatCoins(fresh.balance)}🪙</b>`,
+        `🎴 Cards: <b>${cards.length}</b> (${unique} unique) · 🎁 Claims: <b>${fresh.claims}</b>`,
+        rankLine(byCoins, '💰 Coins rank', (x) => x.balance, '🪙'),
+        rankLine(byClaims, '🎴 Catches rank', (x) => x.claims, '🎴'),
+      ].join('\n'));
+      return;
+    }
+    case 'add': {
+      const parts = args.trim().split(/\s+/).filter(Boolean);
+      const kind = (parts[0] ?? '').toLowerCase();
+      const usage = '⚡ <b>/add</b>\n• <code>/add c &lt;amount&gt; [target]</code> — credit coins (negative deducts)\n• <code>/add b &lt;amount&gt; [target]</code> — credit Stars ⭐\n• <code>/add &lt;name&gt; &lt;series&gt; &lt;rarity 1-18&gt; &lt;image-url&gt;</code> — add a character\nTarget: reply to their message, or pass <code>@user</code> / id.';
+      if (kind === 'c' || kind === 'coin' || kind === 'coins' || kind === 'b' || kind === 'star' || kind === 'stars') {
+        if (!(await requirePerm(chatId, from.id, 'economy'))) return;
+        const rawAmount = parts[1] ?? '';
+        const negative = rawAmount.startsWith('-');
+        const parsed = parsePrice(negative ? rawAmount.slice(1) : rawAmount);
+        if (parsed === null || parsed === 0) { await say(chatId, '❌ Invalid amount — e.g. <code>/add c 25k</code> or <code>/add b 500</code>.'); return; }
+        const amount = negative ? -parsed : parsed;
+        const target = (await resolveTarget(message, parts.slice(2).join(' '))) ?? user;
+        if (!target) { await say(chatId, usage); return; }
+        if (kind === 'c' || kind === 'coin' || kind === 'coins') {
+          const next = Math.max(0, target.balance + amount);
+          await store.patchUser(target.id, { balance: next });
+          await say(chatId, `💰 ${amount >= 0 ? '+' : '−'}<b>${formatCoins(Math.abs(amount))}🪙</b> ${amount >= 0 ? 'credited to' : 'deducted from'} ${mention(target)}. New balance: <b>${formatCoins(next)}🪙</b>.`);
+        } else {
+          const before = await getStars(store, target.id);
+          const after = Math.max(0, before + amount);
+          await addStars(store, target.id, after - before);
+          await say(chatId, `⭐ ${amount >= 0 ? '+' : '−'}<b>${Math.abs(amount)}⭐</b> ${amount >= 0 ? 'credited to' : 'deducted from'} ${mention(target)}. New balance: <b>${after}⭐</b>.`);
+        }
+        await audit('Admin /add', `${kind} ${amount} -> ${target.id} by ${from.id}`);
+        return;
+      }
+      // character form: /add <name> <series...> <rarity> <image-url>
+      if (!(await requirePerm(chatId, from.id, 'chars', 'Only character admins can add characters.'))) return;
+      const url = parts[parts.length - 1] ?? '';
+      const rarityToken = parts[parts.length - 2] ?? '';
+      const rarity = /^\d+$/.test(rarityToken) ? RARITIES[Number(rarityToken) - 1] : rarityFromText(rarityToken);
+      if (parts.length < 4 || !/^https?:\/\//.test(url) || !rarity) { await say(chatId, usage); return; }
+      const charName = parts[0];
+      const series = parts.slice(1, -2).join(' ') || 'Summon Originals';
+      const nameKey = normalizeName(charName);
+      if (await store.getCharacterByKey(nameKey)) { await say(chatId, `❌ “${esc(charName)}” already exists (#${(await store.getCharacterByKey(nameKey))?.id}).`); return; }
+      const created = await store.addCharacter({ name: charName, nameKey, series, rarity: rarity.key, photo: url, catchCount: 0, art: '🎴' });
+      await say(chatId, `🎴 Character added: <b>${esc(created.name)}</b> · ${esc(created.series)} · ${rarityLabel(created.rarity)} · <code>#${created.id}</code>`);
+      return;
+    }
+    case 'findani': {
+      if (!(await requirePerm(chatId, from.id, 'chars'))) return;
+      const series = args.trim();
+      if (!series) { await say(chatId, 'Usage: <code>/findani &lt;series name&gt;</code> — lists matching character ids for /maxupdate.'); return; }
+      const hits = (await store.listCharacters()).filter((c) => c.series.toLowerCase() === series.toLowerCase());
+      if (!hits.length) { await say(chatId, `No characters found for series “${esc(series)}”.`); return; }
+      const ids = hits.map((c) => c.id).join(',');
+      await say(chatId, `Found <b>${hits.length}</b> character(s) for “${esc(series)}”:\n<code>${esc(ids)}</code>\n\nFeed it into /maxupdate, e.g. <code>/maxupdate ${esc(ids)} rarity 4</code>`);
+      return;
+    }
+    case 'maxupdate': {
+      if (!(await requirePerm(chatId, from.id, 'chars'))) return;
+      const parts = args.trim().split(/\s+/).filter(Boolean);
+      const ids = (parts[0] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      const fieldRaw = (parts[1] ?? '').toLowerCase();
+      const value = parts.slice(2).join(' ').trim();
+      const fieldMap = { name: 'name', anime: 'series', series: 'series', rarity: 'rarity', image: 'photo', photo: 'photo' };
+      const field = fieldMap[fieldRaw];
+      if (!ids.length || !field || !value) {
+        await say(chatId, 'Usage: <code>/maxupdate id1,id2,id3 &lt;name|series|rarity|image&gt; &lt;new value&gt;</code> (ids from /findani).');
+        return;
+      }
+      let rarityKey = null;
+      if (field === 'rarity') {
+        rarityKey = /^\d+$/.test(value) ? RARITIES[Number(value) - 1]?.key : rarityFromText(value)?.key;
+        if (!rarityKey) { await say(chatId, '❌ Invalid rarity — use 1–18 or a rarity name.'); return; }
+      }
+      let updated = 0, skipped = 0;
+      for (const rawId of ids) {
+        const ch = /^\d+$/.test(rawId) ? await store.getCharacter(Number(rawId)) : null;
+        if (!ch) { skipped += 1; continue; }
+        if (field === 'name') {
+          const newKey = normalizeName(value);
+          await store.patchCharacter(ch.id, { name: value, nameKey: newKey });
+          if (newKey !== ch.nameKey) await store.metaSet(`alias:${ch.nameKey}`, String(ch.id));
+        } else if (field === 'rarity') {
+          await store.patchCharacter(ch.id, { rarity: rarityKey });
+        } else {
+          await store.patchCharacter(ch.id, { [field]: value });
+        }
+        updated += 1;
+      }
+      await say(chatId, `✅ Bulk update done: <b>${updated}</b> updated · <b>${skipped}</b> skipped (not found). Field <code>${esc(fieldRaw)}</code> → “${esc(value)}”.`);
+      await audit('Maxupdate', `${fieldRaw} -> ${value} on ${ids.join(',')} by ${from.id}`);
+      return;
+    }
+    case 'rdelete': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const token = args.trim().split(/\s+/)[0] ?? '';
+      const rarity = /^\d+$/.test(token) ? RARITIES[Number(token) - 1] : rarityFromText(token);
+      if (!rarity) { await say(chatId, 'Usage: <code>/rdelete &lt;rarity number 1-18 | name&gt;</code> — deletes ALL characters of that rarity and every owned copy.'); return; }
+      const victims = (await store.listCharacters()).filter((c) => c.rarity === rarity.key);
+      if (!victims.length) { await say(chatId, `No characters found for rarity: ${rarityLabel(rarity.key)}.`); return; }
+      await store.setState({ userId: from.id, chatId, action: `rdelete:${rarity.key}`, data: '', expiresAt: now() + 60 });
+      await say(chatId, `⚠️ <b>PERMANENT BULK DELETE</b>\n🎴 Rarity: ${rarityLabel(rarity.key)}\n📦 Characters: <b>${victims.length}</b> (plus every collector's copies)\nThis cannot be undone. Reply <code>yes</code> within 60s or tap below.`, {
+        inline_keyboard: [[
+          { text: '🗑️ Confirm delete', callback_data: `rdelete:confirm:${rarity.key}`, style: 'danger' },
+          { text: 'Cancel', callback_data: 'rdelete:cancel' },
+        ]],
+      });
+      return;
+    }
+    case 'transferall': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const [fromRaw, toRaw] = args.trim().split(/\s+/);
+      const fromId = Number(fromRaw), toId = Number(toRaw);
+      if (!Number.isInteger(fromId) || !Number.isInteger(toId) || fromId === toId) {
+        await say(chatId, 'Usage: <code>/transferall &lt;from user id&gt; &lt;to user id&gt;</code> — moves a whole collection (unlocked cards).');
+        return;
+      }
+      const fromUser = await store.getUser(fromId);
+      const toUser = await store.getUser(toId);
+      if (!fromUser || !toUser) { await say(chatId, '❌ Both users must have started the bot.'); return; }
+      const mine = (await store.cardsByUser(fromId)).filter((c) => !c.locked);
+      if (!mine.length) { await say(chatId, `❌ ${mention(fromUser)} has no unlocked cards to transfer.`); return; }
+      const xid = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      await store.metaSet(`xfer:${xid}`, JSON.stringify({ from: fromId, to: toId, cards: mine.map((c) => c.id), at: now(), status: 'pending' }));
+      await store.setState({ userId: from.id, chatId, action: `xfer:${xid}`, data: '', expiresAt: now() + 60 });
+      await say(chatId, `⚠️ <b>Confirm whole-collection transfer</b>\n👤 From: ${mention(fromUser)} (<b>${mine.length}</b> unlocked card(s))\n➡️ To: ${mention(toUser)}\n🆔 Transfer ID: <code>${xid}</code>\nReply <code>yes</code> within 60s or tap below. Revertible for 1h via <code>/backtransfer ${xid}</code>.`, {
+        inline_keyboard: [[{ text: '✅ Confirm transfer', callback_data: `xfer:confirm:${xid}`, style: 'success' }]],
+      });
+      return;
+    }
+    case 'backtransfer': case 'trback': case 'untransfer': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const xid = args.trim().split(/\s+/)[0] ?? '';
+      const raw = xid ? await store.metaGet(`xfer:${xid}`).catch(() => null) : null;
+      if (!raw) { await say(chatId, `❌ Transfer \`${esc(xid)}\` not found.`); return; }
+      let log;
+      try { log = JSON.parse(raw); } catch { await say(chatId, '❌ Corrupt transfer log.'); return; }
+      if (log.status === 'reverted') { await say(chatId, `❌ Transfer \`${esc(xid)}\` was already reverted.`); return; }
+      if (log.status !== 'done') { await say(chatId, `❌ Transfer \`${esc(xid)}\` was never completed.`); return; }
+      if (now() - log.at > 3600) { await say(chatId, `❌ Transfer \`${esc(xid)}\` is older than 1 hour — rollback window closed.`); return; }
+      let back = 0;
+      const returned = [];
+      for (const cid of log.cards ?? []) {
+        const card = await store.getCard(cid);
+        if (card && card.userId === log.to) {
+          await store.patchCard(cid, { userId: log.from, source: 'backtransfer' });
+          returned.push(cid);
+          back += 1;
+        }
+      }
+      const toUser = await store.getUser(log.to);
+      if (toUser?.favCardId && returned.includes(toUser.favCardId)) {
+        await store.patchUser(log.to, { favCardId: null });
+      }
+      log.status = 'reverted';
+      await store.metaSet(`xfer:${xid}`, JSON.stringify(log));
+      await say(chatId, `✅ <b>Transfer reverted.</b> Returned <b>${back}</b> card(s) to user <code>${log.from}</code>.`);
+      await audit('Backtransfer', `${xid} (${back} cards) by ${from.id}`);
+      return;
+    }
+    case 'event': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const arg = args.trim().toLowerCase();
+      if (!arg || arg === 'status') {
+        const mult = await eventMultiplier(store);
+        await say(chatId, mult > 1
+          ? `🎉 <b>Event active:</b> all coin payouts ×<b>${mult}</b> (catch, daily, spin).\n<code>/event off</code> ends it.`
+          : '🎉 No event running. Start one with <code>/event 2</code> (1–10× coin payouts).');
+        return;
+      }
+      if (arg === 'off' || arg === 'clear' || arg === '0' || arg === '1') {
+        await store.metaSet('event_mult', '');
+        await say(chatId, '🎉 Event ended — payouts back to normal ×1.');
+        return;
+      }
+      const mult = Number(arg);
+      if (!Number.isFinite(mult) || mult < 1 || mult > 10) { await say(chatId, 'Usage: <code>/event &lt;1-10&gt;</code> or <code>/event off</code>.'); return; }
+      await store.metaSet('event_mult', String(mult));
+      await say(chatId, `🎉 <b>Event started:</b> catch, daily and spin payouts ×<b>${mult}</b> for everyone!\n<code>/event off</code> ends it.`);
+      await audit('Event mode', `x${mult} by ${from.id}`);
+      return;
+    }
+    case 'listbackups': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      let entries = [];
+      try { entries = JSON.parse((await store.metaGet('backup_log').catch(() => null)) ?? '[]'); } catch { entries = []; }
+      if (!entries.length) {
+        const last = Number((await store.metaGet('backup_lastrun').catch(() => null)) ?? '0') || 0;
+        await say(chatId, last ? `💾 Last auto-backup: <b>${new Date(last * 1000).toISOString().replace('T', ' ').slice(0, 19)} UTC</b> (history tracking starts now).` : '💾 No backups recorded yet. Run /backup or wait for the daily 04:00 UTC backup.');
+        return;
+      }
+      const lines = ['<blockquote><b>💾 Backup history</b></blockquote>'];
+      for (const e of [...entries].reverse()) {
+        lines.push(`• ${new Date(e.at * 1000).toISOString().replace('T', ' ').slice(0, 19)} UTC · ${e.kind === 'auto' ? '🤖 auto' : '🧑 manual'} · ${((e.size ?? 0) / 1024).toFixed(1)} KiB`);
+      }
+      await say(chatId, lines.join('\n'));
+      return;
+    }
+    case 'blocklistgc': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const gcs = (await store.metaList('gcblock:').catch(() => [])).filter((g) => g.value === '1');
+      if (!gcs.length) { await say(chatId, '🚫 No groups are blocklisted. Add one with <code>/addblocklistgc &lt;chat id&gt;</code>.'); return; }
+      const lines = ['<blockquote><b>🚫 Blocklisted groups</b></blockquote>'];
+      for (const g of gcs) {
+        const cid = g.key.slice('gcblock:'.length);
+        const grp = await store.getGroup(Number(cid)).catch(() => null);
+        lines.push(`• <code>${esc(cid)}</code>${grp?.title ? ` — ${esc(grp.title)}` : ''}`);
+      }
+      lines.push('', 'Remove with <code>/removeblocklistgc &lt;chat id&gt;</code>.');
+      await say(chatId, lines.join('\n'));
       return;
     }
 
@@ -827,7 +1145,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await sendCharacterPhoto(chatId, character, text);
       return;
     }
-    case 'summon': case 'guess': case 'grab': case 'collect': case 'hunt': {
+    case 'summon': case 'guess': case 'grab': case 'collect': case 'hunt': case 'protecc': {
       const u = needUser();
       if (!args) { await say(chatId, "Usage: <code>/summon &lt;character name&gt;</code> — or just type the name in chat."); return; }
       const spawn = await store.getSpawn(chatId);
@@ -835,6 +1153,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       if (result.status === 'caught') {
         await celebrate(result, u, chatId, spawn?.messageId ?? 0, message.message_id);
         await afterCatch(u, result.character, result.card);
+        await bumpGroupScores(chatId, u.id);
       } else if (result.status === 'miss') {
         await say(chatId, '❌ Not that one — keep chatting or use the Hint button.');
       } else {
@@ -923,7 +1242,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, `<blockquote><b>📊 Summon Bot at a glance</b></blockquote>👥 Collectors: <b>${users}</b>\n💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards owned: <b>${cards}</b>${rank}`);
       return;
     }
-    case 'top': case 'rank': {
+    case 'top': {
       if (isPriv) {
         const [richUsers, collectors] = await Promise.all([
           store.topUsers('balance', 10), store.topUsers('claims', 5),
@@ -939,7 +1258,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
     }
 
     // ------------------------------------------------------------ trading
-    case 'shop': {
+    case 'shop': case 'sh': case 'hshop': case 'hshopmenu': {
       const u = needUser();
       const fresh = (await freshUser(u)) ?? u;
       const premium = premiumActive(fresh.premiumUntil, now());
@@ -1056,7 +1375,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await doPlaceBid(null, chatId, u, Number(parts[0]), amount);
       return;
     }
-    case 'auctionlist': {
+    case 'auctionlist': case 'auction_list': case 'auctions': {
       const panel = await renderAuctionsPanel();
       await say(chatId, panel.text, panel.keyboard);
       return;
@@ -1084,24 +1403,62 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, lines.join('\n'), rows.length ? { inline_keyboard: rows } : undefined);
       return;
     }
-    case 'cancelauction': {
+    case 'cancelauction': case 'auctioncancel': case 'cancel_auction': {
       const u = needUser();
       const id = Number(args.split(/\s+/)[0]);
       const res = await cancelAuction(store, u.id, id);
       await say(chatId, res === 'ok' ? 'Auction cancelled — card unlocked.' : `Can't cancel (${res}). Auctions with bids can't be pulled.`);
       return;
     }
-    case 'auctionhistory': case 'ahistory': {
+    case 'auctionhistory': case 'ahistory': case 'auctionlog': {
       const u = needUser();
-      const mine = (await store.auctionsBySeller(u.id)).filter((a) => a.status !== 'open').slice(0, 10);
-      if (mine.length === 0) { await say(chatId, 'No finished auctions yet.'); return; }
-      const lines = ['<blockquote><b>🕰️ Auction history</b></blockquote>'];
-      for (const a of mine) {
+      const byId = new Map();
+      for (const a of [...(await store.auctionsBySeller(u.id)), ...(await store.auctionsByBidder(u.id))]) byId.set(a.id, a);
+      const closed = [...byId.values()]
+        .filter((a) => a.status !== 'open')
+        .sort((x, y) => ((y.endsAt ?? 0) - (x.endsAt ?? 0)) || (y.id - x.id))
+        .slice(0, 8);
+      if (closed.length === 0) { await say(chatId, '📭 No finished auctions yet.'); return; }
+      const lines = ['<blockquote><b>🧾 Auction history</b></blockquote>'];
+      for (const a of closed) {
         const card = await store.getCard(a.cardId);
         const character = card ? await store.getCharacter(card.characterId) : null;
-        lines.push(`#${a.id} ${character ? esc(character.name) : '?'} — ${a.status} · ${formatCoins(a.currentBid)}🪙`);
+        const price = a.currentBid || a.startPrice;
+        let role;
+        if (a.status === 'settled' && a.bidderId === u.id) role = `🏆 Won for <b>${formatCoins(price)}🪙</b>`;
+        else if (a.status === 'settled' && a.sellerId === u.id && a.bidderId) role = `🪙 Sold for <b>${formatCoins(price)}🪙</b>`;
+        else if (a.status === 'cancelled') role = '🚫 Cancelled';
+        else if (a.sellerId === u.id) role = '📭 No bids · returned';
+        else role = `🔨 ${esc(a.status)}`;
+        lines.push(`#${a.id} ${character ? `${character.art} <b>${esc(character.name)}</b>` : '?'} — ${role}`);
       }
       await say(chatId, lines.join('\n'));
+      return;
+    }
+    case 'auctionstats': case 'auctionsummary': {
+      const u = needUser();
+      const byId = new Map();
+      for (const a of [...(await store.auctionsBySeller(u.id)), ...(await store.auctionsByBidder(u.id))]) byId.set(a.id, a);
+      const all = [...byId.values()];
+      const priceOf = (a) => a.currentBid || a.startPrice || 0;
+      let wins = 0, spent = 0, sales = 0, earned = 0, returned = 0, cancelled = 0;
+      for (const a of all) {
+        if (a.status === 'settled' && a.bidderId === u.id) { wins += 1; spent += priceOf(a); }
+        if (a.status === 'settled' && a.sellerId === u.id && a.bidderId) { sales += 1; earned += priceOf(a); }
+        else if (a.status === 'settled' && a.sellerId === u.id) { returned += 1; }
+        if (a.status === 'cancelled' && a.sellerId === u.id) { cancelled += 1; }
+      }
+      const leading = all.filter((a) => a.status === 'open' && a.bidderId === u.id);
+      const escrow = leading.reduce((s, a) => s + (a.currentBid || 0), 0);
+      const net = earned - spent;
+      await say(chatId, [
+        '<blockquote><b>📊 Auction stats</b></blockquote>',
+        `🔴 Leading now: <b>${leading.length}</b> auction(s) · live escrow: <b>${formatCoins(escrow)}🪙</b>`,
+        `🏆 Won: <b>${wins}</b> · spent <b>${formatCoins(spent)}🪙</b>`,
+        `🪙 Sold: <b>${sales}</b> · earned <b>${formatCoins(earned)}🪙</b>`,
+        `📭 No-bid returns: <b>${returned}</b> · 🚫 cancelled: <b>${cancelled}</b>`,
+        `⚖️ Net auction profit: <b>${net >= 0 ? '+' : '−'}${formatCoins(Math.abs(net))}🪙</b>`,
+      ].join('\n'));
       return;
     }
     case 'gift': case 'give': {
@@ -1203,7 +1560,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       return;
 
     // ------------------------------------------------------------ staff
-    case 'addchar': case 'gupload': {
+    case 'addchar': case 'gupload': case 'upload': case 'u': {
       if (!(await requirePerm(chatId, from.id, 'chars', 'Only character admins (owner / sudo+chars) can add characters.'))) return;
       const reply = message.reply_to_message;
       const photoFileId = reply?.photo?.at(-1)?.file_id;
@@ -1365,7 +1722,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, `✅ Group registered: <b>${esc(g.title || 'group')}</b>\nSpawns every ${g.spawnEvery} messages. Tune with <code>/setspawn</code> and <code>/changetime</code>.`);
       return;
     }
-    case 'sudolist': {
+    case 'sudolist': case 'waifusudolist': {
       const sudos = await store.listSudos();
       if (sudos.length === 0) { await say(chatId, 'No sudo users. Owner can add one with <code>/addsudo &lt;id&gt;</code>.'); return; }
       const lines = ['<blockquote><b>🛡️ Sudo users</b></blockquote>'];
@@ -1379,9 +1736,9 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, lines.join('\n'));
       return;
     }
-    case 'addsudo': case 'editsudo': case 'rmsudo': case 'delsudo': {
+    case 'addsudo': case 'editsudo': case 'rmsudo': case 'delsudo': case 'saddsudo': case 'seditsudo': case 'sremovesudo': {
       if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
-      const removing = name.startsWith('rm') || name.startsWith('del');
+      const removing = name.startsWith('rm') || name.startsWith('del') || name.includes('remove');
       const { target } = await parseTarget(message, args);
       if (!target) { await say(chatId, `Usage: <code>/${name} &lt;@user|id&gt; [moderate spawn chars economy]</code>`); return; }
       if (removing) {
@@ -1644,7 +2001,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
     }
 
     // ------------------------------------------------------------ owner
-    case 'owner': {
+    case 'owner': case 'panel': {
       if (!(await isOwner(store, from.id))) {
         const ownerId = await getOwnerId(store);
         await say(chatId, ownerId ? '⛔ Owner only.' : 'No owner configured yet — the first user to run /claimowner in a private chat with me becomes owner.');
@@ -1714,7 +2071,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       await say(chatId, `🎁 Code <code>${code}</code> — ${formatCoins(coins)}🪙${characterId ? ' + a character' : ''} · ${uses} use(s).\nPlayers redeem with /redeem ${code}`);
       return;
     }
-    case 'broadcast': case 'waifubcast': {
+    case 'broadcast': case 'waifubcast': case 'waifubroadcast': {
       if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
       if (!args.trim()) { await say(chatId, 'Usage: <code>/broadcast &lt;message&gt;</code>'); return; }
       await store.setState({ userId: from.id, chatId, action: 'broadcast', data: '', expiresAt: now() + 120 });
@@ -1726,6 +2083,12 @@ async function handleCommand(name, args, message, user, group, ctx) {
       const flash = await loadingSequence(chatId);
       const dump = await store.exportAll();
       const bytes = new TextEncoder().encode(JSON.stringify(dump, null, 2));
+      try {
+        const rawLog = await store.metaGet('backup_log').catch(() => null);
+        const blog = rawLog ? JSON.parse(rawLog) : [];
+        blog.push({ at: now(), size: bytes.length, kind: 'manual' });
+        await store.metaSet('backup_log', JSON.stringify(blog.slice(-12)));
+      } catch { /* non-fatal */ }
       await api.sendDocument({
         chat_id: chatId,
         document: new InputFile(bytes, `summon-backup-${new Date().toISOString().slice(0, 10)}.json`),

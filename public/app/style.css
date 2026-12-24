@@ -172,3 +172,13 @@ input[type="search"]:focus { border-color: var(--button); }
   font-size: 14px; font-weight: 600; z-index: 9; max-width: 88vw; text-align: center;
   box-shadow: 0 10px 30px rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.14);
 }
+
+.dice-row { text-align: center; font-size: 36px; letter-spacing: 8px; margin: 12px 0 2px; }
+.exchange-row { display: flex; gap: 8px; }
+.exchange-row input {
+  flex: 1; min-width: 0; padding: 13px 16px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.12); background: var(--panel); color: var(--text);
+  font-size: 15px; outline: none;
+}
+.exchange-row input:focus { border-color: var(--button); }
+#view-rewards .cta { margin-bottom: 10px; }

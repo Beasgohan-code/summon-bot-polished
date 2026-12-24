@@ -14,6 +14,12 @@ export default async function () {
   const dump = await store.exportAll();
   const bytes = new TextEncoder().encode(JSON.stringify(dump, null, 2));
   await store.metaSet('backup_lastrun', String(Math.floor(Date.now() / 1000)));
+  try {
+    const rawLog = await store.metaGet('backup_log').catch(() => null);
+    const blog = rawLog ? JSON.parse(rawLog) : [];
+    blog.push({ at: Math.floor(Date.now() / 1000), size: bytes.length, kind: 'auto' });
+    await store.metaSet('backup_log', JSON.stringify(blog.slice(-12)));
+  } catch { /* non-fatal */ }
   await api.sendDocument({
     chat_id: ownerId,
     document: new InputFile(bytes, `summon-backup-${new Date().toISOString().slice(0, 10)}.json`),

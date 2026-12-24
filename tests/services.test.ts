@@ -481,3 +481,37 @@ describe("store full-user wipe (Fiona /kill f + /removeall)", () => {
     expect(listed.map((r) => r.key)).toEqual(["stars:3010"]);
   });
 });
+
+describe("round 4: seasonal spawns + event mode", () => {
+  const FEB = Date.UTC(2026, 1, 10) / 1000; // 2026-02-10 UTC
+  const JUL = Date.UTC(2026, 6, 10) / 1000; // 2026-07-10 UTC
+
+  it("valentine floods chat in February but not July", async () => {
+    const { RARITIES } = await import("../src/game.js");
+    for (const r of RARITIES) await store.setWeight(0, r.key, 0);
+    await store.setWeight(0, "common", 10);
+    await store.setWeight(0, "valentine", 1);
+    const winter = await pickSpawnCharacter(store, 0, () => 0.8, FEB);
+    expect(winter?.rarity).toBe("valentine");
+    const summer = await pickSpawnCharacter(store, 0, () => 0.8, JUL);
+    expect(summer?.rarity).toBe("common");
+    // restore defaults for other tests sharing this store
+    for (const r of RARITIES) await store.setWeight(0, r.key, r.weight);
+  });
+
+  it("event multiplier scales catch, daily and spin payouts", async () => {
+    await store.metaSet("event_mult", "2");
+    try {
+      const user = await makeUser(401, 0);
+      const daily = await claimDaily(store, user, T0);
+      expect(daily.status).toBe("ok");
+      if (daily.status === "ok") expect(daily.payout).toBe(10_000);
+      const ch = (await pickSpawnCharacter(store, -66, () => 0))!;
+      await store.putSpawn({ chatId: -66, characterId: ch.id, messageId: 1, expiresAt: T0 + 120, hintUsed: false });
+      expect((await tryCatch(store, -66, (await store.getUser(401))!, ch.name, T0)).status).toBe("caught");
+      expect((await store.getUser(401))?.balance).toBe(10_000 + 80);
+    } finally {
+      await store.metaSet("event_mult", "");
+    }
+  });
+});

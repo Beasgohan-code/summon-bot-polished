@@ -47,6 +47,15 @@ async function api(path, opts = {}) {
     if (path === "/api/top") return DEMO_TOP;
     if (path === "/api/daily") return { ok: true, payout: 5000, streak: 7, balance: DEMO_ME.balance + 5000 };
     if (path === "/api/buy") return { ok: true, price: 22500, character: { name: "Velvet Fox", rarity: "rare", art: "🦊" } };
+    if (path === "/api/spin") return { ok: true, reward: 500, baseReward: 500, balance: DEMO_ME.balance + 500 };
+    if (path === "/api/hclaim") return { ok: true, quota: 3, usedToday: 1, premium: true, character: { id: 9, name: "Nova Dancer", art: "🌠", rarity: "celestial", series: "Cinder Court" } };
+    if (path === "/api/weekly") return { ok: true, amount: 2500, balance: DEMO_ME.balance + 2500 };
+    if (path === "/api/jackpot") return { ok: true, faces: [6, 6, 5], score: 17, payout: 2000, jackpot: true, playsLeft: 1, balance: DEMO_ME.balance + 2000, minScore: 16 };
+    if (path === "/api/gear") return { balance: DEMO_ME.balance, premium: true, stars: 340, exchangeRate: 1000, exchangeMin: 100, items: [
+      { key: "bomb", name: "💣 Bomb", desc: "Bomb a player to steal a card", uses: 1, max: 1, cost: 0, owned: 0, expires: 0 },
+      { key: "magnet", name: "🧲 Coin magnet", desc: "+2,000🪙 on your next daily", uses: 5, max: 5, cost: 0, owned: 5, expires: Math.floor(Date.now() / 1000) + 20 * 3600 },
+    ] };
+    if (path === "/api/exchange") return { ok: true, stars: 100, coins: 100000, balance: DEMO_ME.balance + 100000, starsBalance: 240 };
     return {};
   }
   // Telegram Serverless bridge — initData is verified by the platform,
@@ -111,6 +120,8 @@ const RARITY_CHIPS = [
   ["legendary", "⭐ Legendary"], ["mythic", "🛸 Mythic"], ["valentine", "💝 Valentine"],
   ["summer", "🏖️ Summer"], ["halloween", "🎃 Halloween"], ["christmas", "🎄 Christmas"],
   ["celestial", "🌌 Celestial"], ["limited", "🔮 Limited"],
+  ["rainy", "🌧️ Rainy"], ["winter", "❄️ Winter"], ["newyear", "🎇 New Year"],
+  ["festival", "🎍 Festival"], ["amv", "🎥 AMV"], ["ecchi", "🔞 Ecchi"], ["luxury", "💎 Luxury"],
 ];
 let activeRarity = "all";
 
@@ -221,6 +232,7 @@ document.querySelectorAll(".tabbar button").forEach((btn) => {
     btn.classList.add("active");
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
     $(`view-${btn.dataset.view}`).classList.add("active");
+    if (btn.dataset.view === "rewards") renderRewards().catch(() => toast("Couldn't load rewards."));
     tg?.HapticFeedback?.selectionChanged?.();
   });
 });
@@ -237,6 +249,87 @@ $("dailyBtn").addEventListener("click", async () => {
   } catch {
     toast("Daily failed — try /daily in the bot.");
   }
+});
+
+const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+let gearState = null;
+
+async function renderRewards() {
+  gearState = await api("/api/gear");
+  $("gearNote").textContent = gearState.premium
+    ? "👑 Premium: all gear is FREE for you · items expire in 24h."
+    : "Bombs, shields & tickets — expire in 24h. Premium pays nothing.";
+  $("starsNote").textContent = `⭐ Balance: ${fmt(gearState.stars)} · 1⭐ = ${fmt(gearState.exchangeRate)}🪙 · min ${gearState.exchangeMin}⭐`;
+  const list = $("gearList");
+  list.innerHTML = "";
+  for (const item of gearState.items) {
+    const div = document.createElement("div");
+    div.className = "shop-row";
+    div.innerHTML = `<span class="emoji">${escape(item.name.split(" ")[0])}</span>
+      <div class="info"><b>${escape(item.name.split(" ").slice(1).join(" ") || item.name)}</b>
+      <span>${escape(item.desc)} · ×${item.uses} use(s)${item.owned ? ` · owned ${item.owned}/${item.max}` : ""}</span></div>
+      <button class="buy-btn">${item.cost === 0 ? "FREE" : fmt(item.cost) + "🪙"}</button>`;
+    div.querySelector("button").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/gear", { method: "POST", body: JSON.stringify({ item: item.key }) });
+        toast(`🎒 Bought ${item.name} · −${fmt(res.cost)}🪙`);
+        await renderMe();
+        await renderRewards();
+      } catch (e) {
+        toast(e.message && e.message.includes("failed") ? "Couldn't buy — check owned/cap in the bot (/inv)." : "Purchase failed — try /market in the bot chat.");
+      }
+    });
+    list.appendChild(div);
+  }
+}
+
+$("spinBtn").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/spin", { method: "POST" });
+    toast(`🎲 +${fmt(res.reward)}🪙${res.reward !== res.baseReward ? " (👑 boosted)" : ""}`);
+    await renderMe();
+  } catch (e) { toast(e.message || "Spin unavailable."); }
+});
+
+$("hclaimBtn").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/hclaim", { method: "POST" });
+    toast(`🎁 ${res.character.art} ${res.character.name} · quota ${res.usedToday}/${res.quota}`);
+    $("hclaimHint").textContent = res.usedToday >= res.quota ? "— done today" : "";
+    await renderMe();
+    await renderCollection();
+  } catch (e) { toast(e.message || "Claim unavailable."); }
+});
+
+$("weeklyBtn").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/weekly", { method: "POST" });
+    toast(`📅 Weekly +${fmt(res.amount)}🪙`);
+    await renderMe();
+  } catch (e) { toast(e.message || "Weekly unavailable."); }
+});
+
+$("jackpotBtn").addEventListener("click", async () => {
+  try {
+    const res = await api("/api/jackpot", { method: "POST" });
+    const row = $("diceRow");
+    row.textContent = (res.faces || []).map((f) => DICE_FACES[Math.min(6, Math.max(1, f)) - 1] || "🎲").join(" ");
+    row.classList.remove("hidden");
+    toast(res.jackpot ? `🎉 JACKPOT! +${fmt(res.payout)}🪙` : `🎲 ${res.score} → +${fmt(res.payout)}🪙 · ${res.playsLeft} play(s) left`);
+    await renderMe();
+    if (gearState) $("jackpotNote").textContent = `${res.playsLeft} play(s) left today · ${res.minScore}+ wins 2,000🪙.`;
+  } catch (e) { toast(e.message || "Jackpot unavailable."); }
+});
+
+$("exchangeBtn").addEventListener("click", async () => {
+  const stars = Math.floor(Number($("exchangeInput").value) || 0);
+  if (stars <= 0) { toast("Enter Stars to exchange (min 100)."); return; }
+  try {
+    const res = await api("/api/exchange", { method: "POST", body: JSON.stringify({ stars }) });
+    toast(`💱 ${fmt(stars)}⭐ → +${fmt(res.coins)}🪙 · ⭐ ${fmt(res.starsBalance)} left`);
+    await renderMe();
+    await renderRewards();
+  } catch (e) { toast(e.message || "Exchange failed."); }
 });
 
 (async function init() {

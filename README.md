@@ -119,7 +119,12 @@ gear warfare — `/market` bombs/shields/tickets, `/bomb`, `/steal`,
 1,000🪙 + 25⭐), character pins, an onboarding `/tour`, redeem `SUMMON-…`
 codes (legacy `FIONA-…` codes still work), and Stars premium tiers
 (Silver 60⭐ / Gold 120⭐ / Diamond 240⭐ per 30 days) with quota, odds and
-coin-multiplier perks. Owner tooling mirrors the original bot: claim weights,
+coin-multiplier perks. Seasonal rarities flood spawns in their season (up to ×6), owner-run
+**event multipliers** boost all coin payouts, group leaderboards
+(`/ctop`, `/topgroups`, `/rank`) rank the community, `/sips` adds paginated
+catalogue search, and the Mini App gains a **Rewards tab** (spin, free
+claims, weekly, dice jackpot, gear shop and Stars exchange in-app).
+Owner tooling mirrors the original bot: claim weights,
 group blocklists, `/kill` moderation, `/removeall` resets, sudo lists, and
 daily auto-backups to the owner's DM.
 
@@ -133,7 +138,7 @@ compiled counterparts for the tgcloud runtime (regenerate with
 `npx tsc src/game.ts src/services.ts src/seed.ts src/store/types.ts src/i18n.ts --outDir tgcloud/lib --module ESNext --target ES2022 --moduleResolution bundler --skipLibCheck` and fix the `./store/types.js` → `./types.js` import).
 
 ```bash
-npm test          # vitest — game rules + services (41 tests)
+npm test          # vitest — game rules + services (43 tests)
 npx tsc --noEmit  # typecheck the TS engine
 npx tgcloud status
 ```
@@ -148,6 +153,14 @@ npx tgcloud status
 - BotFather owns the webhook: use `tgcloud webhook sync` after adding handlers.
 
 ## History
+
+v3.2.0 — "better than ever" pass on top of parity: every remaining Fiona
+command ported (`/sips`, `/ctop`, `/TopGroups`, `/auctionstats`, `/add`,
+`/maxupdate`, `/findani`, `/rdelete`, `/transferall` + `/backtransfer`,
+`/event`, `/listbackups`, plus all aliases), seasonal spawn windows,
+lifetime group leaderboards, and a much richer Mini App (Rewards tab with
+six new serverless endpoints). One deliberate omission: Fiona's owner-only
+`/eval` (arbitrary code execution) is not ported — too dangerous to ship.
 
 v3.1.0 — Fiona ("Nyxa") parity pass: all waifu economy systems and owner
 tools from `Beasgohan-code/Fiona` ported onto the tgcloud build (18 rarities,

@@ -17,7 +17,7 @@ import {
   rarityLabel, shopKeyboard, tourKeyboard, tourText, walletKeyboard, walletText,
 } from './ui.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
-import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderMarketPanel, renderOwnerPanel, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
+import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderMarketPanel, renderOwnerPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername } from './core.js';
 
 export async function handleCallback(callback, ctx) {
@@ -385,6 +385,42 @@ export async function handleCallback(callback, ctx) {
       await store.deleteUserFull(targetId);
       await store.deleteState(user.id, chatId).catch(() => undefined);
       await toast(callback, `🧹 Deleted all data for user ${targetId}.`);
+      return;
+    }
+    if (data.startsWith('sips:p:')) {
+      if (!user) return;
+      const rest = data.slice('sips:p:'.length);
+      const sep = rest.indexOf(':');
+      const page = Number(rest.slice(0, sep)) || 0;
+      let query = '';
+      try { query = decodeURIComponent(rest.slice(sep + 1)); } catch { query = rest.slice(sep + 1); }
+      const panel = await renderSipsPanel(query, page, user.id);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
+      return;
+    }
+    if (data.startsWith('xfer:confirm:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      const xid = data.slice('xfer:confirm:'.length);
+      const res = await performXfer(xid);
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      if (res.ok) await toast(callback, `✅ Moved ${res.moved} card(s). Revert: /backtransfer ${xid}`);
+      else await toast(callback, 'Transfer already completed or expired.', true);
+      return;
+    }
+    if (data.startsWith('rdelete:confirm:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      const rarityKey = data.slice('rdelete:confirm:'.length);
+      const res = await deleteRarityCharacters(rarityKey);
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await toast(callback, `🧹 Deleted ${res.characters} character(s) of ${rarityKey}.`);
+      return;
+    }
+    if (data === 'rdelete:cancel') {
+      if (!user) return;
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, 'Rarity deletion cancelled — nothing deleted.', backKeyboard('nav:home'));
       return;
     }
     if (data === 'sellall:confirm') {

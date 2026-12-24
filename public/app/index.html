@@ -76,6 +76,29 @@
       <p class="hint">Buy/bid from the bot chat with the buttons under /market and /auction (they're escrowed &amp; safe).</p>
     </section>
 
+    <!-- REWARDS -->
+    <section class="view" id="view-rewards">
+      <h2>🎁 Rewards</h2>
+      <button class="cta" id="spinBtn">🎲 Spin for coins</button>
+      <button class="cta" id="hclaimBtn">🎁 Free claim <span class="muted" id="hclaimHint"></span></button>
+      <button class="cta" id="weeklyBtn">📅 Weekly payout</button>
+      <button class="cta" id="jackpotBtn">🎰 Dice jackpot — 16+ wins 2,000🪙</button>
+      <div class="dice-row hidden" id="diceRow"></div>
+      <p class="hint" id="jackpotNote">3 dice · 2 plays a day · anything else pays 5× your score.</p>
+
+      <h2>🎒 Gear shop</h2>
+      <p class="hint" id="gearNote">Bombs, shields &amp; tickets — expire in 24h. Premium pays nothing.</p>
+      <div id="gearList"></div>
+
+      <h2>💱 Stars wallet</h2>
+      <p class="hint" id="starsNote"></p>
+      <div class="row exchange-row">
+        <input id="exchangeInput" type="number" min="100" step="1" inputmode="numeric" placeholder="Stars (min 100)" />
+        <button class="buy-btn" id="exchangeBtn">Exchange</button>
+      </div>
+      <p class="hint">1⭐ = 1,000🪙 · Earn Stars with /referrals and the /bio bonus in the bot chat.</p>
+    </section>
+
     <!-- TOP -->
     <section class="view" id="view-top">
       <h2>🏆 Richest collectors</h2>
@@ -88,6 +111,7 @@
     <button data-view="collection">🎴<span>Album</span></button>
     <button data-view="shop">🛍️<span>Shop</span></button>
     <button data-view="market">🏷️<span>Market</span></button>
+    <button data-view="rewards">🎁<span>Rewards</span></button>
     <button data-view="top">🏆<span>Top</span></button>
   </nav>
 

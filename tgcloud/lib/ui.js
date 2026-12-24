@@ -1,0 +1,615 @@
+// Bot UI kit for Telegram Serverless: panel texts and inline keyboards as
+// plain Bot API JSON (tgcloud's `api` proxy takes objects directly — no
+// framework builder needed). Buttons use Bot API styles
+// (primary/success/danger) and, when the owner configured premium emoji ids,
+// an `icon_custom_emoji_id`. Everything degrades to plain emoji text.
+import {
+  ACHIEVEMENTS, PREMIUM_TIERS, QUESTS, RARITIES, SHOP_RARITIES, escapeHtml, formatCoins,
+  formatDuration, shopPrice,
+} from './game.js';
+import { HINT_PRICE, collectorLevel, levelScore, levelThreshold } from './game.js';
+import { bulletList, card, heading, mdEscape, progressBar, quote, section, statTable, table as richTable } from './rich.js';
+import { t } from './i18n.js';
+import { pe } from './emoji.js';
+
+export { escapeHtml };
+export const esc = escapeHtml;
+
+let icons = {};
+export function setIcons(map) { icons = map ?? {}; }
+function iconId(key) { return icons[key] || ''; }
+
+/** Premium-emoji-aware inline emoji for texts. */
+export function em(key, fallback) { return pe(iconId(key), fallback); }
+
+export function mention(user) {
+  return `<a href="tg://user?id=${user.id}">${esc(user.firstName || 'collector')}</a>`;
+}
+
+export function rarityLabel(key) {
+  const rarity = RARITIES.find((r) => r.key === key);
+  return rarity ? `${rarity.emoji} ${rarity.label}` : key;
+}
+
+function btn(text, data, opts = {}) {
+  const b = { text, callback_data: data };
+  if (opts.style) b.style = opts.style;
+  if (opts.icon) {
+    const id = iconId(opts.icon);
+    if (id) b.icon_custom_emoji_id = id;
+  }
+  return b;
+}
+function urlBtn(text, url) { return { text, url }; }
+function webAppBtn(text, url) { return { text, web_app: { url } }; }
+
+export function homeKeyboard({ lang, botUsername, privateChat, supportUrl, webappUrl }) {
+  const rows = [
+    [btn(`🎴 ${t(lang, 'collection')}`, 'nav:collection', { style: 'primary', icon: 'cards' }),
+     btn(`💰 ${t(lang, 'wallet')}`, 'nav:wallet', { icon: 'wallet' })],
+    [btn(`🛍️ ${t(lang, 'shop')}`, 'nav:shop'), btn(`🏷️ ${t(lang, 'market')}`, 'nav:market')],
+    [btn(`🔨 ${t(lang, 'auctions')}`, 'nav:auctions'), btn(`🏆 ${t(lang, 'top')}`, 'nav:top')],
+    [btn('🎮 Games & rewards', 'nav:games', { style: 'primary', icon: 'dice' })],
+  ];
+  if (webappUrl) rows.push([webAppBtn('✨ Open Mini App', webappUrl)]);
+  rows.push([
+    btn(`${em('crown', '👑')} ${t(lang, 'premium')}`, 'nav:premium', { style: 'success' }),
+    btn(`❓ ${t(lang, 'help')}`, 'nav:help'),
+  ]);
+  rows.push([btn('🎓 Take the tour', 'tour:step:0')]);
+  const tail = [];
+  if (botUsername) tail.push(urlBtn('➕ Add me to a group', `https://t.me/${botUsername}?startgroup=true`));
+  if (supportUrl) tail.push(urlBtn('💬 Support', supportUrl));
+  if (tail.length) rows.push(tail);
+  void privateChat;
+  return { inline_keyboard: rows };
+}
+
+export function walletKeyboard() {
+  return { inline_keyboard: [
+    [btn('📅 Daily', 'nav:daily', { style: 'primary' }), btn('🎲 Spin', 'nav:spin')],
+    [btn('🎯 Quests', 'nav:quests'), btn('🏅 Badges', 'nav:badges')],
+    [btn('🎮 Games', 'nav:games'), btn('💱 Exchange stars', 'wallet:exchange')],
+    [btn('💫 Bio bonus', 'wallet:bio'), btn('🏠 Home', 'nav:home')],
+  ] };
+}
+
+export function helpKeyboard(topic = 'home', lang) {
+  const mark = (k) => (topic === k ? '• ' : '');
+  return { inline_keyboard: [
+    [btn(`${mark('play')}🎴 Play`, 'help:play'), btn(`${mark('trade')}💰 Economy`, 'help:trade')],
+    [btn(`${mark('staff')}🛡️ Staff`, 'help:staff'), btn('🏠 Home', 'nav:home')],
+  ] };
+}
+
+export const HELP_HOME = `<blockquote><b>✨ Summon Bot — Waifu Collector</b></blockquote>
+Chat in a group until a character spawns, then type its exact name to catch it. First correct guess wins the card.
+
+<blockquote expandable><b>Quick start</b>
+• Send <code>100</code> group messages → a spawn appears
+• Type the character's name to claim it
+• <code>/daily</code> every day for streaks, <code>/spin</code> for bonus coins
+• 🎮 Mini App <b>Games</b>: Quiz Rush, Memory Match, Lucky Reel, daily calendar &amp; level milestones
+• Spend coins in the <code>/shop</code>, flip cards on the <code>/market</code>, or bid in <code>/auction</code></blockquote>`;
+
+export const HELP_TOPICS = {
+  play: `<blockquote><b>🎴 Playing</b></blockquote>
+<blockquote expandable><code>/collection</code> <code>/harem</code> — your album (grouped by series)
+<code>/fav</code> — favourite a card · <code>/pincharacter</code> <code>/pinlist</code> — showcase pins (max 10)
+<code>/hmode</code> — rarity filter · <code>/tour</code> — guided tour
+<code>/profile</code> — your card · <code>/check</code> — look up a character · <code>/sips</code> — paginated search
+<code>/rank</code> — your leaderboard positions · <code>/ctop</code> — this group's top catchers · <code>/topgroups</code> — busiest groups
+<code>/summon</code> <code>/guess</code> — catch by name without chatting
+<code>/checkspawn</code> — what's alive right now
+<code>/hclaim</code> — free claim (daily quota; 👑 premium draws high rarities)
+<code>/nguess</code> — picture-name quiz for coins
+🎮 Mini App <b>Games</b>: Quiz Rush streaks · Memory Match · Lucky Reel · 7-day calendar · collector levels
+<code>/sets</code> — series progress + set bonuses · <code>/value</code> — album value</blockquote>`,
+  trade: `<blockquote><b>💰 Economy &amp; trading</b></blockquote>
+<blockquote expandable><code>/balance</code> · <code>/daily</code> · <code>/spin</code> · <code>/streak</code>
+<code>/quests</code> · <code>/achievements</code> · <code>/top</code> · <code>/weekly</code> — weekly payout
+<code>/shop</code> — buy by rarity (Premium −10%)
+<code>/market</code> — gear shop (bombs, shields, tickets) · <code>/inv</code> — your gear
+<code>/marketlist</code> — player listings · <code>/sell &lt;name|id&gt;</code> — spare copy at 10% · <code>/sellall</code> — all duplicates
+<code>/bomb</code> <code>/steal</code> <code>/skipticket</code> — gear warfare (reply to a user)
+<code>/auction</code> · <code>/bid</code> · <code>/mybids</code> · <code>/cancelauction</code> · <code>/auctionstats</code> · <code>/auctionhistory</code>
+<code>/gift</code> · <code>/pay</code> · <code>/trade</code> · <code>/redeem</code>
+<code>/jackpot</code> — dice game: 16+ wins 2,000🪙 (2 plays/day)
+<code>/exchange</code> — Stars → coins · <code>/bio</code> — bio bonus · <code>/referrals</code> — +25⭐ &amp; 1,000🪙
+<code>/premium</code> — Silver/Gold/Diamond with Telegram Stars</blockquote>`,
+  staff: `<blockquote><b>🛡️ Group staff</b></blockquote>
+<blockquote expandable>Admins, sudo and the owner can:
+<code>/addchar</code> (reply to a photo) · <code>/updatechar</code> · <code>/delchar</code>
+<code>/spawn</code> · <code>/checkspawn</code> · <code>/chance</code> · <code>/setspawn</code>
+<code>/ban</code> <code>/unban</code> <code>/warn</code> <code>/warns</code> <code>/kick</code> <code>/mute</code> <code>/pin</code> <code>/purge</code> <code>/lock</code>
+<code>/setwelcome</code> · <code>/tagall</code> · <code>/ginfo</code>
+<code>/kill c|b|f</code> (reply) · <code>/ctime</code> · <code>/chance</code> · <code>/add c|b</code> · <code>/findani</code> · <code>/maxupdate</code> · <code>/rdelete</code> · <code>/transferall</code> · <code>/backtransfer</code> · <code>/event</code>
+Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/export</code> <code>/addsudo</code> · <code>/setemoji</code>
+<code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
+<code>/backup</code> <code>/backupstatus</code> <code>/listbackups</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
+};
+
+export function collectionKeyboard(page, pages, filter) {
+  const row = [];
+  if (page > 0) row.push(btn('⬅️ Prev', `coll:p:${page - 1}:${filter}`));
+  row.push(btn(`📄 ${page + 1}/${Math.max(1, pages)}`, 'coll:noop'));
+  if (page + 1 < pages) row.push(btn('Next ➡️', `coll:p:${page + 1}:${filter}`));
+  return { inline_keyboard: [
+    row,
+    [btn('🎛️ Filter rarity', `coll:filter:${filter}`), btn('🏠 Home', 'nav:home')],
+  ] };
+}
+
+export function rarityFilterKeyboard(current) {
+  const rows = [];
+  const all = [{ key: 'all', label: 'All rarities', emoji: '🌈' }, ...RARITIES];
+  for (let i = 0; i < all.length; i += 2) {
+    const pair = all.slice(i, i + 2).map((r) =>
+      btn(`${current === r.key ? '✅ ' : ''}${r.emoji} ${r.label}`, `coll:hmode:${r.key}`));
+    rows.push(pair);
+  }
+  rows.push([btn('🏠 Home', 'nav:home')]);
+  return { inline_keyboard: rows };
+}
+
+export function shopKeyboard(premium, availableKeys) {
+  const visible = availableKeys ? SHOP_RARITIES.filter((r) => availableKeys.has(r.key)) : SHOP_RARITIES;
+  const rows = visible.map((r) => {
+    const price = shopPrice(r.key, premium);
+    return [btn(`${r.emoji} ${r.label} · ${formatCoins(price)}🪙`, `shop:buy:${r.key}`, { style: 'primary' })];
+  });
+  rows.push([btn('🏠 Home', 'nav:home')]);
+  return { inline_keyboard: rows };
+}
+
+export function spawnKeyboard(hintUsed) {
+  const rows = [];
+  if (!hintUsed) rows.push([btn('💡 Hint · 50🪙', 'spawn:hint', { style: 'primary' })]);
+  rows.push([btn('🎴 Check spawn', 'spawn:check', { style: 'success' })]);
+  return { inline_keyboard: rows };
+}
+
+export function questKeyboard(user, now) {
+  void now;
+  const state = (done, claimed) => (claimed ? '✅ Claimed' : done ? '🎁 Claim' : '▫️');
+  return { inline_keyboard: [
+    [btn(`${state(user.questCatch >= 1, user.questCatchClaimed)} Catch`, 'quest:catch'),
+     btn(`${state(user.questMsgs >= QUESTS.msgs.goal, user.questMsgsClaimed)} Messages`, 'quest:msgs')],
+    [btn('📅 Daily claim', 'nav:daily'), btn('🏠 Home', 'nav:home')],
+  ] };
+}
+
+export function premiumKeyboard() {
+  const rows = PREMIUM_TIERS.map((tier) => [
+    btn(`${tier.emoji} ${tier.label} · ${tier.stars} ⭐`, `prem:buy:${tier.key}`, { style: 'success' }),
+  ]);
+  rows.push([btn('🏠 Home', 'nav:home')]);
+  return { inline_keyboard: rows };
+}
+
+export function auctionKeyboard(auction) {
+  const next = auction.currentBid > 0
+    ? auction.currentBid + Math.max(100, Math.floor(auction.currentBid * 0.05))
+    : auction.startPrice;
+  return { inline_keyboard: [[
+    btn(`🔨 Bid ${formatCoins(next)}`, `auc:bid:${auction.id}:${next}`, { style: 'success', icon: 'hammer' }),
+    btn('✏️ Custom bid', `auc:custom:${auction.id}`),
+  ]] };
+}
+
+export function listingKeyboard(listing) {
+  return { inline_keyboard: [[btn(`🛒 Buy · ${formatCoins(listing.price)}🪙`, `mkt:buy:${listing.id}`, { style: 'success' })]] };
+}
+
+export function tradeKeyboard(tradeId) {
+  return { inline_keyboard: [[
+    btn('✅ Accept trade', `trade:accept:${tradeId}`, { style: 'success' }),
+    btn('❌ Reject', `trade:reject:${tradeId}`, { style: 'danger' }),
+  ]] };
+}
+
+export function cardKeyboard(cardId, isFav) {
+  return { inline_keyboard: [
+    [btn(isFav ? '💔 Unfavourite' : '❤️ Favourite', `card:fav:${cardId}`)],
+    [btn('💸 Sell spare', `card:sell:${cardId}`), btn('🎁 Gift', `card:gift:${cardId}`)],
+  ] };
+}
+
+export function ownerKeyboard() {
+  return { inline_keyboard: [
+    [btn('🔄 Refresh', 'own:refresh', { style: 'primary' }), btn('💾 Export data', 'own:export')],
+    [btn('🏠 Home', 'nav:home')],
+  ] };
+}
+
+export function backKeyboard(target = 'nav:home') {
+  return { inline_keyboard: [[btn('⬅️ Back', target)]] };
+}
+
+export function premiumText() {
+  const lines = PREMIUM_TIERS.map((tier) =>
+    `${tier.emoji} <b>${tier.label}</b> — ${tier.stars} ⭐ / ${tier.days} days\n<i>${tier.perks}</i>`);
+  return `<blockquote><b>${em('crown', '👑')} Summon Premium</b></blockquote>\n${lines.join('\n\n')}\n\nPay with Telegram Stars — activation is instant and stacks if you renew early.`;
+}
+
+export function spawnCaption(character, group, expiresIn) {
+  void group;
+  const rarity = RARITIES.find((r) => r.key === character.rarity);
+  return `<blockquote><b>${rarity ? `${rarity.emoji} ${rarity.label}` : character.rarity}</b> has appeared!</blockquote>
+A wild character is hiding in this chat. Type its <b>exact name</b> to claim it — first correct guess wins.
+<blockquote expandable>⏳ It flees in ${formatDuration(expiresIn)}. Series hints cost 50🪙 with the button below.</blockquote>`;
+}
+
+export function characterLine(character) {
+  const rarity = RARITIES.find((r) => r.key === character.rarity);
+  return `${character.art} <b>${esc(character.name)}</b> · ${esc(character.series)} · ${rarity ? `${rarity.emoji} ${rarity.label}` : character.rarity}`;
+}
+
+export function profileText(user, cardCount, uniqueCount, now) {
+  const premium = user.premiumUntil > now
+    ? `${em('crown', '👑')} ${user.premiumTier || 'Premium'} · ${formatDuration(user.premiumUntil - now)} left`
+    : '—';
+  const level = collectorLevel({ claims: user.claims, unique: uniqueCount, cards: cardCount });
+  const spares = Math.max(0, cardCount - uniqueCount);
+  return `<blockquote><b>${esc(user.firstName || 'Collector')}</b> ${user.premiumUntil > now ? em('crown', '👑') : ''}</blockquote>
+🎴 Cards: <b>${cardCount}</b> (${uniqueCount} unique${spares ? ` · 💸 ${spares} spare${spares === 1 ? '' : 's'}` : ''})
+💰 Coins: <b>${formatCoins(user.balance)}</b>
+🎯 Total catches: <b>${user.claims}</b>
+⭐ Collector level: <b>${level}</b> — milestones pay coins + Stars in the Mini App 🎮
+🔥 Streak: <b>${user.streak}</b> (best ${user.bestStreak})
+👑 Premium: ${premium}`;
+}
+
+export function groupInfoText(group, members, alive, expiresIn) {
+  const progress = Math.min(100, Math.round(((group.msgCount ?? 0) / Math.max(1, group.spawnEvery)) * 100));
+  const filled = Math.round(progress / 10);
+  const bar = '█'.repeat(filled) + '░'.repeat(10 - filled);
+  return `<blockquote><b>Group overview</b></blockquote>
+👥 Tracked members: <b>${members}</b>
+💬 Messages to spawn: every <b>${group.spawnEvery}</b> · <code>${bar}</code> ${group.msgCount ?? 0}/${group.spawnEvery}
+⏳ Spawn lifetime: <b>${group.spawnSeconds}s</b>
+🔒 Locked: <b>${group.locked ? 'yes' : 'no'}</b>
+🎴 Alive now: ${alive ? `<b>${esc(alive.name)}</b> (${formatDuration(Math.max(0, expiresIn))} left)` : 'none'}`;
+}
+
+export function walletText(user, now) {
+  const premium = user.premiumUntil > now
+    ? `${em('crown', '👑')} ${esc(user.premiumTier || 'Premium')} active`
+    : 'No premium — <code>/premium</code>';
+  return `<blockquote><b>💰 Wallet</b></blockquote>🪙 <b>${formatCoins(user.balance)}</b> coins\n${premium}\n🔥 Streak ${user.streak} · 🎴 Catches ${user.claims}`;
+}
+
+export function homeText(user, privateChat) {
+  const name = esc(user.firstName || 'collector');
+  if (privateChat) {
+    return `<blockquote><b>✨🌸 Summon Bot</b> · <b>${name}</b></blockquote>
+Your waifu collection lives here. Catch characters in groups, grow your album, trade with friends, and chase the rarest cards.
+<blockquote expandable><b>How to play</b>
+• Chat in a group — a character spawns every ~100 messages
+• Type its exact name to claim it (first correct guess wins)
+• /daily + /spin keep your purse full</blockquote>`;
+  }
+  return `<blockquote><b>✨ Summon Bot</b> · hi ${name}!</blockquote>
+Chat here until a character spawns, then type its exact name to catch it. Use the buttons below or <code>/help</code>.`;
+}
+
+export const TOUR_STEPS = [
+  {
+    title: '👋 Welcome to Summon Bot!',
+    body: 'Chat in any group where I live. Every ~100 messages a character spawns — type its exact name in chat to catch it. First correct guess wins the card (and a 40-coin reward).',
+  },
+  {
+    title: '🎒 Build your album',
+    body: 'Use /collection (or /harem) to view your cards grouped by series. /fav pins a favourite, /pincharacter pins up to 10 showcase characters, /sets tracks series completion bonuses, and /value shows what your album is worth.',
+  },
+  {
+    title: '💰 Earn & spend',
+    body: '/daily + /spin keep your purse full, /weekly pays every week. Spend in /shop, flip cards on the player listings (/marketlist), auction them (/auction), or gear up in /market with bombs, shields and tickets. Premium members shop free and claim up to 4× a day.',
+  },
+  {
+    title: '🎁 Free stuff',
+    body: '/hclaim gives free characters every day (premium draws high rarities only). /quests, /achievements and /jackpot dice pay extra. Invite friends with /referrals (+25⭐ and 1,000 coins each) and put me in your bio for /bio rewards.',
+  },
+];
+
+export function tourKeyboard(index) {
+  const rows = [];
+  const nav = [];
+  if (index > 0) nav.push(btn('⬅️ Back', `tour:step:${index - 1}`));
+  if (index < TOUR_STEPS.length - 1) nav.push(btn('Next ➡️', `tour:step:${index + 1}`, { style: 'primary' }));
+  if (index === TOUR_STEPS.length - 1) nav.push(btn('🎴 Start collecting', 'tour:close', { style: 'success' }));
+  if (nav.length) rows.push(nav);
+  rows.push([btn('Close tour', 'tour:close')]);
+  return { inline_keyboard: rows };
+}
+
+export function tourText(index) {
+  const step = TOUR_STEPS[Math.min(Math.max(0, index), TOUR_STEPS.length - 1)];
+  return `<blockquote><b>${step.title}</b></blockquote>\n${step.body}\n\n<i>Step ${index + 1}/${TOUR_STEPS.length}</i>`;
+}
+
+// ------------------------------------------------------------ Rich panels (Bot API 10.x markdown)
+// Command-initiated surfaces send these via sendRich (core.js falls back to
+// the classic HTML texts above when a client/runtime rejects rich). Callback
+// panels keep editing HTML in place — rich messages are send-once surfaces.
+
+const mde = mdEscape;
+const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`);
+
+export function homeRich(user, privateChat) {
+  const premium = user.premiumUntil > Date.now() / 1000
+    ? '👑 active'
+    : '— (see /premium)';
+  const lines = [
+    heading(2, '✨🌸 Summon Bot'),
+    quote(`Welcome, **${mde(user.firstName || 'collector')}**! Your waifu collection lives here — catch characters in groups, grow your album, trade with friends, and chase the rarest cards.`),
+    '',
+    statTable([
+      ['🪙 Coins', formatCoins(user.balance)],
+      ['🎯 Catches', user.claims],
+      [`🔥 Streak`, `${user.streak} days (best ${user.bestStreak})`],
+      ['👑 Premium', premium],
+    ]),
+    '',
+    section('How to play', '🎴'),
+    bulletList([
+      'Chat in a group — a character spawns every ~100 messages',
+      'Type its **exact name** in chat to claim it (first correct guess wins)',
+      '`/daily` + `/spin` keep your purse full; spend in `/shop`',
+      '🎮 Mini App **Games**: Quiz Rush, Memory Match, Lucky Reel, daily calendar, collector levels',
+    ]),
+  ];
+  void privateChat;
+  return lines.join('\n');
+}
+
+export function helpRich(topic = 'home') {
+  if (topic === 'play') {
+    return [
+      heading(2, '🎴 Playing'),
+      section('Your album', '🎒'),
+      bulletList([
+        '`/collection` `/harem` — album grouped by series (spares marked 💸)',
+        '`/fav` favourite card · `/pincharacter` `/pinlist` showcase pins (max 10)',
+        '`/hmode` rarity filter · `/profile` collector card · `/pinfo` premium card',
+        '`/check` look up a character · `/sips` paginated catalogue search',
+        '`/rank` your leaderboard positions · `/ctop` group catchers · `/topgroups` busiest groups',
+      ]),
+      section('Catching', '🎯'),
+      bulletList([
+        'Just **type the exact name** in chat — or `/summon <name>`',
+        '`/checkspawn` — live spawn dashboard · `/hclaim` free daily claims',
+        '`/nguess` picture quiz · `/sets` series progress · `/value` spare-copy value',
+        '🎮 Mini App **Games**: Quiz Rush streaks · Memory Match · Lucky Reel · 7-day calendar',
+      ]),
+    ].join('\n');
+  }
+  if (topic === 'trade') {
+    return [
+      heading(2, '💰 Economy & trading'),
+      section('Earning', '🪙'),
+      bulletList([
+        '`/balance` · `/daily` · `/spin` · `/streak` · `/quests` · `/achievements`',
+        '`/weekly` Monday payout · `/jackpot` dice: 16+ wins 2,000🪙 (2/day)',
+        '`/exchange` Stars → coins · `/bio` bio bonus · `/referrals` +25⭐ & 1,000🪙',
+      ]),
+      section('Spending & trading', '🏷️'),
+      bulletList([
+        '`/shop` buy by rarity (Premium −10%) · `/market` gear shop · `/inv` your gear',
+        '`/sell <name|id>` one spare at 10% · `/sellall` every duplicate (last copies protected)',
+        '`/marketlist` player listings · `/auction` `/bid` `/mybids` `/cancelauction`',
+        '`/gift` `/pay` `/trade` `/redeem` · `/bomb` `/steal` `/skipticket` gear warfare',
+        '`/premium` — Silver/Gold/Diamond with Telegram Stars',
+      ]),
+    ].join('\n');
+  }
+  if (topic === 'staff') {
+    return [
+      heading(2, '🛡️ Group staff'),
+      quote('Admins, sudo and the owner can:'),
+      bulletList([
+        '`/addchar` reply to a photo · `/updatechar` · `/delchar` · `/spawn` · `/chance` · `/setspawn` · `/ctime`',
+        '`/ban` `/unban` `/warn` `/warns` `/kick` `/mute` `/unmute` `/pin` `/purge` `/lock` `/unlock`',
+        '`/setwelcome` · `/tagall` · `/ginfo` · `/kill c|b|f` (reply)',
+        '`/add c|b` · `/findani` · `/maxupdate` · `/rdelete` · `/transferall` · `/backtransfer` · `/event`',
+        'Owner: `/owner` `/gencode` `/broadcast` `/export` `/addsudo` · `/setemoji`',
+        '`/setclaim` `/claimweights` `/allowclaim` · `/blocklist` `/addblocklistgc`',
+        '`/backup` `/backupstatus` `/listbackups` `/startbackup` `/stopbackup` · `/list` `/groups` · `/removeall`',
+      ]),
+    ].join('\n');
+  }
+  return [
+    heading(2, '✨ Summon Bot — Waifu Collector'),
+    quote('Chat in a group until a character spawns, then type its exact name to catch it. First correct guess wins the card.'),
+    section('Quick start', '🚀'),
+    bulletList([
+      'Send **100** group messages → a spawn appears',
+      'Type the character\'s name to claim it',
+      '`/daily` every day for streaks, `/spin` for bonus coins',
+      '🎮 Mini App **Games**: Quiz Rush, Memory Match, Lucky Reel, daily calendar & level milestones',
+      'Spend coins in the `/shop`, flip cards on the `/market`, or bid in `/auction`',
+    ]),
+  ].join('\n');
+}
+
+export function profileRich(user, cardCount, uniqueCount, nowSec) {
+  const stats = { claims: user.claims, unique: uniqueCount, cards: cardCount };
+  const level = collectorLevel(stats);
+  const score = levelScore(stats);
+  const into = score - levelThreshold(level);
+  const span = Math.max(1, levelThreshold(level + 1) - levelThreshold(level));
+  const spares = Math.max(0, cardCount - uniqueCount);
+  const premiumOn = user.premiumUntil > nowSec;
+  return [
+    heading(2, `${mde(user.firstName || 'Collector')}${premiumOn ? ' 👑' : ''}`),
+    statTable([
+      ['🎴 Cards', `${cardCount} (${uniqueCount} unique${spares ? ` · 💸 ${spares} spare${spares === 1 ? '' : 's'}` : ''})`],
+      ['🪙 Coins', formatCoins(user.balance)],
+      ['🎯 Total catches', user.claims],
+      ['🔥 Streak', `${user.streak} days (best ${user.bestStreak})`],
+      ['👑 Premium', premiumOn ? `${user.premiumTier || 'Premium'} · ${formatDuration(user.premiumUntil - nowSec)} left` : '—'],
+    ]),
+    '',
+    section(`Collector level ${level}`, '⭐'),
+    progressBar(into, span, 14),
+    quote(`${formatCoins(score - into)} pts · next level at ${formatCoins(score - into + span)} pts — milestones pay coins + Stars in the Mini App 🎮`),
+  ].join('\n');
+}
+
+export function walletRich(user, nowSec) {
+  const premiumOn = user.premiumUntil > nowSec;
+  const dailyLeft = user.lastDaily > 0 ? Math.max(0, user.lastDaily + 86400 - nowSec) : 0;
+  return [
+    heading(2, '💰 Wallet'),
+    statTable([
+      ['🪙 Coins', formatCoins(user.balance)],
+      ['👑 Premium', premiumOn ? `${user.premiumTier || 'Premium'} active` : 'none — /premium'],
+      ['🔥 Streak', `${user.streak} days`],
+      ['🎴 Catches', user.claims],
+      ['📅 Next daily', user.lastDaily <= 0 || dailyLeft === 0 ? 'ready now!' : `in ${formatDuration(dailyLeft)}`],
+    ]),
+  ].join('\n');
+}
+
+export function premiumRich() {
+  const rows = PREMIUM_TIERS.map((tier) => [tier.emoji, `**${tier.label}**`, `${tier.stars} ⭐`, `${tier.days}d`]);
+  return [
+    heading(2, '👑 Summon Premium'),
+    richTable(['', 'Tier', 'Stars', 'Days'], rows),
+    '',
+    section('Perks', '✨'),
+    bulletList(PREMIUM_TIERS.map((tier) => `${tier.emoji} **${mde(tier.label)}** — ${mde(tier.perks)}`)),
+    quote('Pay with Telegram Stars — activation is instant and stacks if you renew early.'),
+  ].join('\n');
+}
+
+/** Fiona /pinfo: the premium membership card (tier, time left, expiry, perks). */
+export function pinfoRich(user, nowSec) {
+  const on = user.premiumUntil > nowSec;
+  const tier = PREMIUM_TIERS.find((x) => x.key === user.premiumTier) ?? null;
+  const rows = on
+    ? [
+      ['Status', '👑 Active'],
+      ['Tier', `${tier?.emoji ?? '👑'} ${tier?.label ?? user.premiumTier ?? 'Premium'}`],
+      ['Time left', formatDuration(user.premiumUntil - nowSec)],
+      ['Expires', new Date(user.premiumUntil * 1000).toISOString().slice(0, 10) + ' UTC'],
+    ]
+    : [['Status', '— none'], ['Tier', 'Free collector']];
+  const lines = [
+    heading(2, '👑 Premium card'),
+    quote(`Premium membership for **${mde(user.firstName || 'collector')}**`),
+    statTable(rows),
+    '',
+    section(on ? 'Your perks' : 'Perks you would unlock', '✨'),
+  ];
+  if (on && tier) {
+    lines.push(bulletList(tier.perks.split(/[;,]/).map((s) => mde(s.trim())).filter(Boolean)));
+  } else {
+    lines.push(bulletList(PREMIUM_TIERS.map((x) => `${x.emoji} **${mde(x.label)}** (${x.stars}⭐/${x.days}d) — ${mde(x.perks)}`)));
+  }
+  lines.push(quote(on ? 'Renew any time — tiers stack and the higher tier always wins.' : 'Tap a tier below to subscribe with Telegram Stars.'));
+  return lines.join('\n');
+}
+
+export function topRich(richUsers, collectors) {
+  const rows = richUsers.map((u, i) => [medal(i), mde(u.firstName || 'collector'), formatCoins(u.balance)]);
+  return [
+    heading(2, '🏆 Richest collectors'),
+    richTable(['#', 'Player', 'Coins'], rows),
+    '',
+    section('Top catchers', '🎴'),
+    bulletList(collectors.map((u, i) => `${medal(i)} **${mde(u.firstName || 'collector')}** — ${u.claims} catches`)),
+  ].filter((l) => l !== '').join('\n');
+}
+
+export function rarityRich(rows) {
+  const body = rows.map((r) => [
+    `${r.emoji} ${mde(r.label)}`,
+    formatCoins(r.price),
+    String(r.weight),
+    String(r.count),
+    r.seasonal > 1 ? `🎉 ×${r.seasonal}` : '—',
+  ]);
+  return [
+    heading(2, '🎴 Rarity catalogue'),
+    quote('Shop price · spawn weight · characters in catalogue. Seasonal rarities flood spawns during their window.'),
+    richTable(['Rarity', 'Price', 'Weight', 'Catalogue', 'Season'], body),
+  ].join('\n');
+}
+
+export function setsRich(progress) {
+  if (!progress.length) return [heading(2, '🗂️ Series sets'), quote('No series in the catalogue yet — catch characters to start a set!')].join('\n');
+  const rows = progress.map((p) => [
+    `${p.complete ? '✅' : '▫️'} ${mde(p.series)}`,
+    progressBar(p.owned, p.total, 8),
+    p.complete ? `${formatCoins(p.bonus)}🪙 via /sets` : '—',
+  ]);
+  return [
+    heading(2, '🗂️ Series sets'),
+    richTable(['Series', 'Progress', 'Set bonus'], rows),
+    quote('Complete a series, then run `/sets <series>` to claim its bonus once.'),
+  ].join('\n');
+}
+
+export function achievementsRich(haveSet) {
+  const lines = ACHIEVEMENTS.map(([key, label]) => `${haveSet.has(key) ? '✅' : '▫️'} ${mde(label)}`);
+  const unlocked = ACHIEVEMENTS.filter(([key]) => haveSet.has(key)).length;
+  return [
+    heading(2, `🏅 Badges (${unlocked}/${ACHIEVEMENTS.length})`),
+    bulletList(lines),
+    quote('🎁 Unlocked badges pay coins in the Mini App 🎮 Games tab.'),
+  ].join('\n');
+}
+
+export function questsRich(user) {
+  const done = (n, goal, claimed) => (claimed ? '✅ claimed' : n >= goal ? '🎁 ready to claim' : `▫️ ${Math.min(n, goal)}/${goal}`);
+  return [
+    heading(2, "🎯 Today's quests"),
+    bulletList([
+      `🎴 Catch a character — ${done(user.questCatch, QUESTS.catch.goal, user.questCatchClaimed)} (+${formatCoins(QUESTS.catch.reward)}🪙)`,
+      `💬 Send group messages — ${done(user.questMsgs, QUESTS.msgs.goal, user.questMsgsClaimed)} (+${formatCoins(QUESTS.msgs.reward)}🪙)`,
+      'Claim rewards with the buttons below.',
+    ]),
+  ].join('\n');
+}
+
+/** Fiona /checkspawn dashboard: alive state, flee timer, next-spawn progress. */
+export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed = false } = {}) {
+  const lines = [heading(2, '🎴 Spawn dashboard')];
+  if (spawn && left > 0) {
+    lines.push(
+      statTable([
+        ['Status', '🎴 A character is alive!'],
+        ['Flees in', formatDuration(left)],
+        ['Hint', hintUsed ? 'already used' : `${formatCoins(HINT_PRICE)}🪙 (button below)`],
+      ]),
+      '',
+      section('Time left', '⏳'),
+      progressBar(left, Math.max(1, group?.spawnSeconds || left), 14),
+      quote('Type its **exact name** in chat to claim it — first correct guess wins.'),
+    );
+  } else {
+    lines.push(quote(spawn ? 'It just ran away… chat to spawn another.' : 'Nothing alive right now — chat to trigger a spawn.'));
+  }
+  if (group) {
+    lines.push(
+      '',
+      section('Next spawn', '💬'),
+      progressBar(group.msgCount ?? 0, Math.max(1, group.spawnEvery), 14),
+      quote(`Every ${group.spawnEvery} messages in this group (catches do not count).`),
+    );
+  }
+  return lines.filter((l) => l !== '').join('\n');
+}
+
+export function tourRich(index) {
+  const step = TOUR_STEPS[Math.min(Math.max(0, index), TOUR_STEPS.length - 1)];
+  return [
+    heading(2, mde(step.title)),
+    quote(mde(step.body)),
+    '',
+    `*Step ${index + 1}/${TOUR_STEPS.length}*`,
+  ].join('\n');
+}
+
+export { card as richCard };

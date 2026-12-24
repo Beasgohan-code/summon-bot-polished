@@ -1,0 +1,14 @@
+{
+  // Summon Bot — Telegram Serverless (tgcloud) project config.
+  // Deploy:  npx tgcloud push        (code + schedules + static)
+  // Migrate: npx tgcloud migrate     (schema.js changes only)
+  // Enable Serverless on your bot in @BotFather first, then `npx tgcloud login`.
+  "static": {
+    "source": "public/app"
+  },
+  "schedules": {
+    "settle-auctions": { "task": "settle", "cron": "*/5 * * * *" },
+    "daily-backup": { "task": "backup", "cron": "0 4 * * *" }
+  },
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
+}

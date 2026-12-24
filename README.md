@@ -154,7 +154,7 @@ npx tgcloud status
 
 ## History
 
-v3.2.0 — "better than ever" pass on top of parity: every remaining Fiona
+v3.3.0 — "better than ever" pass on top of parity: every remaining Fiona
 command ported (`/sips`, `/ctop`, `/TopGroups`, `/auctionstats`, `/add`,
 `/maxupdate`, `/findani`, `/rdelete`, `/transferall` + `/backtransfer`,
 `/event`, `/listbackups`, plus all aliases), seasonal spawn windows,
@@ -173,3 +173,9 @@ v3.0.0 — rewritten for Telegram's official Serverless (`tgcloud`); renamed to
 **Summon Bot**; rich messages; premium emoji with fallback; jackpot, set
 bonuses, album value, referrals. The previous Cloudflare Workers build
 (grammY + D1) was replaced — Telegram Serverless is the target platform.
+
+## Round 5 (v3.3.0): Mini App games & rewards ladder
+
+- **🎮 Games tab** (all server-verified, no client-trusted payouts): Quiz Rush (streak payouts), Memory Match (6 pairs, perfect-bonus), Lucky Reel (slot vs rarity symbols), 7-day daily calendar ladder (1,000→10,000🪙, event-multiplied), achievement coin rewards (500🪙…15,000🪙), and collector levels (Lv 3/5/8/12/17/23/30 milestones paying coins + Stars). Games share a 12,000🪙 daily winnings cap.
+- **Bot upgrades**: catch combos (+10🪙 per combo within 10 min, up to +100🪙), 10% surprise gear drop on /daily, collector level on /profile, achievement rewards advertised in /achievements.
+

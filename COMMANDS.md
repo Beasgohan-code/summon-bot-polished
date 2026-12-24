@@ -14,7 +14,9 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | `/collection` `/harem` | Album grouped by series, ×copies, pagination; `/collection 2` page, `/collection legendary` or `/collection <series>` filters |
 | `/fav <card id>` | Favourite a card (`/fav` shows current, `/fav clear` removes) |
 | `/hmode` | Pick the rarity filter your album opens with |
-| `/daily` | Daily coins + streak bonus |
+| `/daily` | Daily coins + streak bonus + 10% surprise gear drop |
+| *(Mini App 🎮 Games)* | Quiz Rush, Memory Match, Lucky Reel, daily calendar, achievement coin rewards, collector levels (Lv 3/5/8/12/17/23/30) |
+| *(catch combo)* | Catching within 10 minutes of your last catch pays a combo bonus (+10🪙 per combo, up to +100🪙) |
 | `/spin` | Weighted daily spin (50–2,500🪙, premium boosts coins) |
 | `/streak` | Current / best streak |
 | `/quests` | Today's three quests with claim buttons |

@@ -7,6 +7,7 @@ import {
   PREMIUM_TIERS, QUESTS, RARITIES, SHOP_RARITIES, escapeHtml, formatCoins,
   formatDuration, shopPrice,
 } from './game.js';
+import { collectorLevel } from './game.js';
 import { t } from './i18n.js';
 import { pe } from './emoji.js';
 
@@ -248,6 +249,7 @@ export function profileText(user, cardCount, uniqueCount, now) {
 🎴 Cards: <b>${cardCount}</b> (${uniqueCount} unique)
 💰 Coins: <b>${formatCoins(user.balance)}</b>
 🎯 Total catches: <b>${user.claims}</b>
+⭐ Collector level: <b>${collectorLevel({ claims: user.claims, unique: uniqueCount, cards: cardCount })}</b>
 🔥 Streak: <b>${user.streak}</b> (best ${user.bestStreak})
 👑 Premium: ${premium}`;
 }

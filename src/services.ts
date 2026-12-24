@@ -12,7 +12,10 @@ import {
   SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue,
   hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive,
   sellValue, shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf,
-  PREMIUM_TIER_BY_KEY, dailyPayout, seasonalMultiplier, SET_BONUS_PER_CHARACTER,
+  PREMIUM_TIER_BY_KEY, ACHIEVEMENT_REWARDS, CALENDAR_REWARDS, GAME_DAILY_CAP,
+  LEVEL_MILESTONES, QUIZ_BASE_REWARD, QUIZ_MAX_STREAK_BONUS, QUIZ_STREAK_BONUS,
+  REEL_DAILY_PLAYS, dailyPayout, reelPayout, reelRoll, seasonalMultiplier,
+  SET_BONUS_PER_CHARACTER, collectorLevel, levelScore, levelThreshold,
 } from "./game.js";
 import type {
   Auction, Card, Character, Group, Listing, RedeemCode, Store, TradeRow, User,
@@ -1409,3 +1412,317 @@ export function newCodeRow(code: string, coins: number, characterId: number | nu
   return { code: code.toUpperCase(), coins, characterId, usesLeft: uses };
 }
 
+// ------------------------------------------------------------------
+// Round 5: Mini App games + reward systems. Every payout is decided
+// server-side and funnelled through creditGameCoins (daily cap), so a
+// modified client can never mint coins beyond the honest limits.
+// ------------------------------------------------------------------
+
+function shuffleWith<T>(arr: readonly T[], rng: Rng): T[] {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export async function gameCoinsUsedToday(store: Store, userId: number, now: number): Promise<number> {
+  const raw = Number((await store.metaGet(`gcoin:${userId}:${dayKey(now)}`)) ?? "0");
+  return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+}
+
+/** Credit game winnings under the shared daily cap (12,000 coins). */
+export async function creditGameCoins(
+  store: Store, userIn: User, amount: number, now: number,
+): Promise<{ credited: number; balance: number; capped: boolean }> {
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  const used = await gameCoinsUsedToday(store, user.id, now);
+  const room = Math.max(0, GAME_DAILY_CAP - used);
+  const credited = Math.max(0, Math.min(Math.floor(amount) || 0, room));
+  if (credited > 0) {
+    await store.metaSet(`gcoin:${user.id}:${dayKey(now)}`, String(used + credited));
+    await store.patchUser(user.id, { balance: user.balance + credited });
+  }
+  return { credited, balance: user.balance + credited, capped: credited < amount };
+}
+
+// ---------------------------------------------------------- Quiz Rush
+
+export interface QuizDeal {
+  questionId: string;
+  character: Character;
+  options: string[];
+}
+
+export async function quizDeal(
+  store: Store, userId: number, now: number, rng: Rng = Math.random,
+): Promise<QuizDeal | null> {
+  const all = await store.listCharacters();
+  if (all.length < 4) return null;
+  const answer = all[Math.floor(rng() * all.length)];
+  const distractors = shuffleWith(all.filter((c) => c.id !== answer.id), rng).slice(0, 3);
+  const options = shuffleWith([answer.name, ...distractors.map((c) => c.name)], rng);
+  const questionId = `${now.toString(36)}${Math.floor(rng() * 1_000_000).toString(36)}`;
+  await store.metaSet(`quizq:${userId}`, JSON.stringify({
+    id: questionId, charId: answer.id, correctIndex: options.indexOf(answer.name), expires: now + 120,
+  }));
+  return { questionId, character: answer, options };
+}
+
+export type QuizAnswerResult =
+  | { status: "expired" }
+  | { status: "wrong"; correctName: string; streak: number; balance: number }
+  | { status: "ok"; correctName: string; streak: number; payout: number; balance: number; capped: boolean };
+
+export async function quizAnswer(
+  store: Store, userIn: User, questionId: string, optionIndex: number, now: number,
+): Promise<QuizAnswerResult> {
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  const raw = await store.metaGet(`quizq:${user.id}`);
+  if (!raw) return { status: "expired" };
+  let q: { id: string; charId: number; correctIndex: number; expires: number };
+  try { q = JSON.parse(raw); } catch { return { status: "expired" }; }
+  await store.metaSet(`quizq:${user.id}`, "");
+  if (q.id !== questionId || now > q.expires) return { status: "expired" };
+  const character = await store.getCharacter(q.charId);
+  const correctName = character?.name ?? "?";
+  const streakKey = `quizstreak:${user.id}`;
+  const prevStreak = Number((await store.metaGet(streakKey)) ?? "0") || 0;
+  if (optionIndex !== q.correctIndex) {
+    await store.metaSet(streakKey, "0");
+    return { status: "wrong", correctName, streak: 0, balance: user.balance };
+  }
+  const streak = prevStreak + 1;
+  await store.metaSet(streakKey, String(streak));
+  const base = QUIZ_BASE_REWARD + Math.min(streak - 1, QUIZ_MAX_STREAK_BONUS) * QUIZ_STREAK_BONUS;
+  const pay = await creditGameCoins(store, user, base, now);
+  return { status: "ok", correctName, streak, payout: pay.credited, balance: pay.balance, capped: pay.capped };
+}
+
+// ---------------------------------------------------------- Memory Match
+
+export interface MemoryDeal {
+  gameId: string;
+  pairs: number;
+  tiles: number;
+}
+
+export async function memoryDeal(
+  store: Store, userId: number, now: number, rng: Rng = Math.random, pairs = 6,
+): Promise<MemoryDeal | null> {
+  const all = await store.listCharacters();
+  if (all.length < pairs) return null;
+  const chosen = shuffleWith(all, rng).slice(0, pairs);
+  const faces = shuffleWith([...chosen.map((c) => c.id), ...chosen.map((c) => c.id)], rng);
+  const gameId = `${now.toString(36)}${Math.floor(rng() * 1_000_000).toString(36)}`;
+  await store.metaSet(`memgame:${userId}`, JSON.stringify({
+    id: gameId, faces, matched: [] as number[], open: null as number | null,
+    moves: 0, startedAt: now, expires: now + 600,
+  }));
+  return { gameId, pairs, tiles: faces.length };
+}
+
+export type MemoryFlipResult =
+  | { status: "expired" | "bad_pos" | "already" }
+  | {
+      status: "reveal"; pos: number; character: Character;
+      first: boolean; matchedNow: boolean; moves: number;
+      pairsLeft: number; complete: boolean;
+      payout?: number; balance?: number; capped?: boolean;
+    };
+
+export async function memoryFlip(
+  store: Store, userIn: User, gameId: string, pos: number, now: number,
+): Promise<MemoryFlipResult> {
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  const raw = await store.metaGet(`memgame:${user.id}`);
+  if (!raw) return { status: "expired" };
+  let st: { id: string; faces: number[]; matched: number[]; open: number | null; moves: number; expires: number };
+  try { st = JSON.parse(raw); } catch { return { status: "expired" }; }
+  if (st.id !== gameId || now > st.expires) return { status: "expired" };
+  if (!Number.isInteger(pos) || pos < 0 || pos >= st.faces.length) return { status: "bad_pos" };
+  if (st.matched.includes(pos)) return { status: "already" };
+  const character = await store.getCharacter(st.faces[pos]);
+  if (!character) return { status: "expired" };
+  const save = () => store.metaSet(`memgame:${user.id}`, JSON.stringify(st));
+  if (st.open === null || st.open === pos) {
+    st.open = pos;
+    await save();
+    return {
+      status: "reveal", pos, character, first: true, matchedNow: false,
+      moves: st.moves, pairsLeft: st.faces.length / 2 - st.matched.length / 2, complete: false,
+    };
+  }
+  st.moves += 1;
+  const matchedNow = st.faces[st.open] === st.faces[pos];
+  if (matchedNow) st.matched.push(st.open, pos);
+  st.open = null;
+  const pairs = st.faces.length / 2;
+  const pairsLeft = pairs - st.matched.length / 2;
+  const complete = pairsLeft === 0;
+  if (complete) {
+    const perfectBonus = st.moves <= pairs + 2 ? 300 : 0;
+    const base = 250 + pairs * 50 + perfectBonus;
+    await store.metaSet(`memgame:${user.id}`, "");
+    const pay = await creditGameCoins(store, user, base, now);
+    return {
+      status: "reveal", pos, character, first: false, matchedNow, moves: st.moves,
+      pairsLeft: 0, complete: true, payout: pay.credited, balance: pay.balance, capped: pay.capped,
+    };
+  }
+  await save();
+  return {
+    status: "reveal", pos, character, first: false, matchedNow, moves: st.moves,
+    pairsLeft, complete: false,
+  };
+}
+
+// ---------------------------------------------------------- Lucky Reel
+
+export type ReelPlayResult =
+  | { status: "limit"; playsLeft: 0 }
+  | {
+      status: "ok"; symbols: ReturnType<typeof reelRoll>;
+      payout: number; rawPayout: number; playsLeft: number; balance: number; capped: boolean;
+    };
+
+export async function reelPlay(
+  store: Store, userIn: User, now: number, rng: Rng = Math.random,
+): Promise<ReelPlayResult> {
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  const key = `reeld:${user.id}:${dayKey(now)}`;
+  const used = Number((await store.metaGet(key)) ?? "0") || 0;
+  if (used >= REEL_DAILY_PLAYS) return { status: "limit", playsLeft: 0 };
+  await store.metaSet(key, String(used + 1));
+  const symbols = reelRoll(rng);
+  const rawPayout = reelPayout(symbols);
+  const pay = await creditGameCoins(store, user, rawPayout, now);
+  return {
+    status: "ok", symbols, payout: pay.credited, rawPayout,
+    playsLeft: REEL_DAILY_PLAYS - used - 1, balance: pay.balance, capped: pay.capped,
+  };
+}
+
+// ---------------------------------------------------------- Reward calendar
+
+interface CalState { idx: number; last: string }
+
+async function readCalendar(store: Store, userId: number): Promise<CalState> {
+  const raw = await store.metaGet(`cal:${userId}`);
+  if (!raw) return { idx: -1, last: "" };
+  try {
+    const parsed = JSON.parse(raw) as CalState;
+    return { idx: Number(parsed.idx) ?? -1, last: String(parsed.last ?? "") };
+  } catch { return { idx: -1, last: "" }; }
+}
+
+export async function calendarState(
+  store: Store, userId: number, now: number,
+): Promise<{ dayIndex: number; claimedToday: boolean; rewards: readonly number[]; nextReward: number }> {
+  const cal = await readCalendar(store, userId);
+  const today = dayKey(now);
+  const claimedToday = cal.last === today;
+  const nextIdx = claimedToday
+    ? (cal.idx + 1) % CALENDAR_REWARDS.length
+    : (cal.last === dayKey(now - 86_400) ? (cal.idx + 1) % CALENDAR_REWARDS.length : 0);
+  return {
+    dayIndex: cal.idx,
+    claimedToday,
+    rewards: CALENDAR_REWARDS,
+    nextReward: CALENDAR_REWARDS[nextIdx],
+  };
+}
+
+export async function calendarClaim(
+  store: Store, userIn: User, now: number,
+): Promise<{ status: "already"; dayIndex: number } | { status: "ok"; amount: number; dayIndex: number; balance: number }> {
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  const cal = await readCalendar(store, user.id);
+  const today = dayKey(now);
+  if (cal.last === today) return { status: "already", dayIndex: cal.idx };
+  const idx = cal.last === dayKey(now - 86_400) ? (cal.idx + 1) % CALENDAR_REWARDS.length : 0;
+  const amount = Math.floor(CALENDAR_REWARDS[idx] * (await eventMultiplier(store)));
+  await store.metaSet(`cal:${user.id}`, JSON.stringify({ idx, last: today } satisfies CalState));
+  const balance = user.balance + amount;
+  await store.patchUser(user.id, { balance });
+  return { status: "ok", amount, dayIndex: idx, balance };
+}
+
+// ---------------------------------------------------------- Achievement rewards
+
+export async function claimAchievementReward(
+  store: Store, userIn: User, key: string, now: number,
+): Promise<{ status: "unknown" | "locked" | "claimed" } | { status: "ok"; reward: number; balance: number }> {
+  void now;
+  const reward = ACHIEVEMENT_REWARDS[key];
+  if (!reward) return { status: "unknown" };
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  const have = await store.achievementsOf(user.id);
+  if (!have.includes(key)) return { status: "locked" };
+  const raw = await store.metaGet(`achclaim:${user.id}`);
+  let claimed: string[] = [];
+  try { claimed = raw ? (JSON.parse(raw) as string[]) : []; } catch { claimed = []; }
+  if (claimed.includes(key)) return { status: "claimed" };
+  claimed.push(key);
+  await store.metaSet(`achclaim:${user.id}`, JSON.stringify(claimed));
+  const balance = user.balance + reward;
+  await store.patchUser(user.id, { balance });
+  return { status: "ok", reward, balance };
+}
+
+// ---------------------------------------------------------- Collector levels
+
+export interface LevelState {
+  level: number;
+  score: number;
+  intoLevel: number;
+  span: number;
+  claimedLevel: number;
+  milestones: { level: number; coins: number; stars: number; claimed: boolean; reachable: boolean }[];
+}
+
+export async function levelState(store: Store, userId: number): Promise<LevelState> {
+  const user = await store.getUser(userId);
+  const cards = user ? await store.cardsByUser(userId) : [];
+  const unique = new Set(cards.map((c) => c.characterId)).size;
+  const stats = { claims: user?.claims ?? 0, unique, cards: cards.length };
+  const level = collectorLevel(stats);
+  const score = levelScore(stats);
+  const claimedLevel = Number((await store.metaGet(`lvlclaim:${userId}`)) ?? "0") || 0;
+  return {
+    level,
+    score,
+    intoLevel: score - levelThreshold(level),
+    span: Math.max(1, levelThreshold(level + 1) - levelThreshold(level)),
+    claimedLevel,
+    milestones: LEVEL_MILESTONES.map((m) => ({
+      ...m,
+      claimed: m.level <= claimedLevel,
+      reachable: m.level <= level,
+    })),
+  };
+}
+
+export async function claimLevelReward(
+  store: Store, userIn: User,
+): Promise<{ status: "none" } | { status: "ok"; level: number; coins: number; stars: number; balance: number }> {
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  const st = await levelState(store, user.id);
+  const next = st.milestones.find((m) => !m.claimed && m.reachable);
+  if (!next) return { status: "none" };
+  const balance = user.balance + next.coins;
+  await store.patchUser(user.id, { balance });
+  if (next.stars > 0) await addStars(store, user.id, next.stars);
+  await store.metaSet(`lvlclaim:${user.id}`, String(next.level));
+  return { status: "ok", level: next.level, coins: next.coins, stars: next.stars, balance };
+}
+
+/** Grant a market item row directly (daily surprise drops, future events). */
+export async function grantItem(
+  store: Store, userId: number, itemKey: string, now: number,
+): Promise<boolean> {
+  if (!MARKET_ITEM_BY_KEY[itemKey]) return false;
+  await grantItemRow(store, userId, itemKey, now);
+  return true;
+}

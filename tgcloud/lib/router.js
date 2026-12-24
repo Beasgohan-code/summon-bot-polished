@@ -15,7 +15,7 @@ import {
 import {
   addStars, bioBonusClaimed, bombTarget, buyItem, buyShop, cancelAuction, cancelListing,
   claimBioBonus, claimDaily, claimQuest, claimSetBonus, claimWeekly, collectionValue,
-  consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess,
+  consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem,
   generateCodeValue, getClaimWeights, getInventory, getStars, giftCard, grantPremium, hclaim,
   jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter,
   pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias,
@@ -130,6 +130,20 @@ async function afterCatch(user, character, card) {
     await store.patchUser(user.id, { balance: freshU.balance + CATCH_REWARD * (XP_MULTIPLIER - 1) });
     notes.push(`⚡ XP boost: catch coins ×${XP_MULTIPLIER}!`);
   }
+  // Catch combo: rapid consecutive catches (within 10 min) pay a growing bonus.
+  try {
+    const comboRaw = await store.metaGet(`catchcombo:${user.id}`).catch(() => null);
+    let combo = null;
+    try { combo = comboRaw ? JSON.parse(comboRaw) : null; } catch { combo = null; }
+    const comboN = combo && at - combo.at < 600 ? combo.n + 1 : 1;
+    await store.metaSet(`catchcombo:${user.id}`, JSON.stringify({ n: comboN, at }));
+    if (comboN >= 2) {
+      const bonus = Math.min((comboN - 1) * 10, 100);
+      const freshC = (await store.getUser(user.id)) ?? user;
+      await store.patchUser(user.id, { balance: freshC.balance + bonus });
+      notes.push(`🔥 Catch combo ×${comboN}: +${formatCoins(bonus)}🪙 bonus!`);
+    }
+  } catch { /* non-fatal */ }
   if (notes.length) {
     await sendTextSafe(user.id, `🎒 <b>${esc(character.name)}</b> caught!\n${notes.join('\n')}`).catch(() => undefined);
   }
@@ -469,7 +483,16 @@ async function handleCommand(name, args, message, user, group, ctx) {
         await store.patchUser(u.id, { balance: withMagnet.balance + MAGNET_BONUS });
         magnetNote = `\n🧲 Magnet bonus: +${formatCoins(MAGNET_BONUS)}🪙`;
       }
-      await say(chatId, `📅 Daily claimed! <b>+${formatCoins(result.payout)}</b> 🪙\n🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${magnetNote}${await badgeLine(u)}`, walletKeyboard());
+      let surpriseNote = '';
+      if (Math.random() < 0.10) {
+        const dropKeys = ['magnet', 'lucky', 'xp', 'sshield', 'bshield', 'skip'];
+        const dropKey = dropKeys[Math.floor(Math.random() * dropKeys.length)];
+        if (await grantItem(store, u.id, dropKey, now())) {
+          const dropItem = MARKET_ITEMS.find((m) => m.key === dropKey);
+          surpriseNote = `\n🎁 Daily surprise: you found a <b>${dropItem ? esc(dropItem.name) : dropKey}</b>! Check /inv`;
+        }
+      }
+      await say(chatId, `📅 Daily claimed! <b>+${formatCoins(result.payout)}</b> 🪙\n🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${magnetNote}${surpriseNote}${await badgeLine(u)}`, walletKeyboard());
       return;
     }
     case 'streak': {
@@ -494,7 +517,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       const u = needUser();
       const have = new Set(await store.achievementsOf(u.id));
       const lines = ACHIEVEMENTS.map(([key, label]) => `${have.has(key) ? '✅' : '▫️'} ${label}`);
-      await say(chatId, `<blockquote><b>🏅 Badges</b> (${have.size}/${ACHIEVEMENTS.length})</blockquote>\n${lines.join('\n')}`);
+      await say(chatId, `<blockquote><b>🏅 Badges</b> (${have.size}/${ACHIEVEMENTS.length})</blockquote>\n${lines.join('\n')}\n🎁 Claim coin rewards for unlocked badges in the Mini App (🎮 Games tab).`);
       return;
     }
     case 'redeem': {

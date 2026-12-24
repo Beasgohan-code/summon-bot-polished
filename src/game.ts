@@ -417,3 +417,106 @@ export function duplicateSellValue(rarityKey: string): number {
   const rarity = RARITY_BY_KEY[rarityKey];
   return rarity ? Math.max(1, Math.floor(rarity.price * DUPLICATE_SELL_RATIO)) : 0;
 }
+
+// ------------------------------------------------------------------
+// Round 5: Mini App games, reward calendar, achievements, levels.
+// All payouts are server-side; the Mini App only renders outcomes.
+// ------------------------------------------------------------------
+
+/** Hard daily cap on coins earned across all Mini App games combined. */
+export const GAME_DAILY_CAP = 12_000;
+
+export const QUIZ_BASE_REWARD = 150;
+export const QUIZ_STREAK_BONUS = 25;
+export const QUIZ_MAX_STREAK_BONUS = 10;
+
+export interface ReelSymbol {
+  key: string;
+  label: string;
+  emoji: string;
+  weight: number;
+  triple: number;
+}
+
+export const REEL_SYMBOLS: readonly ReelSymbol[] = [
+  { key: "common", label: "Common", emoji: "⚪", weight: 30, triple: 300 },
+  { key: "rare", label: "Rare", emoji: "🔵", weight: 22, triple: 450 },
+  { key: "special", label: "Special", emoji: "💮", weight: 16, triple: 700 },
+  { key: "legendary", label: "Legendary", emoji: "⭐", weight: 12, triple: 1_100 },
+  { key: "mythic", label: "Mythic", emoji: "🛸", weight: 8, triple: 1_600 },
+  { key: "celestial", label: "Celestial", emoji: "🌌", weight: 5, triple: 2_500 },
+  { key: "luxury", label: "Luxury", emoji: "💎", weight: 4, triple: 4_000 },
+  { key: "limited", label: "Limited", emoji: "🔮", weight: 3, triple: 7_777 },
+];
+
+export const REEL_DAILY_PLAYS = 15;
+export const REEL_PAIR_PAYOUT = 120;
+export const REEL_CONSOLATION = 15;
+
+export function reelRoll(rng: () => number = Math.random): ReelSymbol[] {
+  const bag = REEL_SYMBOLS.map((s) => [s.key, s.weight] as const);
+  const byKey = new Map(REEL_SYMBOLS.map((s) => [s.key, s]));
+  return [0, 1, 2].map(() => byKey.get(pickWeighted(bag, rng)) as ReelSymbol);
+}
+
+export function reelPayout(symbols: readonly ReelSymbol[]): number {
+  if (symbols.length !== 3) return 0;
+  const [a, b, c] = symbols;
+  if (a.key === b.key && b.key === c.key) return a.triple;
+  if (a.key === b.key || b.key === c.key || a.key === c.key) return REEL_PAIR_PAYOUT;
+  return REEL_CONSOLATION;
+}
+
+/** 7-day login ladder for the Mini App reward calendar (coins). */
+export const CALENDAR_REWARDS: readonly number[] = [1_000, 1_500, 2_000, 2_500, 3_000, 4_000, 10_000];
+
+/** Coin rewards for claiming unlocked achievements in the Mini App. */
+export const ACHIEVEMENT_REWARDS: Record<string, number> = {
+  first_catch: 500,
+  catch_10: 1_000,
+  catch_50: 3_000,
+  catch_200: 10_000,
+  streak_7: 2_500,
+  rich: 2_000,
+  millionaire: 15_000,
+  mythic: 5_000,
+  collector_25: 4_000,
+  premium: 3_000,
+  trader: 2_000,
+};
+
+export interface CollectorStats {
+  claims: number;
+  unique: number;
+  cards: number;
+}
+
+export function levelScore(s: CollectorStats): number {
+  return s.claims + s.unique * 3 + Math.floor(s.cards / 3);
+}
+
+/** Score needed to *be* the given level (level 1 = 0). */
+export function levelThreshold(level: number): number {
+  const l = Math.max(1, Math.floor(level));
+  return 8 * (l - 1) * (l - 1);
+}
+
+export function collectorLevel(s: CollectorStats): number {
+  return 1 + Math.floor(Math.sqrt(levelScore(s) / 8));
+}
+
+export interface LevelMilestone {
+  level: number;
+  coins: number;
+  stars: number;
+}
+
+export const LEVEL_MILESTONES: readonly LevelMilestone[] = [
+  { level: 3, coins: 2_000, stars: 0 },
+  { level: 5, coins: 5_000, stars: 25 },
+  { level: 8, coins: 10_000, stars: 0 },
+  { level: 12, coins: 20_000, stars: 50 },
+  { level: 17, coins: 35_000, stars: 0 },
+  { level: 23, coins: 60_000, stars: 100 },
+  { level: 30, coins: 100_000, stars: 250 },
+];

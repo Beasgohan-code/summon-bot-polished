@@ -76,6 +76,44 @@
       <p class="hint">Buy/bid from the bot chat with the buttons under /market and /auction (they're escrowed &amp; safe).</p>
     </section>
 
+    <!-- GAMES -->
+    <section class="view" id="view-games">
+      <h2>⭐ Collector level</h2>
+      <div class="item">
+        <span class="grow"><b id="lvlTitle">Lv 1</b> <span class="muted" id="lvlSub"></span>
+          <div class="lvl-bar"><div id="lvlFill"></div></div>
+        </span>
+        <button class="buy-btn hidden" id="lvlClaimBtn">🎁 Claim</button>
+      </div>
+      <p class="hint" id="lvlClaimNote"></p>
+
+      <h2>📅 Daily calendar</h2>
+      <div class="cal-row" id="calRow"></div>
+      <button class="cta" id="calBtn">🎁 Claim today's reward</button>
+
+      <h2>🧠 Quiz Rush</h2>
+      <p class="hint" id="quizHint">Name the character — right answers build a streak: 150🪙 +25🪙 per streak.</p>
+      <div class="quiz-art hidden" id="quizArt"></div>
+      <div class="quiz-opts" id="quizOpts"></div>
+      <button class="cta" id="quizBtn">New question</button>
+
+      <h2>🃏 Memory match</h2>
+      <p class="hint" id="memHint">Match all 6 pairs · finish within 8 moves for the +300🪙 perfect bonus.</p>
+      <div class="mem-grid" id="memGrid"></div>
+      <button class="cta" id="memBtn">New board</button>
+
+      <h2>🎰 Lucky Reel</h2>
+      <div class="reel-row">
+        <span class="reel-box" id="reel0">?</span><span class="reel-box" id="reel1">?</span><span class="reel-box" id="reel2">?</span>
+      </div>
+      <button class="cta" id="reelBtn">Spin reel <span class="muted" id="reelHint"></span></button>
+      <p class="hint">Triple 🔮 7,777🪙 · 💎 4,000🪙 · any pair 120🪙 · 15 spins/day</p>
+
+      <h2>🏆 Achievements</h2>
+      <div id="achList"></div>
+      <p class="hint">Games share one daily winnings cap: 12,000🪙. Calendar &amp; achievement rewards are separate.</p>
+    </section>
+
     <!-- REWARDS -->
     <section class="view" id="view-rewards">
       <h2>🎁 Rewards</h2>
@@ -111,6 +149,7 @@
     <button data-view="collection">🎴<span>Album</span></button>
     <button data-view="shop">🛍️<span>Shop</span></button>
     <button data-view="market">🏷️<span>Market</span></button>
+    <button data-view="games">🎮<span>Games</span></button>
     <button data-view="rewards">🎁<span>Rewards</span></button>
     <button data-view="top">🏆<span>Top</span></button>
   </nav>

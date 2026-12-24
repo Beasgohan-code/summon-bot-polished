@@ -30,6 +30,16 @@ const DEMO_SHOP = { balance: 125000, premium: true, rarities: [
 ] };
 const DEMO_MARKET = { items: [{ listingId: 1, price: 60000, name: "Velvet Fox", series: "Glass Market", rarity: "rare", art: "🦊", mine: false }] };
 const DEMO_AUCTIONS = { items: [{ auctionId: 1, name: "Moon Librarian", rarity: "special", art: "🌙", startPrice: 40000, currentBid: 55000, endsAt: Math.floor(Date.now() / 1000) + 22 * 3600, mine: false }] };
+const DEMO_MEM_FACES = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6];
+const DEMO_MEM_CHARS = {
+  1: { name: "Moon Librarian", art: "🌙", rarity: "special", series: "Night Stacks" },
+  2: { name: "Velvet Fox", art: "🦊", rarity: "rare", series: "Glass Market" },
+  3: { name: "Eclipse Saint", art: "🌒", rarity: "mythic", series: "Daybreak" },
+  4: { name: "Pebble Scout", art: "🪨", rarity: "common", series: "Road Lanterns" },
+  5: { name: "Nova Dancer", art: "🌠", rarity: "celestial", series: "Cinder Court" },
+  6: { name: "Gilded Heir", art: "💎", rarity: "luxury", series: "Glass Market" },
+};
+const demoMem = { open: null, matched: new Set(), moves: 0 };
 const DEMO_TOP = { items: [
   { id: 1, name: "Ada", balance: 2400000, claims: 310 },
   { id: 2, name: "Grace", balance: 1800000, claims: 205 },
@@ -56,6 +66,53 @@ async function api(path, opts = {}) {
       { key: "magnet", name: "🧲 Coin magnet", desc: "+2,000🪙 on your next daily", uses: 5, max: 5, cost: 0, owned: 5, expires: Math.floor(Date.now() / 1000) + 20 * 3600 },
     ] };
     if (path === "/api/exchange") return { ok: true, stars: 100, coins: 100000, balance: DEMO_ME.balance + 100000, starsBalance: 240 };
+    if (path === "/api/quizdeal") return { ok: true, questionId: "demo1", art: "🦊", photo: null, rarity: "rare", rarityEmoji: "🔵", rarityLabel: "Rare", series: "Glass Market", options: ["Velvet Fox", "Moon Librarian", "Pebble Scout", "Eclipse Saint"] };
+    if (path === "/api/quizanswer") {
+      const body = JSON.parse(opts.body || "{}");
+      const correct = body.optionIndex === 0;
+      return { ok: true, correct, correctName: "Velvet Fox", streak: correct ? 1 : 0, payout: correct ? 150 : 0, balance: DEMO_ME.balance };
+    }
+    if (path === "/api/memorydeal") { demoMem.open = null; demoMem.matched = new Set(); demoMem.moves = 0; return { ok: true, gameId: "demo", pairs: 6, tiles: 12 }; }
+    if (path === "/api/memoryflip") {
+      const body = JSON.parse(opts.body || "{}");
+      const pos = Number(body.pos);
+      if (demoMem.matched.has(pos)) return { ok: false, reason: "already" };
+      const face = DEMO_MEM_FACES[pos];
+      const ch = DEMO_MEM_CHARS[face];
+      const base = { ok: true, pos, character: { id: face, name: ch.name, art: ch.art, photo: null, rarity: ch.rarity, series: ch.series } };
+      if (demoMem.open === null || demoMem.open === pos) { demoMem.open = pos; return { ...base, first: true, matchedNow: false, moves: demoMem.moves, pairsLeft: 6 - demoMem.matched.size / 2, complete: false, payout: 0 }; }
+      demoMem.moves += 1;
+      const matchedNow = DEMO_MEM_FACES[demoMem.open] === face;
+      if (matchedNow) { demoMem.matched.add(demoMem.open); demoMem.matched.add(pos); }
+      demoMem.open = null;
+      const complete = demoMem.matched.size === 12;
+      return { ...base, first: false, matchedNow, moves: demoMem.moves, pairsLeft: 6 - demoMem.matched.size / 2, complete, payout: complete ? 850 : 0, balance: DEMO_ME.balance + (complete ? 850 : 0), capped: false };
+    }
+    if (path === "/api/reel") return { ok: true, symbols: [{ key: "luxury", label: "Luxury", emoji: "💎" }, { key: "luxury", label: "Luxury", emoji: "💎" }, { key: "common", label: "Common", emoji: "⚪" }], payout: 120, rawPayout: 120, playsLeft: 14, balance: DEMO_ME.balance + 120, capped: false };
+    if (path === "/api/calendar") {
+      const body = JSON.parse(opts.body || "{}");
+      const rewards = [1000, 1500, 2000, 2500, 3000, 4000, 10000];
+      if (body.claim) return { ok: true, amount: 1000, already: false, balance: DEMO_ME.balance + 1000, dayIndex: 0, claimedToday: true, rewards, nextReward: 1500 };
+      return { ok: true, amount: 0, already: false, balance: DEMO_ME.balance, dayIndex: -1, claimedToday: false, rewards, nextReward: 1000 };
+    }
+    if (path === "/api/achievements") {
+      const body = JSON.parse(opts.body || "{}");
+      const items = [
+        { key: "first_catch", label: "First catch", reward: 500, unlocked: true, claimed: !!body.key },
+        { key: "catch_50", label: "Fifty catches", reward: 3000, unlocked: false, claimed: false },
+        { key: "rich", label: "100k purse", reward: 2000, unlocked: true, claimed: false },
+      ];
+      return { ok: true, balance: DEMO_ME.balance, claimedNow: body.key ? { key: body.key, reward: 500 } : null, items };
+    }
+    if (path === "/api/level") {
+      const body = JSON.parse(opts.body || "{}");
+      const milestones = [
+        { level: 3, coins: 2000, stars: 0, claimed: !!body.claim, reachable: true },
+        { level: 5, coins: 5000, stars: 25, claimed: false, reachable: true },
+        { level: 8, coins: 10000, stars: 0, claimed: false, reachable: false },
+      ];
+      return { ok: true, milestone: body.claim ? { level: 3, coins: 2000, stars: 0 } : null, balance: DEMO_ME.balance, stars: 340, level: 6, score: 210, intoLevel: 10, span: 88, claimedLevel: body.claim ? 3 : 0, milestones };
+    }
     return {};
   }
   // Telegram Serverless bridge — initData is verified by the platform,
@@ -233,6 +290,7 @@ document.querySelectorAll(".tabbar button").forEach((btn) => {
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
     $(`view-${btn.dataset.view}`).classList.add("active");
     if (btn.dataset.view === "rewards") renderRewards().catch(() => toast("Couldn't load rewards."));
+    if (btn.dataset.view === "games") renderGames().catch(() => toast("Couldn't load games."));
     tg?.HapticFeedback?.selectionChanged?.();
   });
 });
@@ -330,6 +388,208 @@ $("exchangeBtn").addEventListener("click", async () => {
     await renderMe();
     await renderRewards();
   } catch (e) { toast(e.message || "Exchange failed."); }
+});
+
+// ------------------------------------------------------------ Games tab (round 5)
+async function renderGames() {
+  await Promise.all([renderLevel(), renderCalendar(), renderAchievements()]);
+}
+
+async function renderLevel() {
+  const st = await api("/api/level", { method: "POST", body: "{}" });
+  $("lvlTitle").textContent = `Lv ${st.level}`;
+  $("lvlSub").textContent = `· ${fmt(st.score)} pts · next level at ${fmt(st.score - st.intoLevel + st.span)} pts`;
+  $("lvlFill").style.width = `${Math.min(100, Math.round((st.intoLevel / Math.max(1, st.span)) * 100))}%`;
+  const next = st.milestones.find((m) => !m.claimed && m.reachable);
+  const btn = $("lvlClaimBtn");
+  if (next) {
+    btn.classList.remove("hidden");
+    btn.textContent = `🎁 Lv ${next.level}: ${fmt(next.coins)}🪙${next.stars ? ` + ${next.stars}⭐` : ""}`;
+  } else {
+    btn.classList.add("hidden");
+  }
+  const done = st.milestones.filter((m) => m.claimed).map((m) => `Lv${m.level}`);
+  $("lvlClaimNote").textContent = done.length
+    ? `Milestones claimed: ${done.join(", ")} — keep collecting to level up!`
+    : "Level up from catches & collection — milestones pay coins + Stars!";
+  return st;
+}
+$("lvlClaimBtn").addEventListener("click", async () => {
+  try {
+    const st = await api("/api/level", { method: "POST", body: JSON.stringify({ claim: true }) });
+    toast(st.milestone
+      ? `⭐ Lv ${st.milestone.level} reward: +${fmt(st.milestone.coins)}🪙${st.milestone.stars ? ` +${st.milestone.stars}⭐` : ""}`
+      : "No milestone ready yet — keep collecting!");
+    await renderMe();
+    await renderLevel();
+  } catch (e) { toast(e.message || "Claim failed."); }
+});
+
+async function renderCalendar() {
+  const st = await api("/api/calendar", { method: "POST", body: "{}" });
+  const row = $("calRow");
+  row.innerHTML = "";
+  st.rewards.forEach((amt, i) => {
+    const done = i < st.dayIndex || (st.claimedToday && i === st.dayIndex);
+    const d = document.createElement("div");
+    d.className = `cal-dot${done ? " done" : ""}${i === st.dayIndex ? " today" : ""}`;
+    d.innerHTML = `Day ${i + 1}<br><b>${fmt(amt)}</b>${done ? " ✅" : ""}`;
+    row.appendChild(d);
+  });
+  const btn = $("calBtn");
+  btn.disabled = DEMO ? false : st.claimedToday;
+  btn.textContent = st.claimedToday ? "✅ Claimed — see you tomorrow" : `🎁 Claim ${fmt(st.nextReward)}🪙`;
+  return st;
+}
+$("calBtn").addEventListener("click", async () => {
+  try {
+    const st = await api("/api/calendar", { method: "POST", body: JSON.stringify({ claim: true }) });
+    toast(st.already ? "Already claimed today 📅" : `📅 Day ${st.dayIndex + 1}: +${fmt(st.amount)}🪙`);
+    await renderMe();
+    await renderCalendar();
+  } catch (e) { toast(e.message || "Claim failed."); }
+});
+
+async function renderAchievements() {
+  const st = await api("/api/achievements", { method: "POST", body: "{}" });
+  const list = $("achList");
+  list.innerHTML = "";
+  for (const a of st.items) {
+    const div = document.createElement("div");
+    div.className = "item";
+    const right = a.claimed
+      ? `<span class="price">claimed ✅</span>`
+      : a.unlocked
+        ? `<button class="buy-btn">+${fmt(a.reward)}🪙</button>`
+        : `<span class="muted">locked 🔒</span>`;
+    div.innerHTML = `<span>${a.unlocked ? "🏅" : "▫️"}</span><span class="grow"><b>${escape(a.label)}</b><br><span class="muted">${fmt(a.reward)}🪙 reward</span></span>${right}`;
+    const btn = div.querySelector("button");
+    if (btn) {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await api("/api/achievements", { method: "POST", body: JSON.stringify({ key: a.key }) });
+          toast(`🏅 ${a.label}: +${fmt(res.claimedNow?.reward ?? a.reward)}🪙`);
+          await renderMe();
+          await renderAchievements();
+        } catch (e) { toast(e.message || "Claim failed."); }
+      });
+    }
+    list.appendChild(div);
+  }
+  return st;
+}
+
+// Quiz Rush
+let quizState = null;
+$("quizBtn").addEventListener("click", async () => {
+  try {
+    quizState = await api("/api/quizdeal", { method: "POST", body: "{}" });
+    const art = $("quizArt");
+    art.innerHTML = quizState.photo ? `<img src="${escape(quizState.photo)}" alt="" />` : escape(quizState.art || "🎴");
+    art.classList.remove("hidden");
+    $("quizHint").textContent = `${quizState.rarityEmoji} ${quizState.rarityLabel} · ${quizState.series} — who is this?`;
+    const opts = $("quizOpts");
+    opts.innerHTML = "";
+    quizState.options.forEach((name, i) => {
+      const b = document.createElement("button");
+      b.textContent = name;
+      b.addEventListener("click", () => answerQuiz(i, b));
+      opts.appendChild(b);
+    });
+  } catch (e) { toast(e.message || "Couldn't deal a question."); }
+});
+async function answerQuiz(i, btn) {
+  if (!quizState) return;
+  const qid = quizState.questionId;
+  try {
+    const res = await api("/api/quizanswer", { method: "POST", body: JSON.stringify({ questionId: qid, optionIndex: i }) });
+    document.querySelectorAll("#quizOpts button").forEach((b, bi) => {
+      b.disabled = true;
+      if (b.textContent === res.correctName) b.classList.add("right");
+    });
+    if (!res.correct) btn.classList.add("wrong");
+    toast(res.correct ? `🧠 Correct! +${fmt(res.payout)}🪙 · streak ${res.streak}` : `❌ It was ${res.correctName} — streak reset`);
+    quizState = null;
+    await renderMe();
+  } catch (e) { toast(e.message || "Answer failed."); }
+}
+
+// Memory Match
+let memGame = null;
+$("memBtn").addEventListener("click", async () => {
+  try {
+    const deal = await api("/api/memorydeal", { method: "POST", body: "{}" });
+    memGame = { gameId: deal.gameId, openPos: null, busy: false };
+    const grid = $("memGrid");
+    grid.innerHTML = "";
+    for (let pos = 0; pos < deal.tiles; pos += 1) {
+      const t = document.createElement("button");
+      t.className = "mem-tile";
+      t.textContent = "🎴";
+      t.addEventListener("click", () => flipTile(pos, t));
+      grid.appendChild(t);
+    }
+  } catch (e) { toast(e.message || "Couldn't deal a board."); }
+});
+async function flipTile(pos, el) {
+  if (!memGame || memGame.busy || el.classList.contains("flipped") || el.classList.contains("matched")) return;
+  const game = memGame;
+  game.busy = true;
+  try {
+    const res = await api("/api/memoryflip", { method: "POST", body: JSON.stringify({ gameId: game.gameId, pos }) });
+    if (!res.ok) { game.busy = false; return; }
+    el.textContent = res.character.art || "🎴";
+    el.title = res.character.name;
+    el.classList.add("flipped");
+    if (res.first) {
+      game.openPos = pos;
+      game.busy = false;
+      return;
+    }
+    const firstEl = $("memGrid").children[game.openPos];
+    game.openPos = null;
+    if (res.matchedNow) {
+      el.classList.add("matched");
+      if (firstEl) firstEl.classList.add("matched");
+    } else {
+      setTimeout(() => {
+        el.textContent = "🎴";
+        el.classList.remove("flipped");
+        if (firstEl) { firstEl.textContent = "🎴"; firstEl.classList.remove("flipped"); }
+      }, 650);
+    }
+    if (res.complete) {
+      toast(`🃏 Board clear in ${res.moves} moves! +${fmt(res.payout)}🪙${res.capped ? " (daily cap)" : ""}`);
+      memGame = null;
+      await renderMe();
+      game.busy = false;
+      return;
+    }
+    game.busy = false;
+  } catch (e) {
+    game.busy = false;
+    toast(e.message || "Flip failed.");
+  }
+}
+
+// Lucky Reel
+const REEL_EMOJIS = ["⚪", "🔵", "💮", "⭐", "🛸", "🌌", "💎", "🔮"];
+$("reelBtn").addEventListener("click", async () => {
+  const boxes = [$("reel0"), $("reel1"), $("reel2")];
+  const anim = setInterval(() => {
+    boxes.forEach((b) => { b.textContent = REEL_EMOJIS[Math.floor(Math.random() * REEL_EMOJIS.length)]; });
+  }, 90);
+  try {
+    const res = await api("/api/reel", { method: "POST", body: "{}" });
+    clearInterval(anim);
+    (res.symbols || []).forEach((s, i) => { boxes[i].textContent = s.emoji; });
+    toast(res.payout > 0 ? `🎰 +${fmt(res.payout)}🪙${res.capped ? " (daily cap reached)" : ""}` : "🎰 No luck — spin again!");
+    $("reelHint").textContent = `· ${res.playsLeft} spins left`;
+    await renderMe();
+  } catch (e) {
+    clearInterval(anim);
+    toast(e.message || "Reel unavailable.");
+  }
 });
 
 (async function init() {

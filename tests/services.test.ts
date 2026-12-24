@@ -10,7 +10,10 @@ import {
   placeBid, proposeTrade, recordReferral, redeemCode, referralCount, respondTrade, rollJackpot,
   sellAllDuplicates, sellDuplicate, setClaimWeight, settleDueAuctions, setsProgress,
   stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket,
+  calendarClaim, calendarState, claimAchievementReward, claimLevelReward, creditGameCoins, grantItem,
+  levelState, memoryDeal, memoryFlip, quizAnswer, quizDeal, reelPlay,
 } from "../src/services.js";
+import { collectorLevel, reelPayout, reelRoll } from "../src/game.js";
 import type { Store, User } from "../src/store/types.js";
 
 const T0 = 1_730_000_000;
@@ -513,5 +516,121 @@ describe("round 4: seasonal spawns + event mode", () => {
     } finally {
       await store.metaSet("event_mult", "");
     }
+  });
+});
+
+describe("round 5: mini-app games + rewards", () => {
+  it("quiz pays base then streak bonus, wrong answer resets", async () => {
+    const user = await makeUser(501, 0);
+    const deal = (await quizDeal(store, 501, T0, () => 0.3))!;
+    expect(deal.options).toHaveLength(4);
+    expect(deal.options).toContain(deal.character.name);
+    const right = deal.options.indexOf(deal.character.name);
+    const a1 = await quizAnswer(store, user, deal.questionId, right, T0);
+    expect(a1.status).toBe("ok");
+    if (a1.status === "ok") { expect(a1.payout).toBe(150); expect(a1.streak).toBe(1); }
+    const deal2 = (await quizDeal(store, 501, T0 + 10, () => 0.7))!;
+    const a2 = await quizAnswer(store, (await store.getUser(501))!, deal2.questionId, deal2.options.indexOf(deal2.character.name), T0 + 10);
+    if (a2.status === "ok") { expect(a2.payout).toBe(175); expect(a2.streak).toBe(2); }
+    const deal3 = (await quizDeal(store, 501, T0 + 20, () => 0.1))!;
+    const wrongIdx = (deal3.options.indexOf(deal3.character.name) + 1) % 4;
+    const a3 = await quizAnswer(store, (await store.getUser(501))!, deal3.questionId, wrongIdx, T0 + 20);
+    expect(a3.status).toBe("wrong");
+    if (a3.status === "wrong") expect(a3.streak).toBe(0);
+    expect((await quizAnswer(store, (await store.getUser(501))!, "nope", 0, T0 + 30)).status).toBe("expired");
+    expect((await store.getUser(501))?.balance).toBe(325);
+  });
+
+  it("memory match verifies pairs server-side and pays perfect bonus", async () => {
+    const user = await makeUser(502, 0);
+    const deal = (await memoryDeal(store, 502, T0, () => 0.42))!;
+    expect(deal.tiles).toBe(12);
+    // Peek at the dealt state (test-only) to play perfectly.
+    const st = JSON.parse((await store.metaGet("memgame:502"))!) as { faces: number[] };
+    const byFace = new Map<number, number[]>();
+    st.faces.forEach((face, pos) => { byFace.set(face, [...(byFace.get(face) ?? []), pos]); });
+    let last: unknown = null;
+    for (const positions of byFace.values()) {
+      await memoryFlip(store, user, deal.gameId, positions[0], T0 + 1);
+      last = await memoryFlip(store, (await store.getUser(502))!, deal.gameId, positions[1], T0 + 2);
+    }
+    expect((last as { complete?: boolean }).complete).toBe(true);
+    expect((last as { payout?: number }).payout).toBe(250 + 6 * 50 + 300);
+    expect((await store.getUser(502))?.balance).toBe(850);
+    expect((await memoryFlip(store, user, deal.gameId, 0, T0 + 3)).status).toBe("expired");
+  });
+
+  it("reel pays triples/pairs under the 15-play daily limit", async () => {
+    expect(reelPayout(reelRoll(() => 0))).toBe(300); // ⚪⚪⚪
+    const jackpotSymbols = reelRoll(() => 0.999);
+    expect(reelPayout(jackpotSymbols)).toBe(7_777); // 🔮🔮🔮
+    const user = await makeUser(503, 0);
+    for (let i = 0; i < 15; i += 1) {
+      const r = await reelPlay(store, user, T0, () => 0);
+      expect(r.status).toBe("ok");
+    }
+    expect((await reelPlay(store, (await store.getUser(503))!, T0, () => 0)).status).toBe("limit");
+    expect((await store.getUser(503))?.balance).toBe(15 * 300);
+  });
+
+  it("daily game cap clamps payouts at 12,000", async () => {
+    const user = await makeUser(504, 0);
+    const first = await creditGameCoins(store, user, 8_000, T0);
+    expect(first.credited).toBe(8_000);
+    const second = await creditGameCoins(store, (await store.getUser(504))!, 9_000, T0);
+    expect(second.credited).toBe(4_000);
+    expect(second.capped).toBe(true);
+    const third = await creditGameCoins(store, (await store.getUser(504))!, 100, T0);
+    expect(third.credited).toBe(0);
+  });
+
+  it("calendar ladder advances daily and resets after a gap", async () => {
+    const user = await makeUser(505, 0);
+    const c1 = await calendarClaim(store, user, T0);
+    expect(c1.status).toBe("ok");
+    if (c1.status === "ok") { expect(c1.amount).toBe(1_000); expect(c1.dayIndex).toBe(0); }
+    expect((await calendarClaim(store, (await store.getUser(505))!, T0 + 3600)).status).toBe("already");
+    const c2 = await calendarClaim(store, (await store.getUser(505))!, T0 + 86_400);
+    if (c2.status === "ok") { expect(c2.amount).toBe(1_500); expect(c2.dayIndex).toBe(1); }
+    const c3 = await calendarClaim(store, (await store.getUser(505))!, T0 + 86_400 * 4);
+    if (c3.status === "ok") { expect(c3.amount).toBe(1_000); expect(c3.dayIndex).toBe(0); }
+    const st = await calendarState(store, 505, T0 + 86_400 * 4);
+    expect(st.claimedToday).toBe(true);
+    expect(st.nextReward).toBe(1_500);
+  });
+
+  it("achievement rewards pay once, after unlock", async () => {
+    const user = await makeUser(506, 0);
+    expect((await claimAchievementReward(store, user, "first_catch", T0)).status).toBe("locked");
+    await store.grantAchievement(506, "first_catch", T0);
+    const claimed = await claimAchievementReward(store, user, "first_catch", T0);
+    expect(claimed.status).toBe("ok");
+    if (claimed.status === "ok") expect(claimed.reward).toBe(500);
+    expect((await claimAchievementReward(store, (await store.getUser(506))!, "first_catch", T0)).status).toBe("claimed");
+    expect((await claimAchievementReward(store, (await store.getUser(506))!, "nope", T0)).status).toBe("unknown");
+  });
+
+  it("collector levels pay milestones in order", async () => {
+    expect(collectorLevel({ claims: 0, unique: 0, cards: 0 })).toBe(1);
+    expect(collectorLevel({ claims: 200, unique: 0, cards: 0 })).toBe(6);
+    const user = await makeUser(507, 0);
+    await store.patchUser(507, { claims: 200 });
+    const st = await levelState(store, 507);
+    expect(st.level).toBe(6);
+    const c1 = await claimLevelReward(store, (await store.getUser(507))!);
+    expect(c1.status).toBe("ok");
+    if (c1.status === "ok") { expect(c1.level).toBe(3); expect(c1.coins).toBe(2_000); }
+    const c2 = await claimLevelReward(store, (await store.getUser(507))!);
+    if (c2.status === "ok") { expect(c2.level).toBe(5); expect(c2.stars).toBe(25); }
+    expect((await claimLevelReward(store, (await store.getUser(507))!)).status).toBe("none");
+    expect(await getStars(store, 507)).toBe(25);
+  });
+
+  it("grantItem drops a usable item row", async () => {
+    const user = await makeUser(508, 0);
+    expect(await grantItem(store, 508, "magnet", T0)).toBe(true);
+    expect(await ownedUses(store, 508, "magnet", T0)).toBe(5);
+    expect(await grantItem(store, 508, "nope", T0)).toBe(false);
+    void user;
   });
 });

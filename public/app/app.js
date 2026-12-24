@@ -1,5 +1,6 @@
 "use strict";
-/* Fiona Mini App — talks to the Worker's /api/* with signed initData.
+/* Summon Bot Mini App — hosted on Telegram Serverless (tgcloud static).
+   Talks to tgcloud/endpoints/* via Telegram.WebApp.Serverless.call().
    Opened outside Telegram it falls back to a read-only demo preview. */
 const tg = window.Telegram?.WebApp;
 const INIT_DATA = tg?.initData || "";
@@ -36,6 +37,7 @@ const DEMO_TOP = { items: [
 ] };
 
 async function api(path, opts = {}) {
+  const name = path.replace("/api/", "").split("?")[0];
   if (DEMO) {
     if (path === "/api/me") return DEMO_ME;
     if (path.startsWith("/api/collection")) return { balance: DEMO_ME.balance, totalCopies: 8, totalUnique: 4, items: DEMO_COLLECTION };
@@ -47,17 +49,28 @@ async function api(path, opts = {}) {
     if (path === "/api/buy") return { ok: true, price: 22500, character: { name: "Velvet Fox", rarity: "rare", art: "🦊" } };
     return {};
   }
-  const res = await fetch(path, {
-    ...opts,
-    headers: {
-      "content-type": "application/json",
-      authorization: `tma ${INIT_DATA}`,
-      ...(opts.headers || {}),
-    },
+  // Telegram Serverless bridge — initData is verified by the platform,
+  // so no tokens/headers are ever handled in the page.
+  const bridge = tg?.Serverless;
+  if (!bridge?.call) throw new Error("Serverless bridge unavailable — open this Mini App inside Telegram.");
+  const input = {};
+  const qIndex = path.indexOf("?");
+  if (qIndex >= 0) {
+    for (const [k, v] of new URLSearchParams(path.slice(qIndex + 1))) input[k] = v;
+  }
+  if (opts.body) {
+    try { Object.assign(input, JSON.parse(opts.body)); } catch { /* ignore */ }
+  }
+  return new Promise((resolve, reject) => {
+    bridge.call(name, input, (err, data) => {
+      if (err) {
+        const msg = err.description || err.message || "request failed";
+        reject(new Error(String(msg).toLowerCase().includes("poor") ? "poor" : msg));
+        return;
+      }
+      resolve(data ?? {});
+    });
   });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || res.statusText);
-  return body;
 }
 
 let toastTimer;

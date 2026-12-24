@@ -8,7 +8,7 @@ import {
   HINT_PRICE, MIN_LISTING_PRICE, PREMIUM_SECONDS, QUESTS, QuestKey, RARITY_BY_KEY,
   SHOP_RARITIES, SPIN_COOLDOWN, achievementKeys, dayKey, hintText, minBid, nextStreak,
   normalizeName, pickRarity, premiumActive, sellValue, shopPrice, spinReward,
-  PREMIUM_TIER_BY_KEY, dailyPayout,
+  PREMIUM_TIER_BY_KEY, dailyPayout, JACKPOT_ENTRY, SET_BONUS_PER_CHARACTER,
 } from "./game.js";
 import type {
   Auction, Card, Character, Group, Listing, RedeemCode, Store, TradeRow, User,
@@ -680,8 +680,20 @@ export type RedeemResult =
 export async function redeemCode(
   store: Store, userIn: User, rawCode: string, now: number,
 ): Promise<RedeemResult> {
-  const code = rawCode.trim().toUpperCase().replace(/\s+/g, "");
-  const row = await store.getCode(code);
+  const typed = rawCode.trim().toUpperCase().replace(/\s+/g, "");
+  const candidates = [
+    typed,
+    typed.replace(/^FIONA-/, "SUMMON-"),
+    typed.replace(/^SUMMON-/, "FIONA-"),
+  ];
+  let code = typed;
+  let row = await store.getCode(code);
+  if (!row) {
+    for (const candidate of candidates) {
+      row = await store.getCode(candidate);
+      if (row) { code = candidate; break; }
+    }
+  }
   if (!row) return { status: "invalid" };
   if (row.usesLeft <= 0) return { status: "used_up" };
   const consumed = await store.tryUseCode(code, userIn.id);
@@ -705,7 +717,7 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export function generateCodeValue(rng: Rng = Math.random): string {
   let tail = "";
   for (let i = 0; i < 6; i += 1) tail += CODE_ALPHABET[Math.floor(rng() * CODE_ALPHABET.length)];
-  return `FIONA-${tail}`;
+  return `SUMMON-${tail}`;
 }
 
 export async function grantPremium(
@@ -805,6 +817,150 @@ export async function searchCharacters(store: Store, query: string, limit: numbe
     else if (c.nameKey.includes(q) || normalizeName(c.series).includes(q)) contains.push(c);
   }
   return [...starts, ...contains].slice(0, limit);
+}
+
+// ---------------------------------------------------------------- sets, value, jackpot, referrals
+
+export interface SeriesProgress {
+  series: string;
+  owned: number;
+  total: number;
+  complete: boolean;
+  bonus: number;
+}
+
+export async function setsProgress(store: Store, userId: number): Promise<SeriesProgress[]> {
+  const [entries, catalogue] = await Promise.all([
+    collectionView(store, userId),
+    store.listCharacters(),
+  ]);
+  const totals = new Map<string, number>();
+  for (const c of catalogue) totals.set(c.series, (totals.get(c.series) ?? 0) + 1);
+  const owned = new Map<string, number>();
+  for (const e of entries) owned.set(e.character.series, (owned.get(e.character.series) ?? 0) + 1);
+  return [...totals.entries()]
+    .map(([series, total]) => ({
+      series,
+      owned: owned.get(series) ?? 0,
+      total,
+      complete: (owned.get(series) ?? 0) >= total && total > 0,
+      bonus: total * SET_BONUS_PER_CHARACTER,
+    }))
+    .sort((a, b) => a.series.localeCompare(b.series));
+}
+
+export type ClaimSetResult =
+  | { status: "ok"; bonus: number }
+  | { status: "incomplete"; owned: number; total: number }
+  | { status: "used" }
+  | { status: "unknown_series" };
+
+export async function claimSetBonus(
+  store: Store, userIn: User, seriesRaw: string, now: number,
+): Promise<ClaimSetResult> {
+  const wanted = normalizeName(seriesRaw);
+  const progress = (await setsProgress(store, userIn.id)).find(
+    (s) => normalizeName(s.series) === wanted,
+  );
+  if (!progress) return { status: "unknown_series" };
+  if (!progress.complete) {
+    return { status: "incomplete", owned: progress.owned, total: progress.total };
+  }
+  const key = `setbonus:${userIn.id}:${wanted}`;
+  if (await store.metaGet(key)) return { status: "used" };
+  await store.metaSet(key, String(now));
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  await store.patchUser(user.id, { balance: user.balance + progress.bonus });
+  void now;
+  return { status: "ok", bonus: progress.bonus };
+}
+
+export async function collectionValue(store: Store, userId: number): Promise<number> {
+  const cards = await store.cardsByUser(userId);
+  let total = 0;
+  const cache = new Map<number, Character>();
+  for (const card of cards) {
+    let character = cache.get(card.characterId);
+    if (!character) {
+      character = (await store.getCharacter(card.characterId)) ?? undefined;
+      if (character) cache.set(character.id, character);
+    }
+    if (character) total += sellValue(character.rarity);
+  }
+  return total;
+}
+
+export interface JackpotState {
+  round: number;
+  pot: number;
+  entries: number[];
+}
+
+export async function getJackpot(store: Store): Promise<JackpotState> {
+  const raw = await store.metaGet("jackpot");
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as JackpotState;
+      if (Array.isArray(parsed.entries)) return parsed;
+    } catch { /* corrupted state resets below */ }
+  }
+  return { round: 1, pot: 0, entries: [] };
+}
+
+async function saveJackpot(store: Store, state: JackpotState): Promise<void> {
+  await store.metaSet("jackpot", JSON.stringify(state));
+}
+
+export type JoinJackpotResult =
+  | { status: "ok"; state: JackpotState }
+  | { status: "already" | "poor" };
+
+export async function joinJackpot(store: Store, userIn: User): Promise<JoinJackpotResult> {
+  const state = await getJackpot(store);
+  if (state.entries.includes(userIn.id)) return { status: "already" };
+  const user = (await store.getUser(userIn.id)) ?? userIn;
+  if (user.balance < JACKPOT_ENTRY) return { status: "poor" };
+  await store.patchUser(user.id, { balance: user.balance - JACKPOT_ENTRY });
+  const next: JackpotState = {
+    round: state.round,
+    pot: state.pot + JACKPOT_ENTRY,
+    entries: [...state.entries, user.id],
+  };
+  await saveJackpot(store, next);
+  return { status: "ok", state: next };
+}
+
+export type DrawJackpotResult =
+  | { status: "ok"; winnerId: number; pot: number; round: number }
+  | { status: "too_few"; entries: number };
+
+export async function drawJackpot(
+  store: Store, rng: Rng = Math.random,
+): Promise<DrawJackpotResult> {
+  const state = await getJackpot(store);
+  if (state.entries.length < 2) return { status: "too_few", entries: state.entries.length };
+  const winnerId = state.entries[Math.floor(rng() * state.entries.length)];
+  const winner = await store.getUser(winnerId);
+  if (winner) await store.patchUser(winnerId, { balance: winner.balance + state.pot });
+  const settled = { status: "ok" as const, winnerId, pot: state.pot, round: state.round };
+  await saveJackpot(store, { round: state.round + 1, pot: 0, entries: [] });
+  return settled;
+}
+
+/** Credits a referral exactly once per referee. Returns true when credited. */
+export async function recordReferral(
+  store: Store, referrerId: number, refereeId: number,
+): Promise<boolean> {
+  if (referrerId === refereeId) return false;
+  if (await store.metaGet(`ref:${refereeId}`)) return false;
+  await store.metaSet(`ref:${refereeId}`, String(referrerId));
+  const current = Number((await store.metaGet(`refcount:${referrerId}`)) ?? "0") || 0;
+  await store.metaSet(`refcount:${referrerId}`, String(current + 1));
+  return true;
+}
+
+export async function referralCount(store: Store, userId: number): Promise<number> {
+  return Number((await store.metaGet(`refcount:${userId}`)) ?? "0") || 0;
 }
 
 export function newCodeRow(code: string, coins: number, characterId: number | null, uses: number): RedeemCode {

@@ -1,0 +1,175 @@
+// Panel renderers shared by message commands and callback navigation.
+import {
+  ACHIEVEMENTS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
+} from './game.js';
+import {
+  buyListing, collectionView, placeBid, syncAchievements,
+} from './services.js';
+import { store, now, showPanel, say, toast, badgeLine } from './core.js';
+import {
+  backKeyboard, collectionKeyboard, esc, mention, ownerKeyboard, rarityLabel,
+} from './ui.js';
+
+const PAGE_SIZE = 10;
+
+export async function renderCollectionPanel(target, page, filter) {
+  const [entriesAll, catalogue] = await Promise.all([
+    collectionView(store, target.id),
+    store.listCharacters(),
+  ]);
+  const totalCopies = entriesAll.reduce((sum, e) => sum + e.copies, 0);
+  const isRarityFilter = filter === 'all' || Boolean(RARITY_BY_KEY[filter]);
+  const entries = entriesAll.filter((e) =>
+    filter === 'all'
+      ? true
+      : isRarityFilter
+        ? e.character.rarity === filter
+        : e.character.series.toLowerCase().includes(filter.toLowerCase())
+          || e.character.name.toLowerCase().includes(filter.toLowerCase()));
+  const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(0, page), pages - 1);
+  const slice = entries.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const catalogueBySeries = new Map();
+  for (const c of catalogue) catalogueBySeries.set(c.series, (catalogueBySeries.get(c.series) ?? 0) + 1);
+  const ownedBySeries = new Map();
+  for (const e of entriesAll) ownedBySeries.set(e.character.series, (ownedBySeries.get(e.character.series) ?? 0) + 1);
+
+  let text = `🎒 <b>${esc(target.firstName || 'Collector')}'s Collection</b> (Total: ${totalCopies})`;
+  if (entriesAll.length === 0) {
+    text += `\n\n<i>No cards yet — chat in a group until one spawns, then type its name!</i>`;
+    return { text, keyboard: backKeyboard(), totalCopies };
+  }
+  if (entries.length === 0) {
+    text += `\n\n<i>Nothing matches this filter.</i>`;
+    return { text, keyboard: collectionKeyboard(safePage, pages, filter), totalCopies };
+  }
+  let lastSeries = '';
+  const lines = [];
+  for (const entry of slice) {
+    if (entry.character.series !== lastSeries) {
+      lastSeries = entry.character.series;
+      lines.push(`\n<b>${esc(lastSeries)}</b> ${ownedBySeries.get(lastSeries) ?? 0}/${catalogueBySeries.get(lastSeries) ?? 0}`);
+    }
+    const rarity = RARITY_BY_KEY[entry.character.rarity];
+    lines.push(
+      `◈ <code>${entry.firstCardId}</code> ${entry.character.art} ${esc(entry.character.name)} ${rarity?.emoji ?? ''} ×${entry.copies}`,
+    );
+  }
+  text += `\n${lines.join('\n')}\n\n<b>Page:</b> ${safePage + 1}/${pages}${filter !== 'all' ? ` · filter: ${esc(filter)}` : ''}`;
+  return { text, keyboard: collectionKeyboard(safePage, pages, filter), totalCopies };
+}
+
+export async function renderMarketPanel() {
+  const listings = await store.listListings(8);
+  const rows = [];
+  if (listings.length === 0) {
+    return {
+      text: `<blockquote><b>🏷️ Market</b></blockquote>\n<i>No listings right now. List one with <code>/sellcard &lt;card id&gt; &lt;price&gt;</code>.</i>`,
+      keyboard: backKeyboard('nav:home'),
+    };
+  }
+  const lines = [`<blockquote><b>🏷️ Market</b></blockquote>`];
+  for (const listing of listings) {
+    const card = await store.getCard(listing.cardId);
+    const character = card ? await store.getCharacter(card.characterId) : null;
+    const seller = await store.getUser(listing.sellerId);
+    lines.push(
+      `#${listing.id} · ${character ? `${character.art} <b>${esc(character.name)}</b> ${rarityLabel(character.rarity)}` : '?'} — <b>${formatCoins(listing.price)}🪙</b>${seller ? ` · ${mention(seller)}` : ''}`,
+    );
+    rows.push([{ text: `🛒 Buy #${listing.id} · ${formatCoins(listing.price)}`, callback_data: `mkt:buy:${listing.id}`, style: 'success' }]);
+  }
+  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
+  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+}
+
+export async function renderAuctionsPanel() {
+  const auctions = await store.listOpenAuctions(8);
+  const rows = [];
+  if (auctions.length === 0) {
+    return {
+      text: `<blockquote><b>🔨 Auctions</b></blockquote>\n<i>No live auctions. Start one with <code>/auction &lt;card id&gt; &lt;start price&gt;</code>.</i>`,
+      keyboard: backKeyboard('nav:home'),
+    };
+  }
+  const t = now();
+  const lines = [`<blockquote><b>🔨 Live auctions</b></blockquote>`];
+  for (const auction of auctions) {
+    const card = await store.getCard(auction.cardId);
+    const character = card ? await store.getCharacter(card.characterId) : null;
+    const next = minBid(auction.currentBid, auction.startPrice);
+    lines.push(
+      `#${auction.id} · ${character ? `${character.art} <b>${esc(character.name)}</b>` : '?'} — ${auction.currentBid > 0 ? `top bid <b>${formatCoins(auction.currentBid)}🪙</b>` : `starts <b>${formatCoins(auction.startPrice)}🪙</b>`} · ends in ${formatDuration(Math.max(0, auction.endsAt - t))}`,
+    );
+    rows.push([
+      { text: `🔨 Bid ${formatCoins(next)}`, callback_data: `auc:bid:${auction.id}:${next}`, style: 'success' },
+      { text: '✏️ Custom', callback_data: `auc:custom:${auction.id}` },
+    ]);
+  }
+  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
+  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+}
+
+export async function renderOwnerPanel() {
+  const t = now();
+  const [users, groups, characters, cards, premium] = await Promise.all([
+    store.countUsers(), store.listGroups().then((g) => g.length),
+    store.countCharacters(), store.countCards(), store.premiumCount(t),
+  ]);
+  const text = `<blockquote><b>🕹️ Owner panel — Summon Bot</b></blockquote>`
+    + `👥 Users: <b>${users}</b>${premium ? ` (👑 ${premium})` : ''}\n`
+    + `💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards: <b>${cards}</b>\n\n`
+    + `<i>Commands: /gencode · /broadcast · /export · /addsudo · /setemoji · /synccommands</i>`;
+  return { text, keyboard: ownerKeyboard() };
+}
+
+export async function topText() {
+  const [rich, collectors] = await Promise.all([
+    store.topUsers('balance', 10),
+    store.topUsers('claims', 5),
+  ]);
+  const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`);
+  const lines = rich.map((u, i) => `${medal(i)} ${mention(u)} — ${formatCoins(u.balance)}🪙`).join('\n');
+  const claimLines = collectors.map((u, i) => `${medal(i)} ${mention(u)} — ${u.claims} catches`).join('\n');
+  return `<blockquote><b>🏆 Richest collectors</b></blockquote>\n${lines || '<i>No players yet.</i>'}\n\n<blockquote><b>🎴 Top catchers</b></blockquote>\n${claimLines}`;
+}
+
+export async function doBuyListing(callback, chatId, buyer, listingId) {
+  const result = await buyListing(store, buyer, listingId, now());
+  if (result.status === 'ok') {
+    await syncAchievements(store, result.buyer ?? buyer, now());
+    const panel = await renderMarketPanel();
+    const text = `🛒 Bought <b>${esc(result.characterName)}</b> for ${formatCoins(result.price)}🪙!\n\n${panel.text}`;
+    if (callback) await showPanel(callback, chatId, text, panel.keyboard);
+    else await say(chatId, text, panel.keyboard);
+  } else if (result.status === 'poor') {
+    await toast(callback, 'Not enough coins for that listing.', true);
+  } else if (result.status === 'own') {
+    await toast(callback, "That's your own listing.", true);
+  } else {
+    await toast(callback, 'Listing not found (already sold?).', true);
+  }
+}
+
+export async function doPlaceBid(callback, chatId, bidder, auctionId, amount) {
+  const result = await placeBid(store, bidder, auctionId, amount, now());
+  if (result.status === 'ok') {
+    const panel = await renderAuctionsPanel();
+    const text = `🔨 Bid placed on auction #${auctionId}: <b>${formatCoins(amount)}🪙</b>\n\n${panel.text}`;
+    if (callback) await showPanel(callback, chatId, text, panel.keyboard);
+    else await say(chatId, text, panel.keyboard);
+  } else if (result.status === 'low') {
+    await toast(callback, `Too low — next bid is ${formatCoins(result.minNext ?? 0)}🪙.`, true);
+  } else if (result.status === 'poor') {
+    await toast(callback, 'Not enough coins (bids are escrowed).', true);
+  } else if (result.status === 'own') {
+    await toast(callback, "You can't bid on your own auction.", true);
+  } else if (result.status === 'ended') {
+    await toast(callback, 'Auction ended — settlement runs every few minutes.', true);
+  } else {
+    await toast(callback, 'Auction not found or closed.', true);
+  }
+}
+
+export { badgeLine };
+export const _premiumActive = premiumActive;
+export const _achievements = ACHIEVEMENTS;

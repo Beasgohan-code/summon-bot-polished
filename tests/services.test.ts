@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryStore } from "../src/store/memory.js";
 import { ensureSeeded } from "../src/seed.js";
 import {
-  buyHint, buyListing, buyShop, claimDaily, claimQuest, createAuction,
-  createListing, ensureUser, generateCodeValue, giftCard, hclaim, newCodeRow,
-  noteGroupMessage, payCoins, pickSpawnCharacter, placeBid, proposeTrade,
-  redeemCode, respondTrade, sellAllDuplicates, settleDueAuctions, syncAchievements,
-  tryCatch,
+  buyHint, buyListing, buyShop, claimDaily, claimQuest, claimSetBonus, collectionValue,
+  createAuction, createListing, drawJackpot, ensureUser, generateCodeValue, getJackpot,
+  giftCard, hclaim, joinJackpot, newCodeRow, noteGroupMessage, payCoins, pickSpawnCharacter,
+  placeBid, proposeTrade, recordReferral, redeemCode, referralCount, respondTrade,
+  sellAllDuplicates, settleDueAuctions, setsProgress, syncAchievements, tryCatch,
 } from "../src/services.js";
 import type { Store, User } from "../src/store/types.js";
 
@@ -147,7 +147,7 @@ describe("economy", () => {
     expect((await redeemCode(store, user, "test-1", T0)).status).toBe("ok");
     expect((await redeemCode(store, (await store.getUser(15))!, "TEST-1", T0)).status).toBe("already");
     expect((await store.getUser(15))?.balance).toBe(5_000);
-    expect(generateCodeValue(() => 0)).toMatch(/^FIONA-A+$/);
+    expect(generateCodeValue(() => 0)).toMatch(/^SUMMON-A+$/);
   });
 
   it("gift and pay move value, locked cards stay put", async () => {
@@ -240,5 +240,78 @@ describe("market and auctions", () => {
     expect((await store.getCard(cardA.id))?.userId).toBe(41);
     expect((await store.getCard(cardB.id))?.userId).toBe(40);
     void b;
+  });
+});
+
+describe("sets, value, jackpot, referrals", () => {
+  it("tracks series progress and pays a one-time set bonus", async () => {
+    const user = await makeUser(77, 0);
+    const progress = await setsProgress(store, user.id);
+    const river = progress.find((s) => s.series === "River Mile")!;
+    expect(river.total).toBe(4);
+    expect(river.complete).toBe(false);
+    const early = await claimSetBonus(store, user, "River Mile", T0);
+    expect(early.status).toBe("incomplete");
+    // Give the user every River Mile character.
+    const catalogue = await store.listCharacters();
+    for (const c of catalogue.filter((x) => x.series === "River Mile")) {
+      await store.addCard({ userId: user.id, characterId: c.id, source: "test", locked: false, obtainedAt: T0 });
+    }
+    const claimed = await claimSetBonus(store, user, "river mile", T0);
+    expect(claimed.status).toBe("ok");
+    if (claimed.status === "ok") expect(claimed.bonus).toBe(4 * 2_500);
+    expect((await store.getUser(user.id))?.balance).toBe(10_000);
+    expect((await claimSetBonus(store, user, "River Mile", T0)).status).toBe("used");
+    expect((await claimSetBonus(store, user, "Nope", T0)).status).toBe("unknown_series");
+  });
+
+  it("values an album at 40% sell-back", async () => {
+    const user = await makeUser(78, 0);
+    expect(await collectionValue(store, user.id)).toBe(0);
+    const common = (await store.listCharacters()).find((c) => c.rarity === "common")!;
+    await store.addCard({ userId: user.id, characterId: common.id, source: "test", locked: false, obtainedAt: T0 });
+    expect(await collectionValue(store, user.id)).toBe(6_000);
+  });
+
+  it("runs a jackpot round end to end", async () => {
+    const a = await makeUser(81, 5_000);
+    const b = await makeUser(82, 5_000);
+    expect((await joinJackpot(store, a)).status).toBe("ok");
+    expect((await joinJackpot(store, a)).status).toBe("already");
+    expect((await drawJackpot(store, () => 0)).status).toBe("too_few");
+    expect((await joinJackpot(store, b)).status).toBe("ok");
+    const state = await getJackpot(store);
+    expect(state.pot).toBe(2_000);
+    expect(state.entries).toEqual([81, 82]);
+    const drawn = await drawJackpot(store, () => 0.99);
+    expect(drawn.status).toBe("ok");
+    if (drawn.status === "ok") {
+      expect(drawn.winnerId).toBe(82);
+      expect(drawn.pot).toBe(2_000);
+    }
+    expect((await store.getUser(82))?.balance).toBe(5_000 - 1_000 + 2_000);
+    const next = await getJackpot(store);
+    expect(next.round).toBe(2);
+    expect(next.entries).toEqual([]);
+    const poor = await makeUser(83, 500);
+    expect((await joinJackpot(store, poor)).status).toBe("poor");
+  });
+
+  it("credits a referral exactly once per referee", async () => {
+    await makeUser(91, 0);
+    await makeUser(92, 0);
+    expect(await recordReferral(store, 91, 92)).toBe(true);
+    expect(await recordReferral(store, 91, 92)).toBe(false);
+    expect(await recordReferral(store, 92, 92)).toBe(false);
+    expect(await referralCount(store, 91)).toBe(1);
+    expect(await referralCount(store, 92)).toBe(0);
+  });
+
+  it("redeems legacy FIONA- codes under the SUMMON- rename", async () => {
+    const user = await makeUser(95, 0);
+    await store.addCode(newCodeRow("FIONA-LEGACY", 777, null, 1));
+    const result = await redeemCode(store, user, "SUMMON-LEGACY", T0);
+    expect(result.status).toBe("ok");
+    expect((await store.getUser(95))?.balance).toBe(777);
   });
 });

@@ -1,153 +1,147 @@
-# ✨ Fiona — Waifu Collector (Serverless)
+# ✨ Summon Bot — Telegram Serverless
 
-A complete rewrite of the Fiona/Summon waifu collector as a **true serverless
-Telegram bot**: no VPS, no polling, no background process, nothing to keep
-alive. Telegram wakes a Cloudflare Worker for each update, D1 (Cloudflare's
-SQLite) holds the game, and a 5-minute Cron Trigger settles auctions.
+A waifu/character collector bot that runs **entirely on Telegram's own
+Serverless platform (`tgcloud`)** — plain JavaScript V8 isolates on Telegram
+infrastructure, built-in SQLite, no servers, no containers, no polling, no
+webhook to babysit. Telegram delivers updates straight to your deployed
+handlers.
 
-> **Old world:** one always-on Python process (aiogram/pyrogram + Mongo +
-> Postgres + on-disk art + ping loops + supervisor).
-> **This world:** `wrangler deploy` and you're done. The Worker sleeps
-> between updates and costs $0 on the free tier for normal group traffic.
+> Official docs: <https://core.telegram.org/bots/serverless>
 
-## What's inside
+## Deploy (your login, one-time setup)
 
-| Area | Highlights |
+You deploy with **your own** Telegram/BotFather identity — this repo contains
+code only, never credentials.
+
+1. **Enable Serverless on your bot**
+   - Open [@BotFather](https://t.me/BotFather) → your bot → **Bot Settings →
+     Serverless** → turn it **on**.
+   - Copy the **CLI Access token** it shows (looks like `app123456:<secret>`).
+     This is *separate* from the Bot API token — the platform holds that one
+     for you; your code never sees it.
+2. **Link this folder**
+   ```bash
+   npm install
+   npx tgcloud login        # paste the CLI token from step 1
+   ```
+   (CI alternative: set env `TGCLOUD_TOKEN=app<id>:<secret>` instead of login.)
+3. **Push the code** (modules + schedules + Mini App static, atomically)
+   ```bash
+   npm run deploy           # = tgcloud push
+   ```
+4. **Create the database tables** — push never touches the DB:
+   ```bash
+   npm run migrate          # = tgcloud migrate  (apply tgcloud/schema.js)
+   ```
+5. **Sync the webhook + command menu** (optional but recommended):
+   ```bash
+   npm run webhook          # tgcloud webhook sync — platform manages allowed_updates from your handlers
+   ```
+   Then message your bot `/synccommands` as owner (see below), or just push —
+   commands also work without menu registration.
+6. **Become the owner** (first-run bootstrap): message your bot privately
+   `/claimowner` *before anyone else does*. It writes `owner_id` into the DB
+   meta table. Alternatively paste your numeric id into `OWNER_ID` in
+   `tgcloud/lib/config.js` before pushing.
+7. **Mini App**: after the first push, your album app is live at
+   `https://app<app_id>.tgcloud.ai/` (shown by `tgcloud status`).
+   Attach it in @BotFather → your bot → **Bot Settings → Menu Button** (or
+   `/setwebapp <url>` as owner if your app id host differs).
+
+That's it — the bot is live. No domain, no TLS, no keep-alive.
+
+### Handy CLI
+
+| Command | What |
 | --- | --- |
-| 🎴 Catch loop | Message-count spawns per group, exact-name catches, alias support, Fiona-style hint masks (`G__u`), spawn timers (`/checkspawn`) |
-| 🎒 Album | Fiona/Summon layout — copies counted, grouped by series with owned/total, rarity filter grid, pagination, favourites |
-| 💰 Economy | Balance, daily + streaks (48h grace), dice spin, daily quests, badges, leaderboards |
-| 🏷️ Trading | Shop (Premium −10%), player market, escrowed auctions with anti-snipe + quick/custom bids, gifts, coin payments, card-for-card trades |
-| 👑 Premium | Silver/Gold/Diamond Telegram Stars tiers (60/120/240 ⭐), verified pre-checkout, idempotent fulfilment, subscription invite links |
-| 🛡️ Staff tools | `/addchar` from photos, spawn/chance control, sudo tiers, ban/mute/warn-with-auto-ban, lock, purge, welcome, tagall |
-| 🕹️ Owner | Live stats panel, code minting with copy-buttons, broadcast, full JSON export, Stars refunds |
-| 📱 Mini App | Telegram-themed album/shop/market UI at `/app/`, signed `initData` auth, same services as the bot |
+| `npx tgcloud status` | offline diff vs last deploy |
+| `npx tgcloud diff` | line diff vs last deploy |
+| `npx tgcloud run handlers/message '{"chat":{"id":1,"type":"private"},"from":{"id":1,"first_name":"T"},"text":"/ping"}'` | execute a module in the cloud without deploying (runs your *local* code server-side; `console.*` prints back) |
+| `npx tgcloud tasks` | queue + schedules |
+| `npx tgcloud push [files...]` | deploy only changed paths |
 
-Every game rule lives once in `src/services.ts` (framework-free, fully
-unit-tested); the Telegram handlers in `src/handlers/` and the Mini App API
-in `src/webapp.ts` are thin adapters over it.
+## How it works
 
-## About the music half
+```
+Telegram update ─▶ tgcloud/handlers/message.js ─▶ tgcloud/lib/router.js
+                 └ tgcloud/handlers/callback_query.js ─▶ tgcloud/lib/callbacks.js
+                              plain-text chat ─▶ catch engine / spawn counter
+                              successful_payment ─▶ premium fulfilment (idempotent)
+Mini App ────────▶ tgcloud/endpoints/*.js  (platform-verified initData)
+Schedule */5 ────▶ tgcloud/tasks/settle.js (auction settlement + purge)
+All state ───────▶ tgcloud/lib/store.js (SQLite via sdk/db raw SQL)
+Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) — framework-free
+```
 
-The original Fiona also played music in voice chats. That part **cannot**
-run serverless — it needs a 24/7 MTProto userbot (`py-tgcalls`) holding an
-audio stream open. A serverless function sleeps between requests by
-design, so voice-chat playback would die after seconds. This rewrite is
-the complete **waifu collector**; if you still want music, run the old
-music bot as a small separate VPS process and keep Fiona-the-collector
-serverless here. Nothing in this codebase fights that split.
+- **Layout** (only `.js` under `tgcloud/` is deployed):
+  `schema.js` (21 tables), `lib/` (shared code), `handlers/` (one file per
+  update type), `endpoints/` (Mini App JSON API), `tasks/` (background work).
+- **Idempotency**: every update id is recorded in `processed_updates`;
+  Telegram redeliveries are dropped. Stars charge ids are honoured once.
+- **No timers exist on tgcloud** — delayed work uses tasks/schedules
+  (auction settlement runs on a `*/5 * * * *` cron schedule).
+- **No secrets in code**: owner id, log channel, support/Mini-App URLs and
+  premium-emoji ids live in the DB `meta` table (`/setowner`, `/setlog`,
+  `/setsupport`, `/setwebapp`, `/setemoji`). The Bot API token never touches
+  this repo.
+- **Data-leak hygiene**: `/export` and all owner panels are owner-only and
+  gated in code; Mini App endpoints use platform-verified `ctx.initData.user`
+  (invalid signatures never reach your code); errors returned to users are
+  generic. Group catch-guessing never reveals names except via the paid hint.
 
-## Deploy (Cloudflare, ~5 minutes)
+## Rich UI & premium emoji
 
-You need: a Telegram bot token from [@BotFather](https://t.me/BotFather),
-and a free Cloudflare account.
+- **Rich messages (Bot API 10.x)**: `/start`, `/top`, `/stats` in private
+  chats render as rich markdown (headings, tables) via `sendRichMessage`,
+  with automatic fallback to a classic HTML message on any failure.
+- **Premium (custom) emoji**: inline button icons (`icon_custom_emoji_id`)
+  and `<tg-emoji>` text spans when the **bot owner's account has Telegram
+  Premium**. Configure ids with `/setemoji <key> <id>`
+  (keys: `crown, gem, cards, wallet, hammer, dice, gift, star`).
+  Get an id by forwarding a premium emoji from your own pack to a raw-data
+  bot. **Invalid ids fail the whole send**, so the bot validates ids and
+  auto-retries once with plain emoji — users always see the normal emoji
+  fallback. In groups/channels without Premium it simply renders the
+  fallback emoji.
+
+## Game summary
+
+11 rarities (common 15k … limited 2M), 39 seeded characters across 10 series,
+chat spawns every ~100 messages (type the exact name to catch), daily/streaks,
+dice spin, quests, badges, shop (Premium −10%), player market, escrowed
+auctions with anti-snipe, gifts, card trades, wishlist alerts, `/hclaim` free
+claims, `/nguess` quiz, series **set bonuses** (`/sets`), album **value**
+(`/value`), a coin **jackpot** (`/jackpot`), referrals, redeem `SUMMON-…`
+codes (legacy `FIONA-…` codes still work), and Stars premium tiers
+(Silver 60⭐ / Gold 120⭐ / Diamond 240⭐ per 30 days).
+
+Full command list: [COMMANDS.md](./COMMANDS.md).
+
+## Development
+
+The pure game engine also lives in TypeScript under `src/` (identical logic,
+unit-tested); `tgcloud/lib/{game,services,seed,i18n,types}.js` are its
+compiled counterparts for the tgcloud runtime (regenerate with
+`npx tsc src/game.ts src/services.ts src/seed.ts src/store/types.ts src/i18n.ts --outDir tgcloud/lib --module ESNext --target ES2022 --moduleResolution bundler --skipLibCheck` and fix the `./store/types.js` → `./types.js` import).
 
 ```bash
-npm install
-npx wrangler login
-
-# 1 · Create the database and paste the printed database_id into wrangler.toml
-npx wrangler d1 create fiona-waifu
-npx wrangler d1 migrations apply fiona-waifu --remote
-
-# 2 · Secrets (generate the webhook secret with: openssl rand -hex 32)
-npx wrangler secret put BOT_TOKEN
-npx wrangler secret put WEBHOOK_SECRET
-npx wrangler secret put OWNER_ID        # your numeric Telegram id
-
-# 3 · Deploy
-npm run deploy
-
-# 4 · Register the webhook + BotFather command menu + seed the catalogue
-curl -X POST "https://fiona-waifu.<you>.workers.dev/setup" \
-  -H "x-setup-secret: <WEBHOOK_SECRET>"
+npm test          # vitest — game rules + services (30 tests)
+npx tsc --noEmit  # typecheck the TS engine
+npx tgcloud status
 ```
 
-Then DM your bot `/start`. In BotFather, optionally set the menu button to
-`https://fiona-waifu.<you>.workers.dev/app/` (Mini App), and set `WEBAPP_URL`
-to the same as a `[vars]` entry in `wrangler.toml` before deploying if you
-want the “Open Mini App” button on `/start`.
+## Platform limits to know
 
-Verify anytime: `GET /health` returns `{"ok":true,...}`; your webhook status
-is one call away:
-`https://api.telegram.org/bot<TOKEN>/getWebhookInfo`.
+- Plain JavaScript only — no npm imports, no filesystem, no `setTimeout`.
+- No foreign keys in SQLite (integrity enforced in `store.js`/`services.js`).
+- Tasks: max 24h ahead, ≤10 enqueues per run, at-most-once (retry by
+  self-enqueueing with a cursor).
+- `push` never applies DB changes; `migrate` is a separate, reviewed step.
+- BotFather owns the webhook: use `tgcloud webhook sync` after adding handlers.
 
-**Local development:**
+## History
 
-```bash
-cp .dev.vars.example .dev.vars   # fill BOT_TOKEN etc. for localhost
-npx wrangler d1 migrations apply fiona-waifu --local
-npm run dev                      # http://localhost:8787 (+ /app Mini App)
-```
-
-To receive real updates locally, expose the port with a tunnel
-(`cloudflared tunnel --url localhost:8787`), then hit `/setup` on the
-tunnel URL. Remember to re-run `/setup` against production afterwards.
-
-## Configuration
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `BOT_TOKEN` | ✅ | BotFather token (secret) |
-| `WEBHOOK_SECRET` | ✅ | Random string; Telegram echoes it in `X-Telegram-Bot-Api-Secret-Token` and the Worker rejects anything else (secret) |
-| `OWNER_ID` | ✅ | Your Telegram user id (secret) |
-| `SETUP_SECRET` | – | Guards `/setup`; defaults to `WEBHOOK_SECRET` |
-| `WEBAPP_URL` | – | Public origin + `/app` for the Mini App button |
-| `SUPPORT_URL` | – | “Support” button on `/start` |
-| `LOG_CHANNEL_ID` | – | Channel for start/ban/purchase audit posts (bot must post there) |
-| `PREMIUM_CHAT_ID` | – | Private channel for `/sublink` Stars subscription invites |
-| `BUTTON_EMOJI_ID` | – | Custom emoji id shown on main menu buttons |
-
-See `.env.example` for the same list as a template.
-
-## Bot UI
-
-- **`/start`** opens one panel: styled primary/green buttons, custom-emoji
-  icon support, Mini App + add-to-group + support buttons. Fiona's
-  signature `⏳ Loading… → ⚡ Connecting… → 🚀 Ready!` flash plays first.
-- **Navigation edits in place** (`nav:*` callbacks) — collection, wallet,
-  shop, market, auctions, top, premium, help — no message flooding.
-- **Spawn cards** carry rarity + series hints and a 💡 Hint button that
-  answers only the tapper (ephemeral when the Bot API allows, alert
-  fallback otherwise).
-- **Mini App** (`/app/`) mirrors the bot: home stats, searchable album with
-  rarity gradients, shop purchases, market/auctions, leaderboards — all in
-  Telegram theme variables.
-
-## Commands
-
-Full reference: [COMMANDS.md](COMMANDS.md). The short version:
-`/collection /daily /spin /shop /market /auction /gift /pay /trade /premium /check /nguess /hclaim /top`
-plus staff (`/addchar /spawn /chance /ban /warn /lock`) and owner
-(`/owner /gencode /broadcast /export`) toolsets.
-
-## Data & backups
-
-Everything is in D1 — no files on disk. Owner exports the whole game state
-as JSON anytime with `/export` in the bot's DM, and Cloudflare can dump the
-database with `wrangler d1 export fiona-waifu`. Auction settlement runs on
-the Worker Cron Trigger every 5 minutes; stale FSM states and processed
-update ids are pruned there too (webhook redeliveries are deduplicated by
-update id, Stars charges by payment charge id).
-
-## Develop & test
-
-```bash
-npm test              # 39 tests: rules, services, bot e2e (fake Telegram), Mini App auth, worker guards
-npm run typecheck
-```
-
-Layout:
-
-```
-src/index.ts          Worker: /webhook, /setup, /health, /api, cron
-src/bot.ts            grammY wiring, identity/spawn/catch middleware
-src/services.ts       ALL game logic (store-only, deterministic)
-src/game.ts           Pure rules: rarities, economy math, hints
-src/store/            Store contract + D1 & in-memory implementations
-src/handlers/         panels · play · economy · trade · staff · owner · premium
-src/webapp.ts         Mini App initData verification + JSON API
-public/app/           Mini App static UI
-migrations/           D1 schema
-tests/                vitest suites
-```
+v3.0.0 — rewritten for Telegram's official Serverless (`tgcloud`); renamed to
+**Summon Bot**; rich messages; premium emoji with fallback; jackpot, set
+bonuses, album value, referrals. The previous Cloudflare Workers build
+(grammY + D1) was replaced — Telegram Serverless is the target platform.

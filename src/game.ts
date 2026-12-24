@@ -61,6 +61,8 @@ export const MIN_LISTING_PRICE = 100;
 export const MAX_LISTING_PRICE = 1_000_000_000_000;
 export const AUCTION_DURATION = 24 * 60 * 60;
 export const ANTI_SNIPE_SECONDS = 120;
+export const JACKPOT_ENTRY = 1_000;
+export const SET_BONUS_PER_CHARACTER = 2_500;
 
 const STREAK_BONUS: readonly (readonly [number, number])[] = [
   [30, 15_000],

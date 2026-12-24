@@ -10,3 +10,6 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Telegram Serverless CLI state (contains the CLI token - never commit)
+.tgcloud/

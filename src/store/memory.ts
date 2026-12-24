@@ -176,9 +176,12 @@ export class MemoryStore implements Store {
   }
   async getWeights(chatId: number): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
-    for (const [key, w] of this.weights) {
-      const [chat, rarity] = key.split(":");
-      if (Number(chat) === chatId || chat === "0") out[rarity] = w;
+    // Global (chat 0) first, per-chat overrides second — order-independent.
+    for (const wanted of [0, chatId]) {
+      for (const [key, w] of this.weights) {
+        const [chat, rarity] = key.split(":");
+        if (Number(chat) === wanted) out[rarity] = w;
+      }
     }
     return out;
   }

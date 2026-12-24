@@ -1,26 +1,23 @@
 {
-  "name": "fiona-waifu-serverless",
-  "version": "2.0.0",
+  "name": "summon-bot",
+  "version": "3.0.0",
   "private": true,
-  "description": "Fiona waifu collector — a fully serverless Telegram bot (Cloudflare Workers + grammY + D1). No server, no polling, no background process.",
+  "description": "Summon Bot \u2014 waifu collector running entirely on Telegram's official Serverless (tgcloud). No servers, no polling.",
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:migrate:local": "wrangler d1 migrations apply fiona-waifu --local",
-    "db:migrate:remote": "wrangler d1 migrations apply fiona-waifu --remote",
-    "typecheck": "tsc --noEmit",
+    "deploy": "tgcloud push",
+    "migrate": "tgcloud migrate",
+    "status": "tgcloud status",
+    "diff": "tgcloud diff",
+    "webhook": "tgcloud webhook sync",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "grammy": "^1.35.0"
-  },
+  "dependencies": {},
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20241205.0",
     "@types/node": "^26.6.12",
     "typescript": "^5.7.0",
     "vitest": "^2.1.0",
-    "wrangler": "^3.99.0"
+    "@tgcloud/cli": "^0.3.0"
   }
 }

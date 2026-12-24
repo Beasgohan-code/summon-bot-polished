@@ -18,9 +18,16 @@ export const RARITIES: readonly Rarity[] = [
   { key: "mythic", label: "Mythic Edition", emoji: "🛸", price: 150_000, weight: 4, shop: true },
   { key: "valentine", label: "Valentine Edition", emoji: "💝", price: 250_000, weight: 1, shop: false },
   { key: "summer", label: "Summer Edition", emoji: "🏖️", price: 250_000, weight: 1, shop: false },
+  { key: "rainy", label: "Rainy Edition", emoji: "🌧️", price: 120_000, weight: 3, shop: false },
   { key: "halloween", label: "Halloween Edition", emoji: "🎃", price: 350_000, weight: 1, shop: false },
   { key: "christmas", label: "Christmas Edition", emoji: "🎄", price: 350_000, weight: 1, shop: false },
+  { key: "winter", label: "Winter Edition", emoji: "❄️", price: 175_000, weight: 2, shop: false },
+  { key: "newyear", label: "New Year Edition", emoji: "🎇", price: 200_000, weight: 2, shop: false },
+  { key: "festival", label: "Festival Edition", emoji: "🎍", price: 225_000, weight: 1, shop: false },
+  { key: "amv", label: "AMV Edition", emoji: "🎥", price: 275_000, weight: 1, shop: false },
+  { key: "ecchi", label: "Ecchi", emoji: "🔞", price: 300_000, weight: 1, shop: false },
   { key: "celestial", label: "Celestial Edition", emoji: "🌌", price: 1_000_000, weight: 1, shop: false },
+  { key: "luxury", label: "Luxury Edition", emoji: "💎", price: 600_000, weight: 1, shop: false },
   { key: "limited", label: "Limited Edition", emoji: "🔮", price: 2_000_000, weight: 1, shop: false },
 ];
 
@@ -39,10 +46,37 @@ export interface PremiumTier {
 }
 
 export const PREMIUM_TIERS: readonly PremiumTier[] = [
-  { key: "silver", label: "Silver", emoji: "🥈", stars: 60, days: 30, perks: "Premium badge · shop −10%" },
-  { key: "gold", label: "Gold", emoji: "🥇", stars: 120, days: 30, perks: "Silver perks · auction priority alerts" },
-  { key: "diamond", label: "Diamond", emoji: "💎", stars: 240, days: 30, perks: "Gold perks · exclusive diamond frame in Mini App" },
+  { key: "silver", label: "Silver", emoji: "🥈", stars: 60, days: 30, perks: "Free market items · 2× daily claims · high-rarity claims · +10% spin/weekly coins" },
+  { key: "gold", label: "Gold", emoji: "🥇", stars: 120, days: 30, perks: "Free market items · 3× daily claims · high-rarity claims · +25% spin/weekly coins" },
+  { key: "diamond", label: "Diamond", emoji: "💎", stars: 240, days: 30, perks: "Free market items · 4× daily claims · high-rarity claims · +50% spin/weekly coins" },
 ];
+
+/** Fiona premium tier tunables: daily-claim quota, high-rarity odds boost,
+ *  spin/weekly coin boost. Legacy tierless premium counts as Gold. */
+export const TIER_PERKS: Record<string, { claims: number; odds: number; coinBoost: number }> = {
+  silver: { claims: 2, odds: 2.0, coinBoost: 0.10 },
+  gold: { claims: 3, odds: 3.0, coinBoost: 0.25 },
+  diamond: { claims: 4, odds: 4.0, coinBoost: 0.50 },
+};
+export const TIER_RANK: Record<string, number> = { silver: 1, gold: 2, diamond: 3 };
+export const HIGH_RARITY_KEYS: readonly string[] = [
+  "legendary", "mythic", "celestial", "luxury", "limited", "special",
+];
+
+export function tierOf(premiumTier: string, premiumUntil: number, moment: number): string | null {
+  if (premiumUntil <= moment) return null;
+  const key = (premiumTier ?? "").toLowerCase();
+  return TIER_PERKS[key] ? key : "gold";
+}
+export function tierClaims(tier: string | null): number {
+  return tier ? (TIER_PERKS[tier]?.claims ?? 1) : 1;
+}
+export function tierOddsBoost(tier: string | null): number {
+  return tier ? (TIER_PERKS[tier]?.odds ?? 1) : 1;
+}
+export function tierCoinMultiplier(tier: string | null): number {
+  return tier ? 1 + (TIER_PERKS[tier]?.coinBoost ?? 0) : 1;
+}
 export const PREMIUM_TIER_BY_KEY: Record<string, PremiumTier> = Object.fromEntries(
   PREMIUM_TIERS.map((t) => [t.key, t]),
 );
@@ -61,7 +95,27 @@ export const MIN_LISTING_PRICE = 100;
 export const MAX_LISTING_PRICE = 1_000_000_000_000;
 export const AUCTION_DURATION = 24 * 60 * 60;
 export const ANTI_SNIPE_SECONDS = 120;
-export const JACKPOT_ENTRY = 1_000;
+export const JACKPOT_DAILY_LIMIT = 2;
+export const JACKPOT_REWARD = 2_000;
+export const JACKPOT_MIN_SCORE = 16;
+export const JACKPOT_MULTIPLIER = 5;
+export const WEEKLY_REWARD = 2_000;
+export const BIO_BONUS_STARS = 8;
+export const BIO_BONUS_COINS = 20_000;
+export const EXCHANGE_RATE = 1_000; // coins per star
+export const EXCHANGE_MIN_STARS = 100;
+export const REFERRAL_STARS = 25;
+export const REFERRAL_COINS = 1_000;
+export const CATCH_REWARD = 40;
+export const DUPLICATE_SELL_RATIO = 0.10; // Fiona /sell duplicate refund
+export const MAGNET_BONUS = 2_000;
+export const LUCKY_BONUS_COINS = 50;
+export const XP_MULTIPLIER = 2;
+export const WISHLIST_CAP = 20;
+export const PIN_CAP = 10;
+export const BOMB_COOLDOWN = 24 * 60 * 60;
+export const STEAL_COOLDOWN = 60 * 60;
+export const ITEM_TTL = 24 * 60 * 60;
 export const SET_BONUS_PER_CHARACTER = 2_500;
 
 const STREAK_BONUS: readonly (readonly [number, number])[] = [
@@ -115,6 +169,13 @@ export function rarityFromText(value: string): Rarity | null {
     halloween: "halloween", halloweenetition: "halloween", halloweenetion: "halloween",
     christmas: "christmas", christmasedition: "christmas",
     celestial: "celestial", celestialedition: "celestial",
+    rainy: "rainy", rainyedition: "rainy",
+    winter: "winter", winteredition: "winter",
+    newyear: "newyear", newyearedition: "newyear",
+    festival: "festival", festivaledition: "festival",
+    amv: "amv", amvedition: "amv",
+    ecchi: "ecchi",
+    luxury: "luxury", luxuryedition: "luxury",
     limited: "limited", limitededition: "limited",
   };
   const found = aliases[key];
@@ -177,6 +238,21 @@ export function nextStreak(previousClaimAt: number, currentStreak: number, momen
   return 1;
 }
 
+export const SPIN_REWARDS: readonly number[] = [50, 100, 250, 500, 1_000, 2_500];
+export const SPIN_WEIGHTS: readonly number[] = [35, 30, 18, 10, 5, 2];
+
+/** Fiona daily spin: weighted reward, then premium coin multiplier applies. */
+export function pickSpinReward(rng: () => number = Math.random): number {
+  const total = SPIN_WEIGHTS.reduce((a, b) => a + b, 0);
+  let roll = rng() * total;
+  for (let i = 0; i < SPIN_REWARDS.length; i += 1) {
+    roll -= SPIN_WEIGHTS[i];
+    if (roll < 0) return SPIN_REWARDS[i];
+  }
+  return SPIN_REWARDS[SPIN_REWARDS.length - 1];
+}
+
+/** @deprecated Fiona replaced the dice spin; kept for old tests/imports. */
 export function spinReward(diceValue: number): { reward: number; lucky: boolean } {
   const value = Math.min(6, Math.max(1, Math.floor(diceValue) || 1));
   let reward = 100 + (value - 1) * 180;
@@ -274,4 +350,43 @@ export function escapeHtml(value: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+}
+
+// ---------------------------------------------------------------- market items
+
+export interface MarketItem {
+  key: string;
+  name: string;
+  cost: number;
+  max: number;
+  uses: number;
+  desc: string;
+}
+
+export const MARKET_ITEMS: readonly MarketItem[] = [
+  { key: "bomb", name: "💣 Bomb", cost: 100_000, max: 1, uses: 1, desc: "Steal a random character from someone's collection" },
+  { key: "lucky", name: "🎟️ Lucky Ticket", cost: 15_000, max: 5, uses: 5, desc: "Double the copies caught with /guess (+50 coins each)" },
+  { key: "skip", name: "⏰ Skip Ticket", cost: 25_000, max: 10, uses: 10, desc: "Refresh /daily cooldown or load a shield" },
+  { key: "magnet", name: "💰 Coin Magnet", cost: 10_000, max: 5, uses: 5, desc: "+2,000 bonus coins on your next /daily" },
+  { key: "sshield", name: "🔒 Steal Shield", cost: 8_000, max: 5, uses: 1, desc: "Blocks an incoming /steal" },
+  { key: "bshield", name: "🛡️ Bomb Shield", cost: 9_000, max: 3, uses: 1, desc: "Blocks an incoming /bomb" },
+  { key: "xp", name: "⚡ XP Boost", cost: 12_000, max: 5, uses: 5, desc: "2× coin reward on your next catches" },
+];
+export const MARKET_ITEM_BY_KEY: Record<string, MarketItem> = Object.fromEntries(
+  MARKET_ITEMS.map((i) => [i.key, i]),
+);
+
+/** Fiona steal tiers: (min, max) coins for a target balance. */
+export function stealRange(balance: number): readonly [number, number] {
+  const b = Math.max(0, Math.floor(balance) || 0);
+  if (b < 1_000) return [Math.floor(b * 0.2), Math.floor(b * 0.7)];
+  if (b < 100_000) return [Math.floor(b * 0.1), Math.floor(b * 0.3)];
+  if (b < 1_000_000) return [Math.floor(b * 0.05), Math.floor(b * 0.2)];
+  return [1_000, 50_000];
+}
+
+/** Duplicate-sale refund: 10% of rarity price (Fiona /sell). */
+export function duplicateSellValue(rarityKey: string): number {
+  const rarity = RARITY_BY_KEY[rarityKey];
+  return rarity ? Math.max(1, Math.floor(rarity.price * DUPLICATE_SELL_RATIO)) : 0;
 }

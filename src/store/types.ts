@@ -155,6 +155,7 @@ export interface Store {
   markUpdate(updateId: number): Promise<boolean>;
   metaGet(key: string): Promise<string | null>;
   metaSet(key: string, value: string): Promise<void>;
+  metaList(prefix: string): Promise<{ key: string; value: string }[]>;
 
   getUser(id: number): Promise<User | null>;
   getUserByUsername(username: string): Promise<User | null>;
@@ -179,6 +180,8 @@ export interface Store {
   listCharacters(): Promise<Character[]>;
   patchCharacter(id: number, patch: Partial<Character>): Promise<Character | null>;
   deleteCharacter(id: number): Promise<void>;
+  /** Fiona /kill f + /removeall: wipe every gameplay row owned by a user. */
+  deleteUserFull(userId: number): Promise<void>;
   countCharacters(): Promise<number>;
 
   addCard(c: Omit<Card, "id">): Promise<Card>;

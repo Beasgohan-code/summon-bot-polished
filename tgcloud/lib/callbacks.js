@@ -3,19 +3,21 @@
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, say, sendTextSafe, badgeLine, now, isOwner } from './core.js';
 import {
-  ACHIEVEMENTS, PREMIUM_TIER_BY_KEY, RARITY_BY_KEY, formatCoins, premiumActive,
+  ACHIEVEMENTS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, MARKET_ITEMS, PREMIUM_TIER_BY_KEY,
+  RARITY_BY_KEY, formatCoins, premiumActive,
 } from './game.js';
 import {
-  buyHint, buyShop, cancelAuction, claimDaily, claimQuest, markSpin, respondTrade,
-  rollQuestDay, sellAllDuplicates, sellCard, setFavorite, syncAchievements, grantPremium,
+  bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest,
+  exchangeStars, getStars, respondTrade, rollQuestDay, sellAllDuplicates, sellCard,
+  setFavorite, syncAchievements, grantPremium,
 } from './services.js';
 import {
   HELP_HOME, HELP_TOPICS, backKeyboard, esc, helpKeyboard, homeKeyboard, homeText,
   premiumKeyboard, premiumText, profileText, questKeyboard, rarityFilterKeyboard,
-  rarityLabel, shopKeyboard, walletKeyboard, walletText,
+  rarityLabel, shopKeyboard, tourKeyboard, tourText, walletKeyboard, walletText,
 } from './ui.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
-import { renderAuctionsPanel, renderCollectionPanel, renderMarketPanel, renderOwnerPanel, topText, doBuyListing, doPlaceBid } from './panels.js';
+import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderMarketPanel, renderOwnerPanel, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername } from './core.js';
 
 export async function handleCallback(callback, ctx) {
@@ -58,20 +60,9 @@ export async function handleCallback(callback, ctx) {
           break;
         }
         case 'spin': {
-          const fresh = (await freshUser(user)) ?? user;
-          if (fresh.lastSpin > 0 && t - fresh.lastSpin < 24 * 60 * 60) {
-            await toast(callback, '🎲 Spin already used today.', true);
-            break;
-          }
-          let diceValue = 6;
-          try {
-            const dice = await api.sendDice({ chat_id: chatId, emoji: '🎲' });
-            diceValue = dice.dice?.value ?? 6;
-          } catch { diceValue = 1 + Math.floor(Math.random() * 6); }
-          const result = await markSpin(store, fresh, diceValue, t);
-          if (result.status === 'ok') {
-            await showPanel(callback, chatId, `🎲 You rolled a <b>${diceValue}</b>${result.lucky ? ' — lucky six! 🍀' : ''}\n+<b>${formatCoins(result.reward)}</b> 🪙 · Balance ${formatCoins(result.balance)}`, walletKeyboard());
-          }
+          const result = await performSpin(user);
+          if (result.wait) { await toast(callback, '🎲 Spin already used today.', true); break; }
+          await showPanel(callback, chatId, result.text, walletKeyboard());
           break;
         }
         case 'quests': {
@@ -94,10 +85,16 @@ export async function handleCallback(callback, ctx) {
         case 'shop': {
           const fresh = (await freshUser(user)) ?? user;
           const premium = premiumActive(fresh.premiumUntil, t);
-          await showPanel(callback, chatId, `<blockquote><b>🛍️ Shop</b></blockquote>Balance ${formatCoins(fresh.balance)}🪙${premium ? ' · 👑 premium −10%' : ''}\nPick a rarity — you'll receive a random character of it.`, shopKeyboard(premium));
+          const available = new Set((await store.listCharacters()).map((c) => c.rarity));
+          await showPanel(callback, chatId, `<blockquote><b>🛍️ Shop</b></blockquote>Balance ${formatCoins(fresh.balance)}🪙${premium ? ' · 👑 premium −10%' : ''}\nPick a rarity — you'll receive a random character of it.`, shopKeyboard(premium, available));
           break;
         }
         case 'market': {
+          const panel = await renderGearPanel(user);
+          await showPanel(callback, chatId, panel.text, panel.keyboard);
+          break;
+        }
+        case 'plist': {
           const panel = await renderMarketPanel();
           await showPanel(callback, chatId, panel.text, panel.keyboard);
           break;
@@ -312,6 +309,82 @@ export async function handleCallback(callback, ctx) {
       } else {
         await toast(callback, `Can't respond (${result.status}).`, true);
       }
+      return;
+    }
+    if (data.startsWith('tour:')) {
+      if (!user) return;
+      if (data === 'tour:close') {
+        await showPanel(callback, chatId, '🎓 Tour finished! Chat in a group to spawn characters, then /collection shows your album. Good hunting! 🎴', backKeyboard('nav:home'));
+        return;
+      }
+      const idx = Number(data.slice('tour:step:'.length));
+      if (Number.isInteger(idx)) await showPanel(callback, chatId, tourText(idx), tourKeyboard(idx));
+      return;
+    }
+    if (data.startsWith('mkt:gear:')) {
+      if (!user) return;
+      const key = data.slice('mkt:gear:'.length);
+      const item = MARKET_ITEMS.find((m) => m.key === key);
+      if (!item) { await toast(callback, 'Unknown item.', true); return; }
+      const result = await buyItem(store, user, key, t);
+      if (result.status === 'ok') await toast(callback, `Bought ${item.name} · −${formatCoins(result.cost)}🪙`);
+      else if (result.status === 'cap') await toast(callback, `Inventory full for ${item.name} — use it up first.`, true);
+      else if (result.status === 'poor') await toast(callback, 'Not enough coins.', true);
+      else await toast(callback, 'Could not buy that item.', true);
+      const panel = await renderGearPanel((await freshUser(user)) ?? user);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
+      return;
+    }
+    if (data === 'mkt:inv') {
+      if (!user) return;
+      const panel = await renderInventoryPanel((await freshUser(user)) ?? user);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
+      return;
+    }
+    if (data === 'mkt:back') {
+      if (!user) return;
+      const panel = await renderGearPanel((await freshUser(user)) ?? user);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
+      return;
+    }
+    if (data === 'wallet:exchange') {
+      if (!user) return;
+      const stars = await getStars(store, user.id);
+      await showPanel(callback, chatId, `💱 <b>Stars wallet</b>\n⭐ Balance: <b>${stars}</b> · 1⭐ = ${formatCoins(EXCHANGE_RATE)}🪙 · minimum ${EXCHANGE_MIN_STARS}⭐\n\nTap below for a quick ${EXCHANGE_MIN_STARS}⭐ exchange, or use <code>/exchange &lt;stars&gt;</code>.`, {
+        inline_keyboard: [
+          [{ text: `💱 Exchange ${EXCHANGE_MIN_STARS}⭐`, callback_data: 'wallet:doexchange', style: 'success' }],
+          [{ text: '💰 Wallet', callback_data: 'nav:wallet' }],
+        ],
+      });
+      return;
+    }
+    if (data === 'wallet:doexchange') {
+      if (!user) return;
+      const result = await exchangeStars(store, user, EXCHANGE_MIN_STARS);
+      if (result.status === 'ok') await toast(callback, `Exchanged ${EXCHANGE_MIN_STARS}⭐ · +${formatCoins(result.coins)}🪙`);
+      else if (result.status === 'poor') await toast(callback, `Not enough stars (min ${EXCHANGE_MIN_STARS}⭐). Earn via /referrals and /bio.`, true);
+      else await toast(callback, 'Exchange failed.', true);
+      const fresh = (await freshUser(user)) ?? user;
+      await showPanel(callback, chatId, walletText(fresh, t), walletKeyboard());
+      return;
+    }
+    if (data === 'wallet:bio') {
+      if (!user) return;
+      const done = await bioBonusClaimed(store, user.id);
+      await showPanel(callback, chatId, done
+        ? '💫 Bio bonus already claimed — thanks for repping Summon Bot!'
+        : '💫 Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.',
+        backKeyboard('nav:wallet'));
+      return;
+    }
+    if (data.startsWith('removeall:confirm:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      const targetId = Number(data.slice('removeall:confirm:'.length));
+      if (!Number.isInteger(targetId)) { await toast(callback, 'Invalid user id.', true); return; }
+      await store.deleteUserFull(targetId);
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await toast(callback, `🧹 Deleted all data for user ${targetId}.`);
       return;
     }
     if (data === 'sellall:confirm') {

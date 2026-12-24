@@ -179,9 +179,26 @@ export async function audit(title, body) {
   } catch { /* log channel unreachable — never break the user flow */ }
 }
 
-/** Fiona's signature flash without timers (tgcloud has no setTimeout): a
- *  single ⏳ probe edited straight to the result by the caller is enough.
- *  Kept as a cheap animated touch: send, then let the real reply replace it. */
+/** Summon's signature flash without timers (tgcloud has no setTimeout):
+ *  ⏳ → ⚡ → 🚀 as three rapid edits (Fiona's loading_animation, cosmetic),
+ *  then the caller replaces it with the real answer and deletes the probe. */
+export async function loadingSequence(chatId) {
+  try {
+    const sent = await api.sendMessage({ chat_id: chatId, text: '⏳ <b>Loading…</b>', ...HTML_OPTS });
+    await api.editMessageText({ chat_id: chatId, message_id: sent.message_id, text: '⚡ <b>Connecting…</b>', ...HTML_OPTS }).catch(() => undefined);
+    await api.editMessageText({ chat_id: chatId, message_id: sent.message_id, text: '🚀 <b>Ready!</b>', ...HTML_OPTS }).catch(() => undefined);
+    return sent;
+  } catch { return null; }
+}
+
+/** Per-user collection language (Fiona /wlang), stored in meta. */
+export async function getUserLang(userId) {
+  const raw = await store.metaGet(`lang:${userId}`).catch(() => null);
+  return raw || null;
+}
+export async function setUserLang(userId, lang) {
+  await store.metaSet(`lang:${userId}`, lang);
+}
 export async function loadingFlash(chatId) {
   try {
     const sent = await api.sendMessage({ chat_id: chatId, text: '⏳ <b>Summoning…</b>', ...HTML_OPTS });

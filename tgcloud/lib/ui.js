@@ -53,6 +53,7 @@ export function homeKeyboard({ lang, botUsername, privateChat, supportUrl, webap
     btn(`${em('crown', '👑')} ${t(lang, 'premium')}`, 'nav:premium', { style: 'success' }),
     btn(`❓ ${t(lang, 'help')}`, 'nav:help'),
   ]);
+  rows.push([btn('🎓 Take the tour', 'tour:step:0')]);
   const tail = [];
   if (botUsername) tail.push(urlBtn('➕ Add me to a group', `https://t.me/${botUsername}?startgroup=true`));
   if (supportUrl) tail.push(urlBtn('💬 Support', supportUrl));
@@ -65,6 +66,7 @@ export function walletKeyboard() {
   return { inline_keyboard: [
     [btn('📅 Daily', 'nav:daily', { style: 'primary' }), btn('🎲 Spin', 'nav:spin')],
     [btn('🎯 Quests', 'nav:quests'), btn('🏅 Badges', 'nav:badges')],
+    [btn('💱 Exchange stars', 'wallet:exchange'), btn('💫 Bio bonus', 'wallet:bio')],
     [btn('🏠 Home', 'nav:home')],
   ] };
 }
@@ -89,21 +91,25 @@ Chat in a group until a character spawns, then type its exact name to catch it. 
 export const HELP_TOPICS = {
   play: `<blockquote><b>🎴 Playing</b></blockquote>
 <blockquote expandable><code>/collection</code> <code>/harem</code> — your album (grouped by series)
-<code>/fav</code> — favourite a card · <code>/hmode</code> — rarity filter
+<code>/fav</code> — favourite a card · <code>/pincharacter</code> <code>/pinlist</code> — showcase pins (max 10)
+<code>/hmode</code> — rarity filter · <code>/tour</code> — guided tour
 <code>/profile</code> — your card · <code>/check</code> — look up a character
 <code>/summon</code> <code>/guess</code> — catch by name without chatting
 <code>/checkspawn</code> — what's alive right now
-<code>/hclaim</code> — one free claim every 24h
+<code>/hclaim</code> — free claim (daily quota; 👑 premium draws high rarities)
 <code>/nguess</code> — picture-name quiz for coins
 <code>/sets</code> — series progress + set bonuses · <code>/value</code> — album value</blockquote>`,
   trade: `<blockquote><b>💰 Economy &amp; trading</b></blockquote>
 <blockquote expandable><code>/balance</code> · <code>/daily</code> · <code>/spin</code> · <code>/streak</code>
-<code>/quests</code> · <code>/achievements</code> · <code>/top</code>
+<code>/quests</code> · <code>/achievements</code> · <code>/top</code> · <code>/weekly</code> — weekly payout
 <code>/shop</code> — buy by rarity (Premium −10%)
-<code>/market</code> buy · <code>/sell &lt;card id&gt;</code> · <code>/sellall</code> duplicates
+<code>/market</code> — gear shop (bombs, shields, tickets) · <code>/inv</code> — your gear
+<code>/marketlist</code> — player listings · <code>/sell &lt;name|id&gt;</code> — spare copy at 10% · <code>/sellall</code> — all duplicates
+<code>/bomb</code> <code>/steal</code> <code>/skipticket</code> — gear warfare (reply to a user)
 <code>/auction</code> · <code>/bid</code> · <code>/mybids</code> · <code>/cancelauction</code>
 <code>/gift</code> · <code>/pay</code> · <code>/trade</code> · <code>/redeem</code>
-<code>/jackpot</code> — 1,000🪙 ticket, winner takes the pot
+<code>/jackpot</code> — dice game: 16+ wins 2,000🪙 (2 plays/day)
+<code>/exchange</code> — Stars → coins · <code>/bio</code> — bio bonus · <code>/referrals</code> — +25⭐ &amp; 1,000🪙
 <code>/premium</code> — Silver/Gold/Diamond with Telegram Stars</blockquote>`,
   staff: `<blockquote><b>🛡️ Group staff</b></blockquote>
 <blockquote expandable>Admins, sudo and the owner can:
@@ -111,7 +117,10 @@ export const HELP_TOPICS = {
 <code>/spawn</code> · <code>/checkspawn</code> · <code>/chance</code> · <code>/setspawn</code>
 <code>/ban</code> <code>/unban</code> <code>/warn</code> <code>/warns</code> <code>/kick</code> <code>/mute</code> <code>/pin</code> <code>/purge</code> <code>/lock</code>
 <code>/setwelcome</code> · <code>/tagall</code> · <code>/ginfo</code>
-Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/export</code> <code>/addsudo</code> · <code>/setemoji</code></blockquote>`,
+<code>/kill c|b|f</code> (reply) · <code>/ctime</code> · <code>/chance</code>
+Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/export</code> <code>/addsudo</code> · <code>/setemoji</code>
+<code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
+<code>/backup</code> <code>/backupstatus</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
 };
 
 export function collectionKeyboard(page, pages, filter) {
@@ -137,8 +146,9 @@ export function rarityFilterKeyboard(current) {
   return { inline_keyboard: rows };
 }
 
-export function shopKeyboard(premium) {
-  const rows = SHOP_RARITIES.map((r) => {
+export function shopKeyboard(premium, availableKeys) {
+  const visible = availableKeys ? SHOP_RARITIES.filter((r) => availableKeys.has(r.key)) : SHOP_RARITIES;
+  const rows = visible.map((r) => {
     const price = shopPrice(r.key, premium);
     return [btn(`${r.emoji} ${r.label} · ${formatCoins(price)}🪙`, `shop:buy:${r.key}`, { style: 'primary' })];
   });
@@ -269,4 +279,39 @@ Your waifu collection lives here. Catch characters in groups, grow your album, t
   }
   return `<blockquote><b>✨ Summon Bot</b> · hi ${name}!</blockquote>
 Chat here until a character spawns, then type its exact name to catch it. Use the buttons below or <code>/help</code>.`;
+}
+
+export const TOUR_STEPS = [
+  {
+    title: '👋 Welcome to Summon Bot!',
+    body: 'Chat in any group where I live. Every ~100 messages a character spawns — type its exact name in chat to catch it. First correct guess wins the card (and a 40-coin reward).',
+  },
+  {
+    title: '🎒 Build your album',
+    body: 'Use /collection (or /harem) to view your cards grouped by series. /fav pins a favourite, /pincharacter pins up to 10 showcase characters, /sets tracks series completion bonuses, and /value shows what your album is worth.',
+  },
+  {
+    title: '💰 Earn & spend',
+    body: '/daily + /spin keep your purse full, /weekly pays every week. Spend in /shop, flip cards on the player listings (/marketlist), auction them (/auction), or gear up in /market with bombs, shields and tickets. Premium members shop free and claim up to 4× a day.',
+  },
+  {
+    title: '🎁 Free stuff',
+    body: '/hclaim gives free characters every day (premium draws high rarities only). /quests, /achievements and /jackpot dice pay extra. Invite friends with /referrals (+25⭐ and 1,000 coins each) and put me in your bio for /bio rewards.',
+  },
+];
+
+export function tourKeyboard(index) {
+  const rows = [];
+  const nav = [];
+  if (index > 0) nav.push(btn('⬅️ Back', `tour:step:${index - 1}`));
+  if (index < TOUR_STEPS.length - 1) nav.push(btn('Next ➡️', `tour:step:${index + 1}`, { style: 'primary' }));
+  if (index === TOUR_STEPS.length - 1) nav.push(btn('🎴 Start collecting', 'tour:close', { style: 'success' }));
+  if (nav.length) rows.push(nav);
+  rows.push([btn('Close tour', 'tour:close')]);
+  return { inline_keyboard: rows };
+}
+
+export function tourText(index) {
+  const step = TOUR_STEPS[Math.min(Math.max(0, index), TOUR_STEPS.length - 1)];
+  return `<blockquote><b>${step.title}</b></blockquote>\n${step.body}\n\n<i>Step ${index + 1}/${TOUR_STEPS.length}</i>`;
 }

@@ -106,14 +106,22 @@ Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) �
 
 ## Game summary
 
-11 rarities (common 15k … limited 2M), 39 seeded characters across 10 series,
-chat spawns every ~100 messages (type the exact name to catch), daily/streaks,
-dice spin, quests, badges, shop (Premium −10%), player market, escrowed
-auctions with anti-snipe, gifts, card trades, wishlist alerts, `/hclaim` free
-claims, `/nguess` quiz, series **set bonuses** (`/sets`), album **value**
-(`/value`), a coin **jackpot** (`/jackpot`), referrals, redeem `SUMMON-…`
+18 rarities (common 15k … limited 2M), 53 seeded characters across 10 series,
+chat spawns every ~100 messages — text, photos, stickers, videos and GIFs all
+count (type the exact name to catch; catch pays +40🪙), daily/streaks, weighted
+`/spin`, weekly payouts, quests, badges, shop (Premium −10%), player market,
+escrowed auctions with anti-snipe, gifts, card trades, wishlist alerts,
+`/hclaim` quota claims with owner-tunable rarity weights (premium draws high
+rarities only), `/nguess` quiz, series **set bonuses** (`/sets`), album
+**value** (`/value`), the dice **jackpot** (`/jackpot roll`: 16+ wins 2,000🪙),
+gear warfare — `/market` bombs/shields/tickets, `/bomb`, `/steal`,
+`/skipticket`, `/inv` — a Stars wallet (`/exchange`, `/bio`, referrals pay
+1,000🪙 + 25⭐), character pins, an onboarding `/tour`, redeem `SUMMON-…`
 codes (legacy `FIONA-…` codes still work), and Stars premium tiers
-(Silver 60⭐ / Gold 120⭐ / Diamond 240⭐ per 30 days).
+(Silver 60⭐ / Gold 120⭐ / Diamond 240⭐ per 30 days) with quota, odds and
+coin-multiplier perks. Owner tooling mirrors the original bot: claim weights,
+group blocklists, `/kill` moderation, `/removeall` resets, sudo lists, and
+daily auto-backups to the owner's DM.
 
 Full command list: [COMMANDS.md](./COMMANDS.md).
 
@@ -125,7 +133,7 @@ compiled counterparts for the tgcloud runtime (regenerate with
 `npx tsc src/game.ts src/services.ts src/seed.ts src/store/types.ts src/i18n.ts --outDir tgcloud/lib --module ESNext --target ES2022 --moduleResolution bundler --skipLibCheck` and fix the `./store/types.js` → `./types.js` import).
 
 ```bash
-npm test          # vitest — game rules + services (30 tests)
+npm test          # vitest — game rules + services (41 tests)
 npx tsc --noEmit  # typecheck the TS engine
 npx tgcloud status
 ```
@@ -140,6 +148,13 @@ npx tgcloud status
 - BotFather owns the webhook: use `tgcloud webhook sync` after adding handlers.
 
 ## History
+
+v3.1.0 — Fiona ("Nyxa") parity pass: all waifu economy systems and owner
+tools from `Beasgohan-code/Fiona` ported onto the tgcloud build (18 rarities,
+gear market, dice jackpot, quota hclaim, Stars wallet, pins, blocklists,
+scheduled backups, `/kill`, `/removeall`). The Fiona music half (MTProto
+voice-chat streaming) cannot run on the Bot API Serverless runtime and is the
+only part intentionally left out.
 
 v3.0.0 — rewritten for Telegram's official Serverless (`tgcloud`); renamed to
 **Summon Bot**; rich messages; premium emoji with fallback; jackpot, set

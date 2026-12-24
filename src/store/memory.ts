@@ -50,6 +50,12 @@ export class MemoryStore implements Store {
   async metaSet(key: string, value: string): Promise<void> {
     this.meta.set(key, value);
   }
+  async metaList(prefix: string): Promise<{ key: string; value: string }[]> {
+    return [...this.meta.entries()]
+      .filter(([k]) => k.startsWith(prefix))
+      .map(([key, value]) => ({ key, value }))
+      .sort((a, b) => a.key.localeCompare(b.key));
+  }
   async getUser(id: number): Promise<User | null> {
     return clone(this.users.get(id) ?? null);
   }
@@ -138,6 +144,32 @@ export class MemoryStore implements Store {
   async deleteCharacter(id: number): Promise<void> {
     this.characters.delete(id);
     for (const [cardId, card] of this.cards) if (card.characterId === id) this.cards.delete(cardId);
+  }
+  async deleteUserFull(userId: number): Promise<void> {
+    const myCards = new Set([...this.cards.values()].filter((c) => c.userId === userId).map((c) => c.id));
+    for (const [id, l] of this.listings) if (l.sellerId === userId || myCards.has(l.cardId)) this.listings.delete(id);
+    for (const [id, a] of this.auctions) if (a.sellerId === userId || a.bidderId === userId || myCards.has(a.cardId)) this.auctions.delete(id);
+    for (const [id, tr] of this.trades) if (tr.fromUser === userId || tr.toUser === userId) this.trades.delete(id);
+    for (const id of myCards) this.cards.delete(id);
+    this.wishlist.delete(String(userId));
+    for (const k of [...this.achievements.keys()]) if (k.startsWith(`${userId}:`)) this.achievements.delete(k);
+    for (const k of [...this.codeUses]) if (k.endsWith(`:${userId}`)) this.codeUses.delete(k);
+    for (const [pid, q] of this.quizzes) if (q.userId === userId) this.quizzes.delete(pid);
+    this.sudos.delete(userId);
+    for (const k of [...this.members.keys()]) if (k.endsWith(`:${userId}`)) this.members.delete(k);
+    for (const k of [...this.states.keys()]) if (k.startsWith(`${userId}:`)) this.states.delete(k);
+    this.warnings = this.warnings.filter((w) => w.userId !== userId);
+    this.users.delete(userId);
+    const exact = new Set([
+      `stars:${userId}`, `biobonus:${userId}`, `inv:${userId}`, `pinned:${userId}`,
+      `lang:${userId}`, `weekly:${userId}`, `claimtotal:${userId}`, `ref:${userId}`,
+      `refcount:${userId}`, `cdbomb:${userId}`, `cdsteal:${userId}`,
+    ]);
+    for (const key of [...this.meta.keys()]) {
+      if (exact.has(key) || key.startsWith(`claimday:${userId}:`) || key.startsWith(`jpot:${userId}:`)) {
+        this.meta.delete(key);
+      }
+    }
   }
   async countCharacters(): Promise<number> {
     return this.characters.size;

@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryStore } from "../src/store/memory.js";
 import { ensureSeeded } from "../src/seed.js";
 import {
-  buyHint, buyListing, buyShop, claimDaily, claimQuest, claimSetBonus, collectionValue,
-  createAuction, createListing, drawJackpot, ensureUser, generateCodeValue, getJackpot,
-  giftCard, hclaim, joinJackpot, newCodeRow, noteGroupMessage, payCoins, pickSpawnCharacter,
-  placeBid, proposeTrade, recordReferral, redeemCode, referralCount, respondTrade,
-  sellAllDuplicates, settleDueAuctions, setsProgress, syncAchievements, tryCatch,
+  addStars, bioBonusClaimed, bombTarget, buyHint, buyItem, buyListing, buyShop, claimBioBonus,
+  claimDaily, claimQuest, claimSetBonus, claimWeekly, collectionValue, consumeItem,
+  createAuction, createListing, ensureUser, exchangeStars, generateCodeValue, getClaimWeights,
+  getInventory, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow,
+  noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf,
+  placeBid, proposeTrade, recordReferral, redeemCode, referralCount, respondTrade, rollJackpot,
+  sellAllDuplicates, sellDuplicate, setClaimWeight, settleDueAuctions, setsProgress,
+  stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket,
 } from "../src/services.js";
 import type { Store, User } from "../src/store/types.js";
 
@@ -163,11 +166,15 @@ describe("economy", () => {
     expect((await store.getUser(17))?.balance).toBe(400);
   });
 
-  it("hclaim respects the 24h cooldown", async () => {
+  it("hclaim enforces the daily quota (Fiona)", async () => {
     const user = await makeUser(18, 0);
-    expect((await hclaim(store, user, T0, () => 0)).status).toBe("ok");
+    const first = await hclaim(store, user, T0, () => 0);
+    expect(first.status).toBe("ok");
     const again = await hclaim(store, (await store.getUser(18))!, T0 + 60, () => 0);
-    expect(again.status).toBe("wait");
+    expect(again.status).toBe("quota");
+    // Next UTC day resets the quota.
+    const nextDay = await hclaim(store, (await store.getUser(18))!, T0 + 24 * 3600, () => 0);
+    expect(nextDay.status).toBe("ok");
   });
 });
 
@@ -248,7 +255,7 @@ describe("sets, value, jackpot, referrals", () => {
     const user = await makeUser(77, 0);
     const progress = await setsProgress(store, user.id);
     const river = progress.find((s) => s.series === "River Mile")!;
-    expect(river.total).toBe(4);
+    expect(river.total).toBe(6);
     expect(river.complete).toBe(false);
     const early = await claimSetBonus(store, user, "River Mile", T0);
     expect(early.status).toBe("incomplete");
@@ -259,8 +266,8 @@ describe("sets, value, jackpot, referrals", () => {
     }
     const claimed = await claimSetBonus(store, user, "river mile", T0);
     expect(claimed.status).toBe("ok");
-    if (claimed.status === "ok") expect(claimed.bonus).toBe(4 * 2_500);
-    expect((await store.getUser(user.id))?.balance).toBe(10_000);
+    if (claimed.status === "ok") expect(claimed.bonus).toBe(6 * 2_500);
+    expect((await store.getUser(user.id))?.balance).toBe(15_000);
     expect((await claimSetBonus(store, user, "River Mile", T0)).status).toBe("used");
     expect((await claimSetBonus(store, user, "Nope", T0)).status).toBe("unknown_series");
   });
@@ -273,28 +280,26 @@ describe("sets, value, jackpot, referrals", () => {
     expect(await collectionValue(store, user.id)).toBe(6_000);
   });
 
-  it("runs a jackpot round end to end", async () => {
-    const a = await makeUser(81, 5_000);
-    const b = await makeUser(82, 5_000);
-    expect((await joinJackpot(store, a)).status).toBe("ok");
-    expect((await joinJackpot(store, a)).status).toBe("already");
-    expect((await drawJackpot(store, () => 0)).status).toBe("too_few");
-    expect((await joinJackpot(store, b)).status).toBe("ok");
-    const state = await getJackpot(store);
-    expect(state.pot).toBe(2_000);
-    expect(state.entries).toEqual([81, 82]);
-    const drawn = await drawJackpot(store, () => 0.99);
-    expect(drawn.status).toBe("ok");
-    if (drawn.status === "ok") {
-      expect(drawn.winnerId).toBe(82);
-      expect(drawn.pot).toBe(2_000);
+  it("Fiona dice jackpot: 16+ wins 2000, else 5x score, max 2/day", async () => {
+    const user = await makeUser(81, 0);
+    expect(await jackpotPlaysLeft(store, 81, T0)).toBe(2);
+    const small = await rollJackpot(store, user, [2, 3, 4], T0);
+    expect(small.status).toBe("ok");
+    if (small.status === "ok") {
+      expect(small.score).toBe(9);
+      expect(small.payout).toBe(45);
+      expect(small.jackpot).toBe(false);
+      expect(small.playsLeft).toBe(1);
     }
-    expect((await store.getUser(82))?.balance).toBe(5_000 - 1_000 + 2_000);
-    const next = await getJackpot(store);
-    expect(next.round).toBe(2);
-    expect(next.entries).toEqual([]);
-    const poor = await makeUser(83, 500);
-    expect((await joinJackpot(store, poor)).status).toBe("poor");
+    const big = await rollJackpot(store, (await store.getUser(81))!, [6, 6, 5], T0);
+    expect(big.status).toBe("ok");
+    if (big.status === "ok") {
+      expect(big.payout).toBe(2_000);
+      expect(big.jackpot).toBe(true);
+      expect(big.playsLeft).toBe(0);
+    }
+    expect((await rollJackpot(store, (await store.getUser(81))!, [6, 6, 6], T0)).status).toBe("limit");
+    expect((await store.getUser(81))?.balance).toBe(2_045);
   });
 
   it("credits a referral exactly once per referee", async () => {
@@ -313,5 +318,166 @@ describe("sets, value, jackpot, referrals", () => {
     const result = await redeemCode(store, user, "SUMMON-LEGACY", T0);
     expect(result.status).toBe("ok");
     expect((await store.getUser(95))?.balance).toBe(777);
+  });
+});
+
+describe("Fiona economy systems", () => {
+  it("weekly pays once per week with premium multiplier", async () => {
+    const user = await makeUser(201, 0);
+    const first = await claimWeekly(store, user, T0);
+    expect(first.status).toBe("ok");
+    if (first.status === "ok") expect(first.amount).toBe(2_000);
+    expect((await claimWeekly(store, (await store.getUser(201))!, T0 + 3600)).status).toBe("wait");
+    const premium = await makeUser(202, 0);
+    await grantPremium(store, 202, "diamond", T0);
+    const boosted = await claimWeekly(store, (await store.getUser(202))!, T0);
+    if (boosted.status === "ok") expect(boosted.amount).toBe(3_000);
+  });
+
+  it("stars wallet: bio bonus pays once, exchange converts at 1000/min 100", async () => {
+    const user = await makeUser(203, 0);
+    expect(await bioBonusClaimed(store, 203)).toBe(false);
+    const claimed = await claimBioBonus(store, user, T0);
+    expect(claimed.status).toBe("claimed");
+    expect(await getStars(store, 203)).toBe(8);
+    expect((await store.getUser(203))?.balance).toBe(20_000);
+    expect((await claimBioBonus(store, (await store.getUser(203))!, T0)).status).toBe("already");
+    expect((await exchangeStars(store, (await store.getUser(203))!, 50)).status).toBe("min");
+    expect((await exchangeStars(store, (await store.getUser(203))!, 100)).status).toBe("poor");
+    await addStars(store, 203, 200);
+    const swapped = await exchangeStars(store, (await store.getUser(203))!, 150);
+    expect(swapped.status).toBe("ok");
+    if (swapped.status === "ok") expect(swapped.coins).toBe(150_000);
+    expect(await getStars(store, 203)).toBe(58);
+  });
+
+  it("market items: buy caps, premium free, consume, expiry", async () => {
+    const user = await makeUser(204, 50_000);
+    const bought = await buyItem(store, user, "magnet", T0);
+    expect(bought.status).toBe("ok");
+    if (bought.status === "ok") expect(bought.cost).toBe(10_000);
+    expect(await ownedUses(store, 204, "magnet", T0)).toBe(5);
+    expect((await buyItem(store, (await store.getUser(204))!, "magnet", T0)).status).toBe("cap");
+    expect(await consumeItem(store, 204, "magnet", T0)).toBe(1);
+    expect(await ownedUses(store, 204, "magnet", T0)).toBe(4);
+    expect(await ownedUses(store, 204, "magnet", T0 + 25 * 3600)).toBe(0);
+    const vip = await makeUser(205, 0);
+    await grantPremium(store, 205, "silver", T0);
+    const free = await buyItem(store, (await store.getUser(205))!, "xp", T0);
+    expect(free.status).toBe("ok");
+    if (free.status === "ok") expect(free.cost).toBe(0);
+  });
+
+  it("bomb steals a card, shield blocks both, cooldown applies", async () => {
+    const attacker = await makeUser(206, 500_000);
+    const victim = await makeUser(207, 0);
+    const chars = await store.listCharacters();
+    await store.addCard({ userId: 207, characterId: chars[0].id, source: "spawn", locked: false, obtainedAt: T0 });
+    await buyItem(store, attacker, "bomb", T0);
+    const hit = await bombTarget(store, attacker, 207, T0, () => 0);
+    expect(hit.status).toBe("ok");
+    expect(await store.cardsByUser(206)).toHaveLength(1);
+    expect(await store.cardsByUser(207)).toHaveLength(0);
+    expect((await bombTarget(store, attacker, 207, T0 + 60, () => 0)).status).toBe("cooldown");
+    await store.patchUser(207, { balance: 50_000 });
+    const attacker2 = await makeUser(208, 500_000);
+    await store.addCard({ userId: 207, characterId: chars[1].id, source: "spawn", locked: false, obtainedAt: T0 });
+    await buyItem(store, (await store.getUser(208))!, "bomb", T0);
+    await buyItem(store, (await store.getUser(207))!, "bshield", T0);
+    expect((await bombTarget(store, (await store.getUser(208))!, 207, T0 + 100, () => 0)).status).toBe("blocked_shield");
+    expect(await store.cardsByUser(207)).toHaveLength(1);
+  });
+
+  it("steal moves tiered coins and respects shields + cooldown", async () => {
+    const thief = await makeUser(209, 0);
+    const victim = await makeUser(210, 100_000);
+    const hit = await stealCoins(store, thief, 210, T0, () => 0.5);
+    expect(hit.status).toBe("ok");
+    if (hit.status === "ok") expect(hit.amount).toBeGreaterThan(0);
+    expect((await stealCoins(store, thief, 210, T0 + 60, () => 0.5)).status).toBe("cooldown");
+    await buyItem(store, (await store.getUser(210))!, "sshield", T0);
+    const thief2 = await makeUser(211, 0);
+    expect((await stealCoins(store, thief2, 210, T0 + 120, () => 0.5)).status).toBe("blocked_shield");
+  });
+
+  it("skip ticket resets daily and loads shields", async () => {
+    const user = await makeUser(212, 100_000);
+    await store.patchUser(212, { lastDaily: T0 });
+    await buyItem(store, user, "skip", T0);
+    expect((await useSkipTicket(store, (await store.getUser(212))!, 1, T0)).status).toBe("ok");
+    expect((await store.getUser(212))?.lastDaily).toBe(0);
+    expect((await useSkipTicket(store, (await store.getUser(212))!, 2, T0)).status).toBe("ok");
+    expect(await ownedUses(store, 212, "bshield", T0)).toBeGreaterThan(0);
+    expect((await useSkipTicket(store, (await store.getUser(212))!, 9, T0)).status).toBe("bad_mode");
+  });
+
+  it("pins are capped and owner-scoped", async () => {
+    const user = await makeUser(213, 0);
+    const chars = await store.listCharacters();
+    await store.addCard({ userId: 213, characterId: chars[0].id, source: "spawn", locked: false, obtainedAt: T0 });
+    expect((await pinCharacter(store, user, chars[0].id)).status).toBe("ok");
+    expect((await pinCharacter(store, user, chars[0].id)).status).toBe("already");
+    expect((await pinCharacter(store, user, chars[1].id)).status).toBe("not_owned");
+    expect(await pinnedOf(store, 213)).toEqual([chars[0].id]);
+    expect(await unpinCharacter(store, 213, chars[0].id)).toEqual([]);
+  });
+
+  it("sell duplicate protects the last copy (Fiona)", async () => {
+    const user = await makeUser(214, 0);
+    const chars = await store.listCharacters();
+    const common = chars.find((c) => c.rarity === "common")!;
+    await store.addCard({ userId: 214, characterId: common.id, source: "spawn", locked: false, obtainedAt: T0 });
+    expect((await sellDuplicate(store, user, common.name)).status).toBe("last_copy");
+    await store.addCard({ userId: 214, characterId: common.id, source: "spawn", locked: false, obtainedAt: T0 });
+    const sold = await sellDuplicate(store, (await store.getUser(214))!, common.name);
+    expect(sold.status).toBe("ok");
+    if (sold.status === "ok") expect(sold.amount).toBe(1_500); // 10% of 15k
+    expect(await store.cardsByUser(214)).toHaveLength(1);
+  });
+
+  it("claim weights are owner-tunable and premium raises quota", async () => {
+    expect(await setClaimWeight(store, "common", 0)).toBe(true);
+    expect((await getClaimWeights(store)).common).toBe(0);
+    expect(await setClaimWeight(store, "common", 500)).toBe(false);
+    const user = await makeUser(215, 0);
+    await grantPremium(store, 215, "gold", T0);
+    const first = await hclaim(store, (await store.getUser(215))!, T0, () => 0);
+    expect(first.status).toBe("ok");
+    if (first.status === "ok") {
+      expect(first.quota).toBe(3);
+      expect(first.premium).toBe(true);
+      expect(["legendary", "mythic", "celestial", "luxury", "limited", "special"]).toContain(first.character.rarity);
+    }
+    const second = await hclaim(store, (await store.getUser(215))!, T0, () => 0);
+    expect(second.status).toBe("ok");
+  });
+
+  it("catching pays the 40-coin Fiona reward", async () => {
+    const user = await makeUser(216, 0);
+    const ch = (await pickSpawnCharacter(store, -55, () => 0))!;
+    await store.putSpawn({ chatId: -55, characterId: ch.id, messageId: 1, expiresAt: T0 + 120, hintUsed: false });
+    const result = await tryCatch(store, -55, user, ch.name, T0);
+    expect(result.status).toBe("caught");
+    expect((await store.getUser(216))?.balance).toBe(40);
+  });
+});
+
+describe("store full-user wipe (Fiona /kill f + /removeall)", () => {
+  it("deleteUserFull removes cards, meta state and the user row", async () => {
+    const user = await makeUser(301, 0);
+    const chars = await store.listCharacters();
+    await store.addCard({ userId: 301, characterId: chars[0].id, source: "spawn", locked: false, obtainedAt: T0 });
+    await store.metaSet("stars:301", "50");
+    await store.metaSet("claimday:301:2026-12-24", "2");
+    await store.metaSet("stars:3010", "99");
+    await store.deleteUserFull(301);
+    expect(await store.getUser(301)).toBeNull();
+    expect(await store.cardsByUser(301)).toHaveLength(0);
+    expect(await store.metaGet("stars:301")).toBeNull();
+    expect(await store.metaGet("claimday:301:2026-12-24")).toBeNull();
+    // Neighbouring ids must survive the prefix cleanup.
+    expect(await store.metaGet("stars:3010")).toBe("99");
+    const listed = await store.metaList("stars:301");
+    expect(listed.map((r) => r.key)).toEqual(["stars:3010"]);
   });
 });

@@ -7,7 +7,8 @@
     "source": "public/app"
   },
   "schedules": {
-    "settle-auctions": { "task": "settle", "cron": "*/5 * * * *" }
+    "settle-auctions": { "task": "settle", "cron": "*/5 * * * *" },
+    "daily-backup": { "task": "backup", "cron": "0 4 * * *" }
   },
   "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
 }

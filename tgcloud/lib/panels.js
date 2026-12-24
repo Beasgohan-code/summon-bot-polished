@@ -1,9 +1,9 @@
 // Panel renderers shared by message commands and callback navigation.
 import {
-  ACHIEVEMENTS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
+  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
 } from './game.js';
 import {
-  buyListing, collectionView, placeBid, syncAchievements,
+  buyListing, collectionView, getInventory, markSpin, placeBid, syncAchievements,
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
@@ -173,3 +173,78 @@ export async function doPlaceBid(callback, chatId, bidder, auctionId, amount) {
 export { badgeLine };
 export const _premiumActive = premiumActive;
 export const _achievements = ACHIEVEMENTS;
+
+/** Fiona gear-shop panel for /market (items, not player listings). */
+export async function renderGearPanel(user) {
+  const t = now();
+  const premium = premiumActive(user.premiumUntil, t);
+  const inv = await getInventory(store, user.id, t);
+  const owned = new Map();
+  for (const row of inv) owned.set(row.item, (owned.get(row.item) ?? 0) + row.uses);
+  const lines = [
+    '<blockquote><b>🛍️ Market — gear shop</b></blockquote>',
+    premium ? '👑 Premium: <b>all items free</b> · expire in 24h' : 'Items expire 24h after purchase. Premium members pay nothing.',
+    '',
+  ];
+  const rows = [];
+  for (const item of MARKET_ITEMS) {
+    const have = owned.get(item.key) ?? 0;
+    lines.push(`${item.name} <b>${premium ? 'FREE' : formatCoins(item.cost) + '🪙'}</b> · uses ×${item.uses} · owned ${have}/${item.max}\n<i>${item.desc}</i>`);
+    rows.push([{
+      text: `${item.name.split(' ').slice(1).join(' ') || item.name} · ${premium ? 'FREE' : formatCoins(item.cost)}`,
+      callback_data: `mkt:gear:${item.key}`,
+      style: 'success',
+    }]);
+  }
+  rows.push([{ text: '🎒 My inventory', callback_data: 'mkt:inv' }, { text: '🏷️ Player listings', callback_data: 'nav:plist' }]);
+  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
+  return { text: lines.join('\n'), keyboard: { inline_keyboard: rows } };
+}
+
+/** Fiona inventory panel for /inv. */
+export async function renderInventoryPanel(user) {
+  const t = now();
+  const inv = await getInventory(store, user.id, t);
+  const premium = premiumActive(user.premiumUntil, t);
+  const grouped = new Map();
+  for (const row of inv) {
+    const cur = grouped.get(row.item) ?? { uses: 0, expires: 0 };
+    cur.uses += row.uses;
+    cur.expires = Math.max(cur.expires, row.expires);
+    grouped.set(row.item, cur);
+  }
+  const lines = ['<blockquote><b>🎒 Inventory</b></blockquote>'];
+  if (grouped.size === 0) {
+    lines.push('<i>Empty — gear up in /market.</i>');
+  }
+  for (const item of MARKET_ITEMS) {
+    const g = grouped.get(item.key);
+    if (!g) continue;
+    const hours = Math.max(0, Math.floor((g.expires - t) / 3600));
+    lines.push(`${item.name} — <b>×${g.uses}</b> use(s) · ${hours}h left`);
+  }
+  lines.push('', premium ? '👑 Premium active — shop items are free for you.' : '<i>Premium members pay 0 coins in the market.</i>');
+  return {
+    text: lines.join('\n'),
+    keyboard: { inline_keyboard: [[
+      { text: '🛍️ Market', callback_data: 'mkt:back' },
+      { text: '💰 Wallet', callback_data: 'nav:wallet' },
+    ]] },
+  };
+}
+
+/** Shared Fiona spin logic for /spin and the wallet button. */
+export async function performSpin(user) {
+  const result = await markSpin(store, user, now());
+  if (result.status === 'wait') {
+    return { wait: true, waitSeconds: result.waitSeconds, text: `🎲 Spin is ready in <b>${formatDuration(result.waitSeconds)}</b>.` };
+  }
+  const fresh = (await store.getUser(user.id)) ?? user;
+  const wheel = [50, 100, 250, 500, 1000, 2500]
+    .map((v) => (v === result.baseReward ? `👉 <b>${formatCoins(v)}</b> 👈` : formatCoins(v)))
+    .join(' · ');
+  return {
+    wait: false,
+    text: `🎲 <b>Today's spin</b>\n${wheel}\n\n+<b>${formatCoins(result.reward)}🪙</b>${result.reward !== result.baseReward ? ' (👑 premium boost)' : ''} · Balance ${formatCoins(fresh.balance)}`,
+  };
+}

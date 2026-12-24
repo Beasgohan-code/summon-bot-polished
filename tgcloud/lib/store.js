@@ -133,6 +133,10 @@ export const store = {
   async metaSet(key, value) {
     await run(sql`INSERT INTO meta (key, value) VALUES (${key}, ${value}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
   },
+  async metaList(prefix) {
+    const rows = await all(sql`SELECT key, value FROM meta WHERE key LIKE ${String(prefix) + '%'} ORDER BY key`);
+    return rows.map((r) => ({ key: s(r.key), value: s(r.value) }));
+  },
 
   // ---------------------------------------------------------- users
   async getUser(id) {
@@ -248,6 +252,37 @@ export const store = {
   async deleteCharacter(id) {
     await run(sql`DELETE FROM cards WHERE character_id = ${id}`);
     await run(sql`DELETE FROM characters WHERE id = ${id}`);
+  },
+  async deleteUserFull(userId) {
+    const myCards = await all(sql`SELECT id FROM cards WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM listings WHERE seller_id = ${userId}`);
+    await run(sql`DELETE FROM auctions WHERE seller_id = ${userId} OR bidder_id = ${userId}`);
+    await run(sql`DELETE FROM trades WHERE from_user = ${userId} OR to_user = ${userId}`);
+    for (const row of myCards) {
+      const cid = n(row.id);
+      await run(sql`DELETE FROM listings WHERE card_id = ${cid}`);
+      await run(sql`DELETE FROM auctions WHERE card_id = ${cid}`);
+    }
+    await run(sql`DELETE FROM cards WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM wishlist WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM achievements WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM warnings WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM user_states WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM group_members WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM code_uses WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM quizzes WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM sudos WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM users WHERE id = ${userId}`);
+    const exact = [
+      `stars:${userId}`, `biobonus:${userId}`, `inv:${userId}`, `pinned:${userId}`,
+      `lang:${userId}`, `weekly:${userId}`, `claimtotal:${userId}`, `ref:${userId}`,
+      `refcount:${userId}`, `cdbomb:${userId}`, `cdsteal:${userId}`,
+    ];
+    for (const key of exact) {
+      await run(sql`DELETE FROM meta WHERE key = ${key}`);
+    }
+    await run(sql`DELETE FROM meta WHERE key LIKE ${`claimday:${userId}:%`}`);
+    await run(sql`DELETE FROM meta WHERE key LIKE ${`jpot:${userId}:%`}`);
   },
   async countCharacters() {
     const row = await first(sql`SELECT COUNT(*) AS c FROM characters`);

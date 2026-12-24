@@ -15,7 +15,7 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | `/fav <card id>` | Favourite a card (`/fav` shows current, `/fav clear` removes) |
 | `/hmode` | Pick the rarity filter your album opens with |
 | `/daily` | Daily coins + streak bonus |
-| `/spin` | Roll the dice once a day |
+| `/spin` | Weighted daily spin (50–2,500🪙, premium boosts coins) |
 | `/streak` | Current / best streak |
 | `/quests` | Today's three quests with claim buttons |
 | `/achievements` `/badges` | Badge shelf |
@@ -23,11 +23,14 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | `/stats` | Global totals + your wealth rank |
 | `/check <name>` `/search` `/find` `/info` | Character lookup (name or alias) |
 | `/shop` | Buy a random character by rarity (Premium −10%) |
-| `/market` | Player listings with Buy buttons |
+| `/market` | Gear shop: bombs, shields, tickets, boosts (items expire in 24h; premium free) |
+| `/inv` `/inventory` | Your gear inventory with time left |
+| `/marketlist` | Player listings with Buy buttons |
 | `/sellcard <card id> <price>` | List a card on the market |
 | `/cancellisting <id>` | Withdraw a listing |
-| `/sell <card id>` | Sell back at 40% of rarity value |
-| `/sellall` | Confirm, then sell every duplicate (keeps 1 each) |
+| `/sell <name\|id>` | Sell ONE spare copy at 10% of rarity value — your last copy is protected |
+| `/sellall` | Preview, confirm, then sell every duplicate (keeps 1 each) |
+| `/bomb`, `/steal`, `/skipticket <1\|2\|3>` | Reply to a user: steal their card / coins, or spend a ticket (reset daily, bomb shield, steal shield) |
 | `/auction` | Browse live auctions; `/auction <card id> <start price>` starts one (24h) |
 | `/bid <auction id> <amount>` | Bid — escrowed, anti-snipe extends late bids |
 | `/mybids` | Your auctions + where you're winning |
@@ -40,7 +43,7 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | `/redeem <code>` | Redeem a Summon code |
 | `/premium` `/buypremium` | Silver 60⭐ / Gold 120⭐ / Diamond 240⭐, 30 days |
 | `/nguess` | Who-is-this quiz poll (1,500🪙) |
-| `/hclaim` `/claim` | One free random claim every 24h |
+| `/hclaim` `/claim` | Free claims with a daily quota (1 free, up to 4 👑 premium; premium draws high rarities only) |
 | `/claimlist` | Spawn chances per rarity |
 | `/cancel` | Abort a pending reply flow |
 
@@ -60,7 +63,8 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/spawn` | Force a spawn now |
 | `/chance <rarity> <weight>` `/chancelist` | Per-chat rarity weights (0 disables) |
 | `/setspawn <n>` | Messages between spawns (default 100) |
-| `/changetime <seconds>` | How long a spawn stays alive (default 120) |
+| `/changetime` `/ctime <seconds>` | How long a spawn stays alive (default 120) |
+| `/kill c <character id>` / `/kill b <amount>` / `/kill f` | Reply to a user: remove that character / deduct coins / wipe all their data (`f` is owner-only) |
 | `/ginfo` | Members tracked, spawn settings, what's alive |
 | `/setwelcome <text>` | Join message; `{name} {username} {chat}` placeholders, `clear` removes |
 | `/ban` `/unban` `/kick` | Reply or `@user|id`, optional reason |
@@ -72,6 +76,8 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/tagall [note]` | Mention tracked members (60s cooldown) |
 | `/sudolist` `/addsudo` `/rmsudo` | Sudo tiers: `moderate spawn chars economy` flags |
 | `/givemoney` `/rmmoney` | Adjust balances (economy sudo+) |
+| `/setclaim <rarity> <weight>` `/claimweights` | Owner: tune `/hclaim` rarity weights (0 disables) |
+| `/allowclaim` | Owner: restrict `/hclaim` to this group (`/allowclaim off` clears) |
 
 ## Owner
 
@@ -92,8 +98,15 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | --- | --- |
 | `/sets` | Series progress; `/sets <series>` claims the completion bonus (2,500🪙 per character) |
 | `/value` `/networth` | Album buy-back value at 40% rates |
-| `/jackpot` | Jackpot pot status; `/jackpot join` buys a 1,000🪙 ticket |
-| `/referrals` `/ref` | Your referral count + invite link (you +2,000🪙, friend +500🪙) |
+| `/jackpot` `/jackpot roll` | Dice jackpot: 3 dice, 16+ wins 2,000🪙, else 5× score (2 plays/day) |
+| `/weekly` | 2,000🪙 every week (premium-boosted) |
+| `/exchange <stars>` | Convert Telegram Stars to coins (1⭐ = 1,000🪙, min 100⭐) |
+| `/bio` | Put `@bot` in your bio first: +8⭐ and +20,000🪙, once |
+| `/pincharacter` `/hunpin` `/pinlist` | Pin up to 10 showcase characters |
+| `/tour` | 4-step guided tour |
+| `/rarity` | Catalogue: prices, weights, counts for all 18 rarities |
+| `/wlang <code>` | Set your language (en, hi, es, …) |
+| `/referrals` `/ref` | Invite link — you and your friend each get 1,000🪙 + 25⭐ |
 | `/summon <name>` | Same as `/guess` — catch the live spawn by name |
 
 ## Owner (private chat with the bot)
@@ -103,7 +116,7 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/claimowner` | First-run bootstrap: claim ownership (only works before an owner exists) |
 | `/owner` | Panel: users/groups/characters/cards/premium counts |
 | `/gencode <coins> [uses] [character]` | Mint a `SUMMON-XXXXXX` redeem code |
-| `/drawjackpot` | Draw the current jackpot round (min 2 entries) |
+| `/drawjackpot` | Legacy notice — the jackpot is dice-based now (`/jackpot roll`) |
 | `/broadcast` | Then send the message to deliver it to every user |
 | `/export` `/backup` | Download a JSON dump of the database |
 | `/addsudo` `/rmsudo` | Sudo flags: moderate / spawn / chars / economy |
@@ -113,7 +126,11 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/setemoji <key> <id>` / `/delemoji <key>` | Premium custom emoji for button icons/text (owner needs Telegram Premium) |
 | `/setlog <chat id>` / `/setsupport <url>` / `/setwebapp <url>` | Audit channel, support link, Mini App URL |
 | `/setowner <user id>` | Transfer ownership |
-| `/synccommands` | Refresh the bot command menu (33 commands) |
+| `/synccommands` | Refresh the bot command menu |
+| `/backupstatus` `/startbackup` `/stopbackup` | Daily 04:00 UTC auto-backup to your DM (on by default) |
+| `/blocklist` `/removeblocklist` / `/addblocklistgc` `/removeblocklistgc` | Bot-wide bans + groups the bot refuses to stay in |
+| `/list` `/groups` | Download user / group lists as JSON |
+| `/removeall <user id>` | Preview, then wipe every trace of a user's data (confirm to run) |
 | `/sublink` | Subscription invite link for your premium chat (run inside it) |
 
 ## Rich UI notes
@@ -122,3 +139,9 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
   (headings/tables); they fall back to classic formatting automatically.
 - Premium emoji appear only when the bot owner has Telegram Premium and an
   id is configured (`/setemoji`); otherwise the normal emoji is always shown.
+- Fiona "Nyxa" parity (round 3): 18 rarities, tiered premium claims, gear
+  warfare (bombs/shields/steal), dice jackpot, weekly payouts, Stars wallet,
+  bio/referral bonuses, pins, onboarding tour, owner claim weights, blocklists
+  and scheduled backups — all on Telegram's official Serverless runtime. The
+  original bot's music/voice-chat half needs an MTProto userbot and cannot run
+  on the Bot API, so it is intentionally not included.

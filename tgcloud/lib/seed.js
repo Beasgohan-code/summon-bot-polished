@@ -49,13 +49,28 @@ export const CATALOGUE = [
     { name: "Tide Dancer", series: "Festival Week", rarity: "summer", art: "🏖️" },
     { name: "Lantern Reaper", series: "Festival Week", rarity: "halloween", art: "🎃", aliases: ["reaper"] },
     { name: "Snow Warden", series: "Festival Week", rarity: "christmas", art: "🎄" },
+    // Fiona canonical rarities (rainy/winter/newyear/festival/amv/ecchi/luxury)
+    { name: "Puddle Sprite", series: "River Mile", rarity: "rainy", art: "🌧️" },
+    { name: "Storm Kite", series: "Daybreak", rarity: "rainy", art: "🪁" },
+    { name: "Frost Archivist", series: "Night Stacks", rarity: "winter", art: "❄️" },
+    { name: "Glacier Mule", series: "River Mile", rarity: "winter", art: "🧊" },
+    { name: "Confetti Oracle", series: "Festival Week", rarity: "newyear", art: "🎇", aliases: ["confetti"] },
+    { name: "Midnight Bell", series: "Black Harbor", rarity: "newyear", art: "🔔" },
+    { name: "Lantern Dancer", series: "Festival Week", rarity: "festival", art: "🏮" },
+    { name: "Paper Kite Knight", series: "Festival Week", rarity: "festival", art: "🪁" },
+    { name: "Reel Ronin", series: "Cinder Court", rarity: "amv", art: "🎥" },
+    { name: "Frame Witch", series: "Night Stacks", rarity: "amv", art: "🎞️" },
+    { name: "Silk Muse", series: "Glass Market", rarity: "ecchi", art: "🔞" },
+    { name: "Velvet Ribbon", series: "Glass Market", rarity: "ecchi", art: "🎀" },
+    { name: "Gilded Heir", series: "Glass Market", rarity: "luxury", art: "💎" },
+    { name: "Obsidian Duchess", series: "Cinder Court", rarity: "luxury", art: "🖤" },
     // High Arc — rarest chase cards
     { name: "Star Cartographer", series: "High Arc", rarity: "celestial", art: "🌌", aliases: ["cartographer"] },
     { name: "Last Witness", series: "High Arc", rarity: "limited", art: "🔮", aliases: ["witness"] },
     { name: "Orbit Pilgrim", series: "High Arc", rarity: "celestial", art: "🛰️" },
 ];
 export async function ensureSeeded(store) {
-    if ((await store.metaGet("seeded_v2")) === "1")
+    if ((await store.metaGet("seeded_v3")) === "1")
         return;
     for (const entry of CATALOGUE) {
         const nameKey = normalizeName(entry.name);
@@ -75,10 +90,11 @@ export async function ensureSeeded(store) {
         }
     }
     const weights = await store.getWeights(0);
-    if (Object.keys(weights).length === 0) {
-        for (const rarity of RARITIES) {
+    for (const rarity of RARITIES) {
+        if (weights[rarity.key] === undefined) {
             await store.setWeight(0, rarity.key, rarity.weight);
         }
     }
     await store.metaSet("seeded_v2", "1");
+    await store.metaSet("seeded_v3", "1");
 }

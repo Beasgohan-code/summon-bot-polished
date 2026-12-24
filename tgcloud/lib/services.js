@@ -2,7 +2,7 @@
 // Handlers (Telegram) and the Mini App API both call these functions, so a
 // rule fixed once is fixed everywhere. All functions take `now` (unix sec)
 // explicitly so tests are deterministic.
-import { ACHIEVEMENTS, ANTI_SNIPE_SECONDS, AUCTION_DURATION, DAILY_COOLDOWN, HCLAIM_COOLDOWN, HINT_PRICE, MIN_LISTING_PRICE, PREMIUM_SECONDS, QUESTS, RARITY_BY_KEY, SHOP_RARITIES, SPIN_COOLDOWN, achievementKeys, dayKey, hintText, minBid, nextStreak, normalizeName, pickRarity, premiumActive, sellValue, shopPrice, spinReward, PREMIUM_TIER_BY_KEY, dailyPayout, JACKPOT_ENTRY, SET_BONUS_PER_CHARACTER, } from "./game.js";
+import { ACHIEVEMENTS, ANTI_SNIPE_SECONDS, AUCTION_DURATION, BIO_BONUS_COINS, BIO_BONUS_STARS, BOMB_COOLDOWN, CATCH_REWARD, DAILY_COOLDOWN, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HIGH_RARITY_KEYS, HINT_PRICE, ITEM_TTL, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_MULTIPLIER, JACKPOT_REWARD, MARKET_ITEM_BY_KEY, MIN_LISTING_PRICE, PIN_CAP, PREMIUM_SECONDS, QUESTS, RARITY_BY_KEY, RARITIES, SHOP_RARITIES, SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue, hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive, sellValue, shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf, PREMIUM_TIER_BY_KEY, dailyPayout, SET_BONUS_PER_CHARACTER, } from "./game.js";
 import { newUser } from "./types.js";
 // ---------------------------------------------------------------- users/groups
 export async function ensureUser(store, tg, now) {
@@ -146,6 +146,7 @@ export async function tryCatch(store, chatId, guesser, guessRaw, now) {
     await store.patchUser(guesser.id, {
         claims: rolled.claims + 1,
         questCatch: rolled.questCatch + 1,
+        balance: rolled.balance + CATCH_REWARD,
     });
     return { status: "caught", character, card, isNew };
 }
@@ -188,15 +189,18 @@ export async function claimDaily(store, userIn, now) {
     void updated;
     return { status: "ok", payout, streak, balance };
 }
-export async function markSpin(store, userIn, diceValue, now) {
+/** Fiona daily spin: weighted reward table × premium coin multiplier. */
+export async function markSpin(store, userIn, now, rng = Math.random) {
     const user = (await store.getUser(userIn.id)) ?? userIn;
     if (user.lastSpin > 0 && now - user.lastSpin < SPIN_COOLDOWN) {
         return { status: "wait", waitSeconds: user.lastSpin + SPIN_COOLDOWN - now };
     }
-    const { reward, lucky } = spinReward(diceValue);
+    const baseReward = pickSpinReward(rng);
+    const tier = tierOf(user.premiumTier, user.premiumUntil, now);
+    const reward = Math.floor(baseReward * tierCoinMultiplier(tier));
     const balance = user.balance + reward;
     await store.patchUser(user.id, { lastSpin: now, balance });
-    return { status: "ok", reward, lucky, balance };
+    return { status: "ok", reward, baseReward, balance };
 }
 export async function claimQuest(store, userIn, key, now) {
     const base = (await store.getUser(userIn.id)) ?? userIn;
@@ -294,7 +298,7 @@ export async function sellAllDuplicates(store, userIn) {
         if (list.length < 2)
             continue;
         const character = await store.getCharacter(characterId);
-        const value = character ? sellValue(character.rarity) : 0;
+        const value = character ? duplicateSellValue(character.rarity) : 0;
         for (const extra of list.slice(1)) {
             await store.deleteCard(extra.id);
             count += 1;
@@ -308,6 +312,65 @@ export async function sellAllDuplicates(store, userIn) {
         if (favCleared)
             patch.favCardId = null;
         await store.patchUser(user.id, patch);
+    }
+    return { count, total };
+}
+/** Fiona `/sell <character>`: sells ONE spare copy at 10% of rarity price.
+ *  The collector's last copy of a character can never be sold this way. */
+export async function sellDuplicate(store, userIn, ref) {
+    const user = (await store.getUser(userIn.id)) ?? userIn;
+    const mine = await store.cardsByUser(user.id);
+    if (mine.length === 0)
+        return { status: "not_owned" };
+    let character = null;
+    // Numeric refs: a card id first (spare of that character), then a catalog id.
+    const asNumber = /^\d+$/.test(ref.trim()) ? Number(ref.trim()) : null;
+    if (asNumber !== null) {
+        const card = mine.find((c) => c.id === asNumber);
+        if (card)
+            character = await store.getCharacter(card.characterId);
+        if (!character && mine.some((c) => c.characterId === asNumber)) {
+            character = await store.getCharacter(asNumber);
+        }
+    }
+    character ??= await findCharacterByGuess(store, ref);
+    if (!character)
+        return { status: "not_found" };
+    const copies = mine.filter((c) => c.characterId === character.id);
+    if (copies.length === 0)
+        return { status: "not_owned" };
+    if (copies.length < 2)
+        return { status: "last_copy" };
+    const unlocked = copies.filter((c) => !c.locked);
+    if (unlocked.length < 2)
+        return { status: "last_copy" };
+    // Spare = newest unlocked copy that is not the favourite.
+    const spare = [...unlocked].reverse().find((c) => c.id !== user.favCardId) ?? unlocked[unlocked.length - 1];
+    const amount = duplicateSellValue(character.rarity);
+    await store.deleteCard(spare.id);
+    const patch = { balance: user.balance + amount };
+    if (user.favCardId === spare.id)
+        patch.favCardId = null;
+    await store.patchUser(user.id, patch);
+    return { status: "ok", amount, characterName: character.name, copiesLeft: copies.length - 1 };
+}
+/** Preview for /sellall: how many duplicates and what they pay (Fiona). */
+export async function sellAllPreview(store, userId) {
+    const cards = await store.cardsByUser(userId);
+    const byCharacter = new Map();
+    for (const card of cards) {
+        if (card.locked)
+            continue;
+        byCharacter.set(card.characterId, (byCharacter.get(card.characterId) ?? 0) + 1);
+    }
+    let count = 0;
+    let total = 0;
+    for (const [characterId, n] of byCharacter) {
+        if (n < 2)
+            continue;
+        const character = await store.getCharacter(characterId);
+        count += n - 1;
+        total += (character ? duplicateSellValue(character.rarity) : 0) * (n - 1);
     }
     return { count, total };
 }
@@ -647,20 +710,116 @@ export async function grantPremium(store, userId, tierKey, now) {
         premiumTier: tier.key,
     });
 }
+// -------------------------------------------------------------- daily claims (Fiona)
+// /hclaim draws by per-rarity percentage weights (owner-tunable via
+// /setclaim). Free users get 1 claim/day; premium tiers raise the quota
+// (Silver 2, Gold 3, Diamond 4) and draw ONLY from high rarities with an
+// odds boost inside that pool (unowned characters first).
+export const DEFAULT_CLAIM_WEIGHTS = {
+    common: 20, rare: 15, special: 12, legendary: 10, mythic: 8, valentine: 4,
+    summer: 4, rainy: 6, halloween: 3, christmas: 3, winter: 4, newyear: 3,
+    festival: 2, amv: 2, ecchi: 2, celestial: 1, luxury: 1, limited: 0.5,
+};
+export async function getClaimWeights(store) {
+    const out = { ...DEFAULT_CLAIM_WEIGHTS };
+    for (const rarity of RARITIES) {
+        const raw = await store.metaGet(`claimw:${rarity.key}`);
+        if (raw !== null) {
+            const value = Number(raw);
+            if (Number.isFinite(value) && value >= 0)
+                out[rarity.key] = Math.min(100, value);
+        }
+    }
+    return out;
+}
+export async function setClaimWeight(store, rarityKey, weight) {
+    if (!RARITY_BY_KEY[rarityKey])
+        return false;
+    if (!Number.isFinite(weight) || weight < 0 || weight > 100)
+        return false;
+    if (weight > 0 && weight < 0.1)
+        return false;
+    await store.metaSet(`claimw:${rarityKey}`, String(weight));
+    return true;
+}
+function claimDayKey(store, userId, now) {
+    void store;
+    void userId;
+    return dayKey(now);
+}
+export async function hclaimUsedToday(store, userId, now) {
+    void claimDayKey;
+    const raw = await store.metaGet(`claimday:${userId}:${dayKey(now)}`);
+    return Number(raw ?? "0") || 0;
+}
+export async function hclaimLifetime(store, userId) {
+    return Number((await store.metaGet(`claimtotal:${userId}`)) ?? "0") || 0;
+}
 export async function hclaim(store, userIn, now, rng = Math.random) {
     const user = (await store.getUser(userIn.id)) ?? userIn;
-    if (user.lastHclaim > 0 && now - user.lastHclaim < HCLAIM_COOLDOWN) {
-        return { status: "wait", waitSeconds: user.lastHclaim + HCLAIM_COOLDOWN - now };
+    const tier = tierOf(user.premiumTier, user.premiumUntil, now);
+    const quota = tierClaims(tier);
+    const usedToday = await hclaimUsedToday(store, user.id, now);
+    if (usedToday >= quota) {
+        const midnight = new Date(now * 1000);
+        midnight.setUTCHours(24, 0, 0, 0);
+        return {
+            status: "quota", usedToday, quota,
+            waitSeconds: Math.max(0, Math.floor(midnight.getTime() / 1000) - now),
+            premium: tier !== null,
+        };
     }
-    const character = await pickSpawnCharacter(store, 0, rng);
-    if (!character)
+    const catalogue = await store.listCharacters();
+    if (catalogue.length === 0)
         return { status: "empty" };
+    const weights = await getClaimWeights(store);
+    const available = new Set(catalogue.map((c) => c.rarity));
+    const boost = tierOddsBoost(tier);
+    const highOnly = tier !== null;
+    const bag = [];
+    for (const rarity of RARITIES) {
+        if (!available.has(rarity.key))
+            continue;
+        let w = weights[rarity.key] ?? 0;
+        if (highOnly && !HIGH_RARITY_KEYS.includes(rarity.key))
+            continue;
+        if (highOnly)
+            w *= boost;
+        if (w > 0)
+            bag.push([rarity.key, w]);
+    }
+    if (bag.length === 0)
+        return { status: "empty" };
+    let rarityKey = bag[bag.length - 1][0];
+    {
+        const total = bag.reduce((sum, [, w]) => sum + w, 0);
+        let roll = rng() * total;
+        for (const [key, w] of bag) {
+            roll -= w;
+            if (roll < 0) {
+                rarityKey = key;
+                break;
+            }
+        }
+    }
+    const pool = catalogue.filter((c) => c.rarity === rarityKey);
+    // Premium high-rarity draws prefer characters the user does not own yet.
+    let character = pool[Math.floor(rng() * pool.length)];
+    if (highOnly && pool.length > 1) {
+        const ownedIds = new Set((await store.cardsByUser(user.id)).map((c) => c.characterId));
+        const unowned = pool.filter((c) => !ownedIds.has(c.id));
+        if (unowned.length > 0)
+            character = unowned[Math.floor(rng() * unowned.length)];
+    }
     const card = await store.addCard({
         userId: user.id, characterId: character.id, source: "hclaim",
         locked: false, obtainedAt: now,
     });
+    await store.metaSet(`claimday:${user.id}:${dayKey(now)}`, String(usedToday + 1));
+    const lifetime = (await hclaimLifetime(store, user.id)) + 1;
+    await store.metaSet(`claimtotal:${user.id}`, String(lifetime));
     await store.patchUser(user.id, { lastHclaim: now, claims: user.claims + 1 });
-    return { status: "ok", character, card };
+    return { status: "ok", character, card, usedToday: usedToday + 1, quota, lifetime, premium: highOnly };
 }
 export async function claimQuiz(store, pollId, userId, chosenIndex, now) {
     const quiz = await store.getQuiz(pollId);
@@ -771,48 +930,271 @@ export async function collectionValue(store, userId) {
     }
     return total;
 }
-export async function getJackpot(store) {
-    const raw = await store.metaGet("jackpot");
-    if (raw) {
-        try {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed.entries))
-                return parsed;
-        }
-        catch { /* corrupted state resets below */ }
-    }
-    return { round: 1, pot: 0, entries: [] };
-}
-async function saveJackpot(store, state) {
-    await store.metaSet("jackpot", JSON.stringify(state));
-}
-export async function joinJackpot(store, userIn) {
-    const state = await getJackpot(store);
-    if (state.entries.includes(userIn.id))
-        return { status: "already" };
+export async function rollJackpot(store, userIn, dice, now) {
     const user = (await store.getUser(userIn.id)) ?? userIn;
-    if (user.balance < JACKPOT_ENTRY)
-        return { status: "poor" };
-    await store.patchUser(user.id, { balance: user.balance - JACKPOT_ENTRY });
-    const next = {
-        round: state.round,
-        pot: state.pot + JACKPOT_ENTRY,
-        entries: [...state.entries, user.id],
-    };
-    await saveJackpot(store, next);
-    return { status: "ok", state: next };
+    const key = `jpot:${user.id}:${dayKey(now)}`;
+    const used = Number((await store.metaGet(key)) ?? "0") || 0;
+    if (used >= JACKPOT_DAILY_LIMIT) {
+        const midnight = new Date(now * 1000);
+        midnight.setUTCHours(24, 0, 0, 0);
+        return {
+            status: "limit", playsLeft: 0,
+            waitSeconds: Math.max(0, Math.floor(midnight.getTime() / 1000) - now),
+        };
+    }
+    const faces = dice.slice(0, 3).map((d) => Math.min(6, Math.max(1, Math.floor(d) || 1)));
+    while (faces.length < 3)
+        faces.push(1);
+    const score = faces.reduce((a, b) => a + b, 0);
+    const jackpot = score >= JACKPOT_MIN_SCORE;
+    const payout = jackpot ? JACKPOT_REWARD : score * JACKPOT_MULTIPLIER;
+    await store.metaSet(key, String(used + 1));
+    const balance = user.balance + payout;
+    await store.patchUser(user.id, { balance });
+    return { status: "ok", score, payout, jackpot, playsLeft: JACKPOT_DAILY_LIMIT - used - 1, balance };
 }
-export async function drawJackpot(store, rng = Math.random) {
-    const state = await getJackpot(store);
-    if (state.entries.length < 2)
-        return { status: "too_few", entries: state.entries.length };
-    const winnerId = state.entries[Math.floor(rng() * state.entries.length)];
-    const winner = await store.getUser(winnerId);
-    if (winner)
-        await store.patchUser(winnerId, { balance: winner.balance + state.pot });
-    const settled = { status: "ok", winnerId, pot: state.pot, round: state.round };
-    await saveJackpot(store, { round: state.round + 1, pot: 0, entries: [] });
-    return settled;
+export async function jackpotPlaysLeft(store, userId, now) {
+    const used = Number((await store.metaGet(`jpot:${userId}:${dayKey(now)}`)) ?? "0") || 0;
+    return Math.max(0, JACKPOT_DAILY_LIMIT - used);
+}
+// -------------------------------------------------------------- weekly reward
+function weekKey(now) {
+    const d = new Date(now * 1000);
+    const day = (d.getUTCDay() + 6) % 7; // Monday = 0
+    d.setUTCDate(d.getUTCDate() - day);
+    d.setUTCHours(0, 0, 0, 0);
+    return d.toISOString().slice(0, 10);
+}
+export async function claimWeekly(store, userIn, now) {
+    const user = (await store.getUser(userIn.id)) ?? userIn;
+    const key = `weekly:${user.id}`;
+    if ((await store.metaGet(key)) === weekKey(now))
+        return { status: "wait" };
+    const tier = tierOf(user.premiumTier, user.premiumUntil, now);
+    const amount = Math.floor(WEEKLY_REWARD * tierCoinMultiplier(tier));
+    await store.metaSet(key, weekKey(now));
+    const balance = user.balance + amount;
+    await store.patchUser(user.id, { balance });
+    return { status: "ok", amount, balance };
+}
+// -------------------------------------------------------------- stars wallet + exchange
+export async function getStars(store, userId) {
+    return Number((await store.metaGet(`stars:${userId}`)) ?? "0") || 0;
+}
+async function setStars(store, userId, value) {
+    await store.metaSet(`stars:${userId}`, String(Math.max(0, Math.floor(value) || 0)));
+}
+export async function addStars(store, userId, amount) {
+    const next = (await getStars(store, userId)) + Math.floor(amount);
+    await setStars(store, userId, next);
+    return Math.max(0, next);
+}
+/** Fiona /exchange: 1 ⭐ = 1,000 coins, minimum 100 ⭐ per swap. */
+export async function exchangeStars(store, userIn, amountRaw) {
+    const user = (await store.getUser(userIn.id)) ?? userIn;
+    const stars = await getStars(store, user.id);
+    const amount = Math.floor(amountRaw);
+    if (!Number.isFinite(amount) || amount < EXCHANGE_MIN_STARS)
+        return { status: "min", stars };
+    if (stars < amount)
+        return { status: "poor", stars };
+    await setStars(store, user.id, stars - amount);
+    const coins = amount * EXCHANGE_RATE;
+    const balance = user.balance + coins;
+    await store.patchUser(user.id, { balance });
+    return { status: "ok", coins, starsLeft: stars - amount, balance };
+}
+// -------------------------------------------------------------- bio bonus
+export async function bioBonusClaimed(store, userId) {
+    return (await store.metaGet(`biobonus:${userId}`)) !== null;
+}
+/** One-time +8 ⭐ and +20,000 coins. Router verifies the bio mentions the bot. */
+export async function claimBioBonus(store, userIn, now) {
+    if (await bioBonusClaimed(store, userIn.id))
+        return { status: "already" };
+    await store.metaSet(`biobonus:${userIn.id}`, String(now));
+    const user = (await store.getUser(userIn.id)) ?? userIn;
+    const stars = (await getStars(store, user.id)) + BIO_BONUS_STARS;
+    await setStars(store, user.id, stars);
+    const balance = user.balance + BIO_BONUS_COINS;
+    await store.patchUser(user.id, { balance });
+    return { status: "claimed", stars, balance };
+}
+export async function getInventory(store, userId, now) {
+    const raw = await store.metaGet(`inv:${userId}`);
+    if (!raw)
+        return [];
+    try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed))
+            return [];
+        return parsed.filter((r) => r && r.uses > 0 && r.expires > now && MARKET_ITEM_BY_KEY[r.item]);
+    }
+    catch {
+        return [];
+    }
+}
+async function saveInventory(store, userId, rows) {
+    await store.metaSet(`inv:${userId}`, JSON.stringify(rows));
+}
+export async function ownedUses(store, userId, itemKey, now) {
+    const rows = await getInventory(store, userId, now);
+    return rows.filter((r) => r.item === itemKey).reduce((sum, r) => sum + r.uses, 0);
+}
+/** Consumes uses earliest-expiry first. Returns how many were consumed. */
+export async function consumeItem(store, userId, itemKey, now, qty = 1) {
+    const rows = await getInventory(store, userId, now);
+    let left = qty;
+    const ordered = [...rows].sort((a, b) => a.expires - b.expires);
+    for (const row of ordered) {
+        if (left <= 0)
+            break;
+        if (row.item !== itemKey)
+            continue;
+        const take = Math.min(row.uses, left);
+        row.uses -= take;
+        left -= take;
+    }
+    const consumed = qty - left;
+    if (consumed > 0)
+        await saveInventory(store, userId, ordered.filter((r) => r.uses > 0));
+    return consumed;
+}
+async function grantItemRow(store, userId, itemKey, now) {
+    const item = MARKET_ITEM_BY_KEY[itemKey];
+    if (!item)
+        return;
+    const rows = await getInventory(store, userId, now);
+    rows.push({ item: itemKey, uses: item.uses, expires: now + ITEM_TTL });
+    await saveInventory(store, userId, rows);
+}
+export async function buyItem(store, userIn, itemKey, now) {
+    const item = MARKET_ITEM_BY_KEY[itemKey];
+    if (!item)
+        return { status: "unknown" };
+    const user = (await store.getUser(userIn.id)) ?? userIn;
+    const owned = await ownedUses(store, user.id, itemKey, now);
+    if (owned >= item.max)
+        return { status: "cap", cost: item.cost };
+    const premiumFree = premiumActive(user.premiumUntil, now);
+    const cost = premiumFree ? 0 : item.cost;
+    if (user.balance < cost)
+        return { status: "poor", cost };
+    if (cost > 0)
+        await store.patchUser(user.id, { balance: user.balance - cost });
+    await grantItemRow(store, user.id, itemKey, now);
+    const fresh = (await store.getUser(user.id)) ?? user;
+    return { status: "ok", cost, balance: fresh.balance, premiumFree };
+}
+async function cooldownLeft(store, key, seconds, now) {
+    const last = Number((await store.metaGet(key)) ?? "0") || 0;
+    if (last <= 0)
+        return 0;
+    const left = last + seconds - now;
+    return left > 0 ? left : 0;
+}
+/** Fiona /bomb: hijack one random unlocked copy from the target's collection. */
+export async function bombTarget(store, attackerIn, targetId, now, rng = Math.random) {
+    if (targetId === attackerIn.id)
+        return { status: "self" };
+    const attacker = (await store.getUser(attackerIn.id)) ?? attackerIn;
+    const target = await store.getUser(targetId);
+    if (!target)
+        return { status: "no_target" };
+    const wait = await cooldownLeft(store, `cdbomb:${attacker.id}`, BOMB_COOLDOWN, now);
+    if (wait > 0)
+        return { status: "cooldown", waitSeconds: wait };
+    if ((await ownedUses(store, attacker.id, "bomb", now)) < 1)
+        return { status: "no_item" };
+    await store.metaSet(`cdbomb:${attacker.id}`, String(now));
+    await consumeItem(store, attacker.id, "bomb", now);
+    if ((await ownedUses(store, target.id, "bshield", now)) >= 1) {
+        await consumeItem(store, target.id, "bshield", now);
+        return { status: "blocked_shield" };
+    }
+    const targetCards = (await store.cardsByUser(target.id)).filter((c) => !c.locked);
+    if (targetCards.length === 0)
+        return { status: "empty" };
+    const stolen = targetCards[Math.floor(rng() * targetCards.length)];
+    const character = await store.getCharacter(stolen.characterId);
+    const moved = await store.patchCard(stolen.id, { userId: attacker.id, source: "bomb" });
+    if (target.favCardId === stolen.id)
+        await store.patchUser(target.id, { favCardId: null });
+    void attacker;
+    return { status: "ok", character: character, card: moved };
+}
+/** Fiona /steal: coin heist with balance-tiered ranges, 1h cooldown. */
+export async function stealCoins(store, attackerIn, targetId, now, rng = Math.random) {
+    if (targetId === attackerIn.id)
+        return { status: "self" };
+    const attacker = (await store.getUser(attackerIn.id)) ?? attackerIn;
+    const target = await store.getUser(targetId);
+    if (!target)
+        return { status: "no_target" };
+    if (target.balance <= 0)
+        return { status: "broke" };
+    const wait = await cooldownLeft(store, `cdsteal:${attacker.id}`, STEAL_COOLDOWN, now);
+    if (wait > 0)
+        return { status: "cooldown", waitSeconds: wait };
+    await store.metaSet(`cdsteal:${attacker.id}`, String(now));
+    if ((await ownedUses(store, target.id, "sshield", now)) >= 1) {
+        await consumeItem(store, target.id, "sshield", now);
+        return { status: "blocked_shield" };
+    }
+    const [min, max] = stealRange(target.balance);
+    const amount = Math.min(target.balance, Math.max(1, min + Math.floor(rng() * Math.max(1, max - min + 1))));
+    await store.patchUser(attacker.id, { balance: attacker.balance + amount });
+    await store.patchUser(target.id, { balance: target.balance - amount });
+    return { status: "ok", amount };
+}
+/** Fiona /skipticket: 1 resets /daily, 2 loads Bomb Shield, 3 loads Steal Shield. */
+export async function useSkipTicket(store, userIn, mode, now) {
+    if (mode !== 1 && mode !== 2 && mode !== 3)
+        return { status: "bad_mode" };
+    const user = (await store.getUser(userIn.id)) ?? userIn;
+    if ((await ownedUses(store, user.id, "skip", now)) < 1)
+        return { status: "no_item" };
+    await consumeItem(store, user.id, "skip", now);
+    if (mode === 1) {
+        await store.patchUser(user.id, { lastDaily: 0 });
+    }
+    else {
+        await grantItemRow(store, user.id, mode === 2 ? "bshield" : "sshield", now);
+    }
+    return { status: "ok", mode };
+}
+// -------------------------------------------------------------- pinned characters
+export async function pinnedOf(store, userId) {
+    const raw = await store.metaGet(`pinned:${userId}`);
+    if (!raw)
+        return [];
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.map((x) => Number(x)).filter((x) => Number.isFinite(x)) : [];
+    }
+    catch {
+        return [];
+    }
+}
+export async function pinCharacter(store, userIn, characterId) {
+    const user = (await store.getUser(userIn.id)) ?? userIn;
+    const mine = await store.cardsByUser(user.id);
+    if (!mine.some((c) => c.characterId === characterId))
+        return { status: "not_owned" };
+    const pinned = await pinnedOf(store, user.id);
+    if (pinned.includes(characterId))
+        return { status: "already" };
+    if (pinned.length >= PIN_CAP)
+        return { status: "cap" };
+    const next = [...pinned, characterId];
+    await store.metaSet(`pinned:${user.id}`, JSON.stringify(next));
+    void user;
+    return { status: "ok", pinned: next };
+}
+export async function unpinCharacter(store, userId, characterId) {
+    const next = (await pinnedOf(store, userId)).filter((id) => id !== characterId);
+    await store.metaSet(`pinned:${userId}`, JSON.stringify(next));
+    return next;
 }
 /** Credits a referral exactly once per referee. Returns true when credited. */
 export async function recordReferral(store, referrerId, refereeId) {

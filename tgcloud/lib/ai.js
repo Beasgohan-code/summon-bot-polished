@@ -6,7 +6,6 @@
 // endpoint and never contain chat content beyond the user's own prompt.
 import { api, fetch } from 'sdk';
 import db, { sql } from 'sdk/db';
-import { eyebrow } from './rich.js';
 
 const DEFAULT_SYSTEM = 'You are Nyxa, a warm and concise Telegram assistant. Answer directly and keep it short.';
 const RESEARCH_SYSTEM = 'You are Nyxa\'s research agent. You can only read and summarise; you cannot send messages or change anything. Give a sourced, factual answer.';
@@ -331,7 +330,7 @@ export function researchAsk(prompt, history = []) {
 
 // ------------------------------------------------------------- identity card
 export function tginfoCard(chat) {
-  if (!chat) return '## ɪᴅᴇɴᴛɪᴛʏ\n<blockquote>That account or chat is not accessible.</blockquote>';
+  if (!chat) return '#### ɪᴅᴇɴᴛɪᴛʏ\n<blockquote>That account or chat is not accessible.</blockquote>';
   const rows = [
     ['ID', `<code>${n(chat.id)}</code>`],
     ['Type', s(chat.type)],
@@ -342,7 +341,7 @@ export function tginfoCard(chat) {
     ['Bio', chat.bio || chat.description ? escapeHtml(chat.bio || chat.description) : '—'],
     ['Premium', chat.is_premium ? 'yes ✨' : 'no'],
   ];
-  return [eyebrow('identity'), '## ɪᴅᴇɴᴛɪᴛʏ', `<blockquote>${rows.map(([k, v]) => `<b>${k}</b> · ${v}`).join('\n')}</blockquote>`, '<i>Only the fields Telegram exposes to a bot are shown.</i>'].join('\n');
+  return ['#### ɪᴅᴇɴᴛɪᴛʏ', `<blockquote>${rows.map(([k, v]) => `<b>${k}</b> · ${v}`).join('\n')}</blockquote>`, '<i>Only the fields Telegram exposes to a bot are shown.</i>'].join('\n');
 }
 
 export function escapeHtml(value) {

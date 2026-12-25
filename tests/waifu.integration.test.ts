@@ -191,7 +191,9 @@ describe("waifu command layer", () => {
     expect((await wordseekStore.activeGame(GROUP_ID, Math.floor(Date.now() / 1000))).hints.length).toBe(1);
 
     await handleWaifuCommand('leaderboard', 'all', message('/leaderboard all'), user(), null);
-    expect(JSON.stringify(lastCall('sendRichMessage') ?? lastCall('sendMessage'))).toContain('WORDSEEK');
+    // Fiona's empty leaderboard card: the heading and the sentence.
+    expect(JSON.stringify(lastCall('sendRichMessage') ?? lastCall('sendMessage')))
+      .toContain('WordSeek leaderboard');
   });
 
   it("records a score when the puzzle is solved", async () => {
@@ -594,12 +596,13 @@ describe("panel consistency", () => {
       if (rich) expect(payload).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
       expect(payload).not.toContain('&lt;');
       expect(payload).not.toContain('&amp;');
-      // Every card opens with the spaced eyebrow and a heading.
+      // Every card opens with one heading (Fiona's <h4> level) and no
+      // spaced-eyebrow line.
       if (rich) {
         const markdown = rich.rich_message.markdown;
-        expect(markdown.split('\n')[0]).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
-        expect(markdown).toMatch(/^## \S/m);
-        expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+        expect(markdown.split('\n')[0]).not.toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
+        expect(markdown).toMatch(/^#### \S/m);
+        expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
       }
     });
   }
@@ -640,8 +643,8 @@ describe("plugin panels share the card look", () => {
     const payload = lastCall('sendRichMessage');
     expect(payload).toBeTruthy();
     const markdown = payload.rich_message.markdown;
-    expect(markdown.split('\n')[0]).toMatch(EYE);        // eyebrow
-    expect(markdown).toMatch(/^## \S/m);                // card heading
+    expect(markdown.split('\n')[0]).not.toMatch(EYE);   // no eyebrow line
+    expect(markdown).toMatch(/^#### \S/m);              // card heading
     expect(markdown).not.toMatch(/<b>|<i>|<code>|<blockquote>/);
   });
 
@@ -653,8 +656,8 @@ describe("plugin panels share the card look", () => {
     const payload = lastCall('sendRichMessage');
     expect(payload).toBeTruthy();
     const markdown = payload.rich_message.markdown;
-    expect(markdown.split('\n')[0]).toMatch(EYE);
-    expect(markdown).toMatch(/^## \S/m);
+    expect(markdown.split('\n')[0]).not.toMatch(EYE);
+    expect(markdown).toMatch(/^#### \S/m);
   });
 
   it("opens the secretary panel like every other card", async () => {
@@ -663,9 +666,54 @@ describe("plugin panels share the card look", () => {
     const payload = lastCall('sendRichMessage');
     expect(payload).toBeTruthy();
     const markdown = payload.rich_message.markdown;
-    expect(markdown.split('\n')[0]).toMatch(EYE);
-    expect(markdown).toMatch(/^## \S/m);
+    expect(markdown.split('\n')[0]).not.toMatch(EYE);
+    expect(markdown).toMatch(/^#### \S/m);
     expect(markdown).not.toMatch(/<blockquote>|<b>/);
+  });
+});
+
+describe("the WordSeek board is Fiona's", () => {
+  it("opens with her heading, her metadata quote and her two labels", async () => {
+    resetCalls();
+    await handleWaifuCommand('wordseek', '', message('/wordseek'), user(), null);
+    const payload = lastCall('sendRichMessage');
+    expect(payload).toBeTruthy();
+    const markdown = payload.rich_message.markdown;
+    // Fiona: rich_card("WordSeek", body, "🔍")
+    expect(markdown.split('\n')[0]).toBe('#### 🔍 WordSeek');
+    // The compact metadata quote she renders.
+    expect(markdown).toContain('> **5-letter mode**  ·  Level **1**  ·  In play');
+    expect(markdown).toContain('> **Guesses**  0/30  ·  **Remaining**  30');
+    // Her bold inline labels — not headings.
+    expect(markdown).toContain('**Known letters**  `· · · · ·`');
+    expect(markdown).toContain('**Guess board**');
+    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
+  });
+
+  it("uses her controls: plain labels, premium icons, no glyph in the text", async () => {
+    resetCalls();
+    await handleWaifuCommand('wordseek', '', message('/wordseek'), user(), null);
+    const payload = lastCall('sendRichMessage');
+    const row = payload.reply_markup.inline_keyboard[0];
+    expect(row.map((b) => b.text)).toEqual(['Hint · −5', 'How to play']);
+    // The icon carries the meaning; the label stays plain text.
+    expect(row[0].icon_custom_emoji_id).toBeTruthy();
+    expect(row[1].icon_custom_emoji_id).toBeTruthy();
+    expect(row[0].style).toBe('primary');
+    expect(row[1].style).toBe('primary');
+    expect(JSON.stringify(row)).not.toContain('💡');
+    expect(JSON.stringify(row)).not.toContain('❓');
+  });
+
+  it("shows the usage card exactly as Fiona writes it", async () => {
+    resetCalls();
+    await handleWaifuCommand('wordseek', '', message('/wordseek', { chat: privateChat() }), user(), null);
+    const markdown = lastCall('sendRichMessage')?.rich_message?.markdown ?? '';
+    expect(markdown).toContain('#### 🔍 WordSeek');
+    expect(markdown).toContain('🎯 **ᴛʜᴇ ᴅʟᴛɪᴍᴀᴛᴇ ᴡᴏʀᴅ ɢᴜᴇssɪɴɢ ᴄʜᴀʟʟᴇɴɢᴇ**');
+    expect(markdown).toContain('🎮 **ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ**');
+    expect(markdown).toContain('⚡ **ᴄᴏɴᴛʀᴏʟs**');
+    expect(markdown).toContain('`/wordend` — end this game (`/end` stays reserved for music)');
   });
 });
 
@@ -759,9 +807,9 @@ describe("button callbacks match their commands", () => {
     await handleCallback(callback('nav:home', { chatId: OWNER_ID }), ctx);
     const markdown = cardMarkdown();
     expect(markdown).toBeTruthy();
-    expect(markdown.split('\n')[0]).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
-    expect(markdown).toMatch(/^## /m);
-    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    expect(markdown.split('\n')[0]).not.toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
+    expect(markdown).toMatch(/^#### /m);
+    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
     expect(markdown).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
   });
 
@@ -771,8 +819,8 @@ describe("button callbacks match their commands", () => {
     const markdown = cardMarkdown();
     expect(markdown).toBeTruthy();
     expect(markdown).toContain('Summon Premium');
-    expect(markdown).toMatch(/^## /m);
-    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    expect(markdown).toMatch(/^#### /m);
+    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
   });
 
   it("renders the help card for help:home, exactly like /help", async () => {
@@ -780,8 +828,8 @@ describe("button callbacks match their commands", () => {
     await handleCallback(callback('help:home', { chatId: OWNER_ID }), ctx);
     const markdown = cardMarkdown();
     expect(markdown).toBeTruthy();
-    expect(markdown).toMatch(/^## /m);
-    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    expect(markdown).toMatch(/^#### /m);
+    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
   });
 
   it("edits the panel in place instead of sending a second card", async () => {

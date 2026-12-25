@@ -6,13 +6,147 @@ import {
   buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
-import { collectionKeyboard, esc, mention, ownerKeyboard } from './ui.js';
-import { cardHeading, eyebrow, section, statTable } from './rich.js';
+import {
+  collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard, standingLine,
+} from './ui.js';
+import { cardHeading, section, statTable } from './rich.js';
 import {
   auctionsRich, collectionRich, gearRich, inventoryRich, marketRich, sipsRich,
 } from './ui_rich.js';
 
 const PAGE_SIZE = 10;
+
+/**
+ * Fiona's leaderboard panel.
+ *
+ * Every tab is her rank card: the heading, the subtitle quote, the personal
+ * standing callout, the ranked rows inside one quote and her closing line.
+ * The tabs under it are her small-caps buttons.
+ */
+export async function renderLeaderboardPanel(tab = 'cards', userId = null) {
+  const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`);
+  const number = (value) => Number(value || 0).toLocaleString('en-US');
+  const nameCell = (u, you) => (you ? `👉 **${esc(u.firstName || 'collector')}** _(you)_` : `**${esc(u.firstName || 'collector')}**`);
+  const views = {
+    cards: {
+      title: 'GLOBAL COLLECTOR RANK',
+      subtitle: 'The top 10 Summon collectors',
+      empty: 'No collectors yet. Be the first to claim the crown!',
+      footer: 'Every character counts. Keep collecting and climb the leaderboard! ✨',
+      symbol: '💠',
+      noun: 'cards',
+    },
+    groups: {
+      title: 'GROUP LEADERBOARD',
+      subtitle: 'Communities collecting together',
+      empty: 'No group rankings available yet.',
+      footer: 'Invite your friends and grow your collection together 💫',
+    },
+    coins: {
+      title: 'COIN CHAMPIONS',
+      subtitle: 'The richest collectors',
+      empty: 'No coin rankings available yet.',
+      footer: 'Keep playing to stack up more coins 💸',
+      symbol: '💰',
+      noun: 'coins',
+    },
+    stars: {
+      title: 'STAR LEADERBOARD',
+      subtitle: 'Top holders of Summon stars',
+      empty: 'No star rankings available yet.',
+      footer: 'Keep collecting stars to climb the leaderboard ✨',
+      symbol: '⭐',
+      noun: 'stars',
+    },
+  };
+  const view = views[tab] ?? views.cards;
+  const rows = [];
+  let standing = '';
+
+  if (tab === 'groups') {
+    const groups = (await store.metaList('gscore:').catch(() => []))
+      .map((r) => ({ cid: Number(r.key.slice('gscore:'.length)), n: Number(r.value) || 0 }))
+      .filter((r) => Number.isFinite(r.cid) && r.n > 0)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 10);
+    for (const [index, group] of groups.entries()) {
+      const g = await store.getGroup(group.cid).catch(() => null);
+      rows.push(`${medal(index)} **${esc(g?.title || `Group ${group.cid}`)}** · **${number(group.n)}**`);
+    }
+  } else if (tab === 'coins') {
+    const users = await store.topUsers('balance', 10);
+    for (const [index, u] of users.entries()) {
+      rows.push(`${medal(index)} ${nameCell(u, u.id === userId)} · **💰 ${number(u.balance)}**`);
+    }
+    standing = await standingFor('balance', userId, view.symbol, view.noun);
+  } else if (tab === 'stars') {
+    const starRows = (await store.metaList('stars:').catch(() => []))
+      .map((r) => ({ uid: Number(r.key.slice('stars:'.length)), n: Number(r.value) || 0 }))
+      .filter((r) => Number.isInteger(r.uid) && r.n > 0)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 10);
+    for (const [index, row] of starRows.entries()) {
+      const u = await store.getUser(row.uid).catch(() => null);
+      const label = u ? nameCell(u, u.id === userId) : `\`${row.uid}\``;
+      rows.push(`${medal(index)} ${label} · **⭐ ${number(row.n)}**`);
+    }
+    standing = await starsStanding(userId, view.symbol, view.noun);
+  } else {
+    const users = await store.topUsers('claims', 10);
+    for (const [index, u] of users.entries()) {
+      rows.push(`${medal(index)} ${nameCell(u, u.id === userId)} · **${number(u.claims)}**`);
+    }
+    standing = await standingFor('claims', userId, view.symbol, view.noun);
+  }
+
+  return {
+    text: leaderboardRich({
+      title: view.title,
+      subtitle: view.subtitle,
+      rows,
+      standing,
+      empty: view.empty,
+      footer: view.footer,
+    }),
+    keyboard: leaderboardKeyboard(tab),
+  };
+}
+
+/** Fiona's personal standing for a user-ranked board. */
+async function standingFor(by, userId, symbol, noun) {
+  if (!userId) return '';
+  const all = await store.topUsers(by, 1000);
+  const index = all.findIndex((u) => u.id === userId);
+  if (index < 0) return '';
+  const me = all[index];
+  return standingLine({
+    position: index + 1,
+    total: all.length,
+    value: Number(by === 'claims' ? me.claims : me.balance || 0).toLocaleString('en-US'),
+    symbol,
+    noun,
+  });
+}
+
+/** Fiona's personal standing on the stars board. */
+async function starsStanding(userId, symbol, noun) {
+  if (!userId) return '';
+  const stars = Number((await store.metaGet(`stars:${userId}`).catch(() => 0)) ?? 0) || 0;
+  if (!stars) return '';
+  const rows = (await store.metaList('stars:').catch(() => []))
+    .map((r) => ({ uid: Number(r.key.slice('stars:'.length)), n: Number(r.value) || 0 }))
+    .filter((r) => Number.isInteger(r.uid) && r.n > 0)
+    .sort((a, b) => b.n - a.n);
+  const position = rows.findIndex((r) => r.uid === userId);
+  if (position < 0) return '';
+  return standingLine({
+    position: position + 1,
+    total: rows.length,
+    value: stars.toLocaleString('en-US'),
+    symbol,
+    noun,
+  });
+}
 
 export async function renderCollectionPanel(target, page, filter) {
   const [entriesAll, catalogue] = await Promise.all([
@@ -146,7 +280,6 @@ export async function renderOwnerPanel() {
 export async function renderOwnerRich() {
   const s = await ownerStats();
   return [
-    eyebrow('owner console'),
     cardHeading('Owner panel — Summon Bot', '🕹️'),
     statTable([
       ['👥 Users', `${s.users}${s.premium ? ` (👑 ${s.premium} premium)` : ''}`],
@@ -279,7 +412,7 @@ export async function performSpin(user) {
     return {
       wait: true,
       waitSeconds: result.waitSeconds,
-      text: `## 🎲 Daily spin\n> Ready in **${formatDuration(result.waitSeconds)}**.`,
+      text: `#### 🎲 Daily spin\n> Ready in **${formatDuration(result.waitSeconds)}**.`,
     };
   }
   const fresh = (await store.getUser(user.id)) ?? user;
@@ -289,7 +422,6 @@ export async function performSpin(user) {
   return {
     wait: false,
     text: [
-      eyebrow('daily spin'),
       cardHeading("Today's spin", '🎲'),
       `> ${wheel}`,
       `> Won **+${formatCoins(result.reward)}🪙**${result.reward !== result.baseReward ? ' 👑 premium boost' : ''} · Balance ${formatCoins(fresh.balance)}`,

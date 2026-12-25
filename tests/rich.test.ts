@@ -2,10 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { card, progressBar, section, statTable, table } from "../tgcloud/lib/rich.js";
 import {
-  achievementsRich, checkspawnRich, helpRich, homeRich, pinfoRich, premiumRich,
-  profileRich, questsRich, rarityRich, setsRich, topRich, tourRich, walletRich,
+  achievementsRich, checkspawnRich, helpRich, homeRich, leaderboardKeyboard,
+  leaderboardRich, pinfoRich, premiumRich, profileRich, questsRich, rarityRich,
+  rankLine, setsRich, standingLine, topRich, tourRich, walletRich,
 } from "../tgcloud/lib/ui.js";
-import { ensureEyebrow, htmlToRich, isHtmlPanel } from "../tgcloud/lib/core.js";
+import { htmlToRich, isHtmlPanel } from "../tgcloud/lib/core.js";
 
 const NOW = 1_800_000_000;
 const user = {
@@ -23,7 +24,7 @@ describe("rich helpers", () => {
   });
 
   it("section, statTable, table and card shape markdown", () => {
-    expect(section("Wallet", "💰")).toBe("### 💰 Wallet");
+    expect(section("Wallet", "💰")).toBe("**💰 Wallet**");
     expect(statTable([["🪙 Coins", "125K"]])).toContain("| 🪙 Coins | 125K |");
     expect(table(["A", "B"], [["1", "2"]])).toContain("| 1 | 2 |");
     expect(card("Title", ["one", "two"])).toBe("**Title**\n> one\n> two");
@@ -32,21 +33,21 @@ describe("rich helpers", () => {
 
 describe("classic HTML panels become rich cards", () => {
   it("turns a title blockquote into the canonical heading", () => {
-    expect(htmlToRich("<blockquote><b>Sticker tools</b></blockquote>")).toBe("## Sticker tools");
+    expect(htmlToRich("<blockquote><b>Sticker tools</b></blockquote>")).toBe("#### Sticker tools");
   });
 
   it("never gives a card a second heading", () => {
     const out = htmlToRich(
-      "## 🔍 WordSeek\n<blockquote><b>The ultimate word guessing challenge</b></blockquote>\n<b>How to play</b>\n• Send a word",
+      "#### 🔍 WordSeek\n<blockquote><b>The ultimate word guessing challenge</b></blockquote>\n<b>How to play</b>\n• Send a word",
     );
-    expect(out).toBe("## 🔍 WordSeek\n> **The ultimate word guessing challenge**\n\n### How to play\n- Send a word");
+    expect(out).toBe("#### 🔍 WordSeek\n> **The ultimate word guessing challenge**\n\n**How to play**\n- Send a word");
   });
 
   it("keeps an expandable blockquote a callout, never a second heading", () => {
     const out = htmlToRich(
       "<blockquote><b>Sticker info</b></blockquote>\n<blockquote expandable><b>Quick start</b>\n• Send <code>100</code></blockquote>",
     );
-    expect(out).toBe("## Sticker info\n\n> **Quick start**\n> - Send `100`");
+    expect(out).toBe("#### Sticker info\n\n> **Quick start**\n> - Send `100`");
   });
 
   it("never mistakes two bold runs on one line for a title", () => {
@@ -56,13 +57,13 @@ describe("classic HTML panels become rich cards", () => {
     expect(out).toBe("> **5-letter mode**  ·  Level **1**\n> **Guesses**  0/30");
   });
 
-  it("lifts a lone bold line into a section heading", () => {
-    expect(htmlToRich("<b>Guess board</b>\n<code>01</code>")).toBe("### Guess board\n`01`");
+  it("keeps a lone bold line a section label, never a second heading", () => {
+    expect(htmlToRich("<b>Guess board</b>\n<code>01</code>")).toBe("**Guess board**\n`01`");
   });
 
   it("turns a body blockquote into a quote block", () => {
-    const out = htmlToRich("## 💬 Secretary\n<blockquote>Groups · <b>ON</b>\nDMs · <b>OFF</b></blockquote>");
-    expect(out).toBe("## 💬 Secretary\n> Groups · **ON**\n> DMs · **OFF**");
+    const out = htmlToRich("#### 💬 Secretary\n<blockquote>Groups · <b>ON</b>\nDMs · <b>OFF</b></blockquote>");
+    expect(out).toBe("#### 💬 Secretary\n> Groups · **ON**\n> DMs · **OFF**");
   });
 
   it("converts inline markup and decodes entities", () => {
@@ -76,8 +77,8 @@ describe("classic HTML panels become rich cards", () => {
 
   it("leaves plain text and real markdown alone", () => {
     expect(isHtmlPanel("just a sentence")).toBe(false);
-    expect(isHtmlPanel("## A heading")).toBe(false);
-    expect(htmlToRich("## A heading")).toBe("## A heading");
+    expect(isHtmlPanel("#### A heading")).toBe(false);
+    expect(htmlToRich("#### A heading")).toBe("#### A heading");
   });
 
   it("keeps markdown tables inside a quote", () => {
@@ -106,15 +107,18 @@ describe("rich panel builders", () => {
     const md = pinfoRich(user, NOW);
     expect(md).toContain("Premium membership");
     expect(md).toContain("Gold");
-    expect(md).toContain("Expires");
-    // Fiona shows how much of the 30-day term is left, and the whole ladder.
+    // Fiona's membership line, the expiry and the 10-block term bar.
+    expect(md).toContain("Summon Premium** — active");
     expect(md).toMatch(/🟩*⬛* \d+%/);
-    expect(md).toContain("All tiers");
-    expect(md).toContain("Silver");
-    expect(md).toContain("Diamond");
+    // Her perk lines and the tier ladder with claims, odds, coins and stars.
+    expect(md).toContain("**💎 Your perks**");
+    expect(md).toContain("**🌸 All tiers**");
+    expect(md).toContain("| Tier | Claims | Odds | Coins | 30d |");
+    expect(md).toContain("| 🥈 Silver | 2× | 2× | +10% | 60 ⭐ |");
+    expect(md).toContain("| 👉 🥇 Gold | 3× | 3× | +25% | 120 ⭐ |");
     const free = pinfoRich({ ...user, premiumUntil: 0, premiumTier: "" }, NOW);
-    expect(free).toContain("none");
-    expect(free).toContain("What premium unlocks");
+    expect(free).toContain("🔴 **Not active**");
+    expect(free).toContain("**⭐ What premium unlocks**");
   });
 
   it("premiumRich lists every tier with stars and days", () => {
@@ -180,20 +184,23 @@ describe("Nyxa typographic kit", () => {
     expect(sansBold("✨")).toBe("✨");
   });
 
-  it("eyebrow tracks letters and sparkBar frames the bar", async () => {
-    const { eyebrow, sparkBar, cardHeading, note } = await import("../tgcloud/lib/rich.js");
-    expect(eyebrow("album")).toBe("A L B U M");
-    expect(sparkBar(4, 8, 8)).toBe("✨●●●●○○○○✨ 4/8");
-    expect(sparkBar(99, 10, 4)).toBe("✨●●●●✨ 10/10");
-    expect(cardHeading("Wallet", "💰")).toBe("## 💰 Wallet");
-    expect(cardHeading("Plain", "")).toBe("## Plain");
+  it("sparkBar frames the bar the way Fiona does", async () => {
+    const { sparkBar, cardHeading, note } = await import("../tgcloud/lib/rich.js");
+    expect(sparkBar(4, 8, 8)).toBe("✨●●●●◦◦◦◦✨");
+    expect(sparkBar(99, 10, 4)).toBe("✨●●●●✨");
     expect(note("hi")).toBe("> hi");
   });
 
-  it("rich panels open with an eyebrow + canonical heading", () => {
-    expect(homeRich(user, true)).toContain("W A I F U   C O L L E C T O R");
+  it("the card heading is Fiona's fourth-level heading", async () => {
+    const { cardHeading } = await import("../tgcloud/lib/rich.js");
+    expect(cardHeading("Wallet", "💰")).toBe("#### 💰 Wallet");
+    expect(cardHeading("Plain", "")).toBe("#### Plain");
+  });
+
+  it("rich panels open with the canonical heading", () => {
+    expect(homeRich(user, true)).toContain("#### ✨🌸 Summon Bot");
     expect(profileRich(user, 63, 18, NOW)).toContain("✨");
-    expect(walletRich(user, NOW)).toContain("## 💰 Wallet");
+    expect(walletRich(user, NOW)).toContain("#### 💰 Wallet");
   });
 });
 
@@ -238,9 +245,10 @@ describe("rich panels part 2", () => {
   });
 });
 
-describe("one look for every panel", () => {
-  // Every panel builder must open the same way: a spaced-out eyebrow, then a
-  // "## Emoji Title" heading — and never with raw classic HTML.
+describe("every panel opens like Fiona's", () => {
+  // The reference bot opens every card with ONE heading (an <h4>, which is
+  // the fourth heading level) and marks sections with bold labels — there is
+  // no spaced-out eyebrow line and never raw classic HTML.
   const PANELS: [string, string][] = [
     ["helpRich(home)", helpRich("home")],
     ["helpRich(play)", helpRich("play")],
@@ -262,41 +270,21 @@ describe("one look for every panel", () => {
 
   for (const [name, body] of PANELS) {
     it(`${name} opens like every other panel`, () => {
-      const eyebrowLine = body.split('\n')[0];
-      expect(eyebrowLine).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);  // eyebrow line
-      expect(eyebrowLine).toMatch(/ [A-Z]/);                 // letters are spaced out
-      expect(body).toMatch(/^## \S/m);                       // card heading
+      expect(body.split("\n")[0], `${name}: no eyebrow line`).not.toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
+      expect(body).toMatch(/^#### \S/m);                     // the card heading
+      expect(body.match(/^#{1,6} /gm)?.length ?? 0, `${name}: exactly one heading`).toBe(1);
       expect(body).not.toMatch(/<b>|<\/b>|<i>|<\/i>|<code>|<blockquote>|<\/blockquote>/);
     });
   }
 });
 
-describe("the shared card opening", () => {
-  it("derives the eyebrow from the card title", () => {
-    expect(ensureEyebrow("## 🔍 WordSeek\n> body")).toBe("W O R D S E E K\n## 🔍 WordSeek\n> body");
-    expect(ensureEyebrow("## ⚡ Automation · Control center\n> body"))
-      .toBe("A U T O M A T I O N   C O N T R O L   C E N T E R\n## ⚡ Automation · Control center\n> body");
-  });
-
-  it("leaves a card that already has an eyebrow alone", () => {
-    const card = "W A L L E T\n## 💰 Wallet\n| Metric | Value |";
-    expect(ensureEyebrow(card)).toBe(card);
-  });
-
-  it("leaves plain text alone", () => {
-    expect(ensureEyebrow("Cancelled.")).toBe("Cancelled.");
-    expect(ensureEyebrow("")).toBe("");
-  });
-});
-
 describe("every surface shares the card contract", () => {
-  /** The shared opening: spaced eyebrow, one `## Emoji Title` heading. */
+  /** One heading (Fiona's <h4> level), no eyebrow line, no raw HTML. */
   function expectCardContract(markdown: string, label: string) {
-    const lines = markdown.split("\n");
-    expect(lines[0], `${label}: the eyebrow must be the spaced label`).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
-    const headings = markdown.match(/^## /gm) ?? [];
+    const headings = markdown.match(/^#{1,6} /gm) ?? [];
     expect(headings.length, `${label}: exactly one heading`).toBe(1);
-    expect(markdown, `${label}: the heading must be an emoji title`).toMatch(/^## \S/m);
+    expect(markdown, `${label}: the heading must be an emoji title`).toMatch(/^#### \S/m);
+    expect(markdown.split("\n")[0], `${label}: no eyebrow line`).not.toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
     expect(markdown, `${label}: no raw HTML`).not.toMatch(/<blockquote>|<b>|<i>|<code>|<a href/);
     expect(markdown, `${label}: no leftover entities`).not.toContain('&lt;');
   }
@@ -353,22 +341,102 @@ describe("the sticker cards", () => {
 
   it("shows the information card as a card", async () => {
     const { stickerInfoCard } = await import("../tgcloud/lib/stickers.js");
-    const markdown = ensureEyebrow(htmlToRich(stickerInfoCard(info)));
-    expect(markdown.split("\n")[0]).toBe("S T I C K E R   T O O L S");
-    expect(markdown).toContain("## 🏷️ Sticker information");
-    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    const markdown = htmlToRich(stickerInfoCard(info));
+    expect(markdown).toContain("#### 🎨 Sticker information");
+    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
     expect(markdown).toContain("**Format** · Static sticker");
-    expect(markdown).toContain("[MyPack](https://t.me/addstickers/MyPack)");
+    expect(markdown).toContain("**Dimensions** · `512 × 512`");
+    // Fiona writes the pack as code text — the pack link lives on the button.
+    expect(markdown).toContain("**Pack** · `MyPack`");
     expect(markdown).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
   });
 
-  it("shows the ID card with the file IDs, and the pack as a subordinate callout", async () => {
+  it("shows the ID card with the file IDs, exactly as Fiona writes it", async () => {
     const { stickerIdCard } = await import("../tgcloud/lib/stickers.js");
-    const markdown = ensureEyebrow(htmlToRich(stickerIdCard(info)));
-    expect(markdown).toContain("## 🏷️ Sticker IDs");
-    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    const markdown = htmlToRich(stickerIdCard(info));
+    expect(markdown).toContain("#### 🆔 Sticker IDs");
+    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
+    expect(markdown).toContain("**File ID**");
     expect(markdown).toContain("`AgADfile`");
+    expect(markdown).toContain("**Unique ID**");
     expect(markdown).toContain("`BAADunique`");
-    expect(markdown).toContain("**Pack** · MyPack");
+  });
+});
+
+describe("Fiona's leaderboard card", () => {
+  it("keeps her heading, subtitle quote, standing callout and rows", () => {
+    const md = leaderboardRich({
+      title: "GLOBAL COLLECTOR RANK",
+      subtitle: "The top 10 Summon collectors",
+      rows: [rankLine(0, "Ada", "1,234"), rankLine(1, "Bo", "900")],
+      standing: standingLine({ position: 3, total: 50, value: "1,234", symbol: "💠", noun: "cards" }),
+      empty: "No collectors yet. Be the first to claim the crown!",
+      footer: "Every character counts. Keep collecting and climb the leaderboard! ✨",
+    });
+    expect(md.split("\n")[0]).toBe("#### 🏆 GLOBAL COLLECTOR RANK");
+    expect(md).toContain("> _The top 10 Summon collectors_");
+    expect(md).toContain("> 🎉 **You are in the top 10** — 💠 `1,234` cards");
+    // The standing callout and the ranked rows are two separate quotes.
+    expect(md).toContain("\n\n> 🥇 **Ada** · **1,234**");
+    expect(md).toContain("> 🥈 **Bo** · **900**");
+    expect(md).toContain("_Every character counts. Keep collecting and climb the leaderboard! ✨_");
+    expect(md.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
+  });
+
+  it("writes the empty state with her blossom and italic copy", () => {
+    const md = leaderboardRich({
+      title: "COIN CHAMPIONS",
+      subtitle: "The richest collectors",
+      rows: [],
+      empty: "No coin rankings available yet.",
+      footer: "Keep playing to stack up more coins 💸",
+    });
+    expect(md).toContain("🌸 _No coin rankings available yet._");
+    expect(md).not.toContain("> 🥇");
+  });
+
+  it("marks the viewer with her pointing finger", () => {
+    expect(rankLine(0, "Ada", "10", true)).toContain("👉 **Ada** _(you)_");
+  });
+
+  it("gives the standing line the exact-rank wording below the top 10", () => {
+    expect(standingLine({ position: 42, total: 500, value: "12", symbol: "💰", noun: "coins" }))
+      .toBe("🎯 **Your rank:** `#42` of `500` · 💰 `12` coins");
+  });
+
+  it("uses her small-caps tab buttons with her icons", () => {
+    const kb = leaderboardKeyboard("cards");
+    const flat = kb.inline_keyboard.flat();
+    expect(flat[0].text).toBe("✓ ᴄᴏʟʟᴇᴄᴛᴏʀꜱ");
+    expect(flat[0].callback_data).toBe("lb:cards");
+    expect(flat[0].style).toBe("success");
+    expect(flat[1].text).toBe("ɢʀᴏᴜᴘꜱ");
+    expect(flat[1].style).toBe("primary");
+    expect(flat[2].text).toBe("ᴄᴏɪɴꜱ");
+    expect(flat[3].text).toBe("ꜱᴛᴀʀꜱ");
+    // Every tab carries one of Fiona's premium icons.
+    for (const button of flat.slice(0, 4)) expect(button.icon_custom_emoji_id).toMatch(/^\d+$/);
+  });
+});
+
+describe("Fiona's premium panels", () => {
+  it("lists the tiers the way her picker does", () => {
+    const md = premiumRich();
+    expect(md.split("\n")[0]).toBe("#### 👑 Summon Premium");
+    expect(md).toContain("Pick a tier — Telegram opens its ⭐ payment sheet for you. Every tier runs 30 days and extends your active term.");
+    expect(md).toContain("Higher tier is kept; you never get demoted.");
+    expect(md).toContain("🥈 **Silver** — `60 ⭐` / 30 days");
+    expect(md).toContain("**Included in every tier**");
+    expect(md).toContain("🎁 **Free store items** — market purchases cost 0 coins");
+    expect(md.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
+  });
+
+  it("keeps her perk lines on the membership card", () => {
+    const md = pinfoRich(user, NOW);
+    expect(md).toContain("🎁 **Free store items** — market purchases cost 0 coins");
+    expect(md).toContain("🎲 **3× daily claims** — /hclaim up to 3 times per day");
+    expect(md).toContain("🌟 **High rarity claims only**");
+    expect(md).toContain("🍀 **3× high-rarity odds**");
+    expect(md).toContain("💰 **+25% coins** — boosted spin and weekly coin payouts");
   });
 });

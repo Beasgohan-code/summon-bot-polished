@@ -6,9 +6,8 @@ import { ensureSeeded } from './seed.js';
 import { ensureGroup, ensureUser, syncAchievements } from './services.js';
 import { nowSec } from './game.js';
 import { getLogChannelId, getOwnerId, isOwner } from './config.js';
-import { disableEmoji, emojiId, isEmojiError, stripCustomEmoji } from './emoji.js';
+import { disableEmoji, emojiOverrides, isEmojiError, stripCustomEmoji } from './emoji.js';
 import { setIcons } from './ui.js';
-import { eyebrow } from './rich.js';
 
 export { store };
 
@@ -23,18 +22,15 @@ export async function getBotUsername() {
 }
 export const now = () => nowSec();
 const HTML_OPTS = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-const EMOJI_KEYS = [
-  'crown', 'gem', 'cards', 'wallet', 'hammer', 'dice', 'gift', 'star',
-  'wordseek', 'fun', 'font', 'sticker', 'ai', 'secretary', 'plugin', 'doctor',
-];
 
-/** Load premium-emoji ids once per run so keyboards can use them as icons. */
+/**
+ * Load the owner's premium-emoji overrides once per run.
+ *
+ * The bulk of the icons are built into the bot (Fiona's registry), so only
+ * the keys the owner actually changed are read from the database.
+ */
 export async function loadIcons() {
-  const map = {};
-  for (const key of EMOJI_KEYS) {
-    const id = await emojiId(store, key).catch(() => '');
-    if (id) map[key] = id;
-  }
+  const map = await emojiOverrides(store).catch(() => ({}));
   setIcons(map);
   return map;
 }
@@ -103,7 +99,6 @@ const HTML_PANEL_RE = /<\/?(?:b|i|u|s|code|pre|blockquote|a|br|tg-spoiler)\b[^>]
  * mistaken for a single title.
  */
 const BOLD_ONLY = /^\*\*((?:[^*]|\*(?!\*))+)\*\*$/;
-const BOLD_ONLY_GM = /^\*\*((?:[^*]|\*(?!\*))+)\*\*$/gm;
 
 /** True when the string carries classic HTML panel markup. */
 export function isHtmlPanel(text) {
@@ -135,10 +130,10 @@ function richInline(html) {
 /**
  * Turn a classic HTML panel into the markdown card dialect used by sendRich.
  *
- * `<blockquote><b>Title</b></blockquote>` becomes the canonical `## Title`
+ * `<blockquote><b>Title</b></blockquote>` becomes the canonical `#### Title`
  * heading, every other blockquote becomes a `> ` callout, and inline tags
- * become their markdown equivalents. This is what keeps every surface —
- * Summon's own panels and the ported Waifu plugins — on one look.
+ * become their markdown equivalents. A lone bold line stays a bold line: in
+ * the reference bot that is a section label, not a second heading.
  */
 export function htmlToRich(html) {
   let out = String(html ?? '');
@@ -158,52 +153,17 @@ export function htmlToRich(html) {
     const body = lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
     // A blank line after every quote keeps two neighbouring blockquotes two
     // blocks in markdown instead of one merged quote.
-    return `${[title ? `## ${title.replace(/^\*\*|\*\*$/g, '')}` : '', body].filter(Boolean).join('\n\n')}\n`;
+    return `${[title ? `#### ${title.replace(/^\*\*|\*\*$/g, '')}` : '', body].filter(Boolean).join('\n\n')}\n`;
   });
   const rich = richInline(out);
-  // A line that is nothing but a bold label is a section title in the card
-  // design system, not a paragraph.
   return rich
-    .replace(BOLD_ONLY_GM, '### $1')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
 /**
- * The eyebrow label for a card, derived from its title: the emoji and the
- * punctuation go, the words stay. `🔍 WordSeek` becomes `wordseek`.
- */
-function eyebrowLabel(title) {
-  const label = String(title ?? '')
-    // Only letters and numbers survive: emoji, punctuation and symbols go.
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-  // A title that is not plain Latin (the small-caps identity card, say) has
-  // no readable label — better no eyebrow than a broken one.
-  return /^[a-z0-9 ]+$/.test(label) ? label : '';
-}
-
-/**
- * Give a card the shared opening: the spaced-out eyebrow above the heading.
- * A card that already carries one is left alone.
- */
-export function ensureEyebrow(markdown) {
-  const text = String(markdown ?? '');
-  if (!text) return text;
-  // Already has the eyebrow line?
-  if (/^[A-Z][A-Z0-9 &·—-]*\n#{1,6} /.test(text)) return text;
-  const m = text.match(/^#{1,3} ([^\n]+)\n/);
-  if (!m) return text;
-  const label = eyebrowLabel(m[1]);
-  if (!label) return text;
-  return `${eyebrow(label)}\n${text}`;
-}
-
-/**
  * True when the string already is a rich markdown card — a heading line of
- * its own, optionally preceded by the spaced-out eyebrow.
+ * its own.
  */
 export function isRichCard(text) {
   return /^#{1,6} [^\s#]/m.test(String(text ?? ''));
@@ -224,10 +184,9 @@ export async function say(chatId, text, replyMarkup) {
  * `markdown` is built with lib/rich.js helpers.
  */
 export async function sendRich(chatId, markdown, replyMarkup) {
-  // Classic HTML panels are converted first — the rich endpoint speaks
-  // markdown, so raw HTML would be shown to the user as literal tags.
-  // Every card then gets the shared opening: eyebrow + heading.
-  const body = ensureEyebrow(isHtmlPanel(markdown) ? htmlToRich(markdown) : String(markdown));
+  // Classic HTML becomes the markdown card dialect first — the rich
+  // endpoint speaks markdown, so raw HTML would show up as literal tags.
+  const body = isHtmlPanel(markdown) ? htmlToRich(markdown) : String(markdown);
   try {
     return await api.sendRichMessage({
       chat_id: chatId,

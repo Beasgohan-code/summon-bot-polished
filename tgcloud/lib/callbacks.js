@@ -7,13 +7,13 @@ import { bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, 
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
   helpRich, homeKeyboard, homeRich, premiumKeyboard, premiumRich, profileRich, questKeyboard,
-  questsRich, rarityFilterKeyboard, rarityLabel, shopKeyboard, spawnKeyboard, topRich,
+  questsRich, rarityFilterKeyboard, rarityLabel, shopKeyboard, spawnKeyboard,
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
-import { bulletList, cardHeading, eyebrow, note } from './rich.js';
+import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
-import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderMarketPanel, renderOwnerPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername } from './core.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
@@ -94,7 +94,6 @@ export async function handleCallback(callback, ctx) {
             }
             const fresh = (await freshUser(user)) ?? user;
             await showPanel(callback, chatId, [
-              eyebrow('daily reward'),
               cardHeading('Daily claimed', '📅'),
               `> **+${formatCoins(result.payout)}🪙** · streak ${result.streak}${extra}`,
               '',
@@ -151,10 +150,8 @@ export async function handleCallback(callback, ctx) {
           break;
         }
         case 'top': {
-          const [richUsers, collectors] = await Promise.all([
-            store.topUsers('balance', 10), store.topUsers('claims', 5),
-          ]);
-          await showPanel(callback, chatId, topRich(richUsers, collectors), backKeyboard('nav:home'));
+          const panel = await renderLeaderboardPanel('cards', user?.id ?? null);
+          await showPanel(callback, chatId, panel.text, panel.keyboard);
           break;
         }
         case 'premium':
@@ -177,7 +174,6 @@ export async function handleCallback(callback, ctx) {
           rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
           await showPanel(callback, chatId,
             [
-              eyebrow('mini app'),
               cardHeading('Games & rewards', '🎮'),
               bulletList([
                 '🧠 **Quiz Rush** — streak payouts up to 400🪙',
@@ -203,11 +199,18 @@ export async function handleCallback(callback, ctx) {
       return;
     }
 
+    if (data.startsWith('lb:')) {
+      const tab = data.slice('lb:'.length);
+      if (!user) return;
+      const panel = await renderLeaderboardPanel(tab, user.id);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
+      return;
+    }
     if (data.startsWith('coll:')) {
       if (!user) return;
       const parts = data.split(':');
       if (parts[1] === 'filter') {
-        await showPanel(callback, chatId, '## 🎛️ Filter by rarity\n> Pick the rarities you want to see in your album.', rarityFilterKeyboard(parts[2] ?? user.hmode ?? 'all'));
+        await showPanel(callback, chatId, '#### 🎛️ Filter by rarity\n> Pick the rarities you want to see in your album.', rarityFilterKeyboard(parts[2] ?? user.hmode ?? 'all'));
         return;
       }
       if (parts[1] === 'hmode') {
@@ -351,7 +354,7 @@ export async function handleCallback(callback, ctx) {
       const result = await claimQuest(store, user, key, t);
       if (result.status === 'ok') {
         const fresh = (await freshUser(user)) ?? user;
-        await showPanel(callback, chatId, `## 🎯 Quest claimed\n> **+${formatCoins(result.reward)}🪙**\n\n${walletRich(fresh, t)}`, walletKeyboard());
+        await showPanel(callback, chatId, `#### 🎯 Quest claimed\n> **+${formatCoins(result.reward)}🪙**\n\n${walletRich(fresh, t)}`, walletKeyboard());
       } else if (result.status === 'unfinished') {
         await toast(callback, `Not finished yet (${result.progress}/${result.goal}).`, true);
       } else {
@@ -379,7 +382,7 @@ export async function handleCallback(callback, ctx) {
       const lines = owners.map((owner, i) => (
         `${i + 1}. <a href="tg://user?id=${owner.userId}">${esc(owner.firstName)}</a> · x${owner.copies}`
       ));
-      const panel = [eyebrow('collection'), '## 🏆 Collector owners', `<blockquote>${lines.join('\n')}</blockquote>`, `<i>Showing up to ${owners.length} collectors for this character.</i>`].join('\n');
+      const panel = ['#### 🏆 Collector owners', `<blockquote>${lines.join('\n')}</blockquote>`, `<i>Showing up to ${owners.length} collectors for this character.</i>`].join('\n');
       await editPanel(callback, chatId, panel);
       await toast(callback, `${owners.length} collector(s) found.`);
       return;
@@ -432,7 +435,7 @@ export async function handleCallback(callback, ctx) {
     if (data.startsWith('tour:')) {
       if (!user) return;
       if (data === 'tour:close') {
-        await showPanel(callback, chatId, '## 🎓 Tour finished\n> Chat in a group to spawn characters, then `/collection` shows your album. Good hunting!', backKeyboard('nav:home'));
+        await showPanel(callback, chatId, '#### 🎓 Tour finished\n> Chat in a group to spawn characters, then `/collection` shows your album. Good hunting!', backKeyboard('nav:home'));
         return;
       }
       const idx = Number(data.slice('tour:step:'.length));
@@ -469,7 +472,6 @@ export async function handleCallback(callback, ctx) {
       if (!user) return;
       const stars = await getStars(store, user.id);
       await showPanel(callback, chatId, [
-        eyebrow('stars wallet'),
         cardHeading('Stars wallet', '💱'),
         bulletList([
           `⭐ Balance — **${stars}**`,
@@ -497,7 +499,7 @@ export async function handleCallback(callback, ctx) {
     if (data === 'wallet:bio') {
       if (!user) return;
       const done = await bioBonusClaimed(store, user.id);
-      await showPanel(callback, chatId, `## 💫 Bio bonus\n> ${done
+      await showPanel(callback, chatId, `#### 💫 Bio bonus\n> ${done
         ? 'Already claimed — thanks for repping Summon Bot!'
         : 'Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.'}`,
         backKeyboard('nav:wallet'));
@@ -546,7 +548,7 @@ export async function handleCallback(callback, ctx) {
     if (data === 'rdelete:cancel') {
       if (!user) return;
       await store.deleteState(user.id, chatId).catch(() => undefined);
-      await showPanel(callback, chatId, '## 🗑️ Rarity deletion\n> Cancelled — nothing was deleted.', backKeyboard('nav:home'));
+      await showPanel(callback, chatId, '#### 🗑️ Rarity deletion\n> Cancelled — nothing was deleted.', backKeyboard('nav:home'));
       return;
     }
     if (data === 'sellall:confirm') {

@@ -1,25 +1,45 @@
 // Bot UI kit for Telegram Serverless: panel texts and inline keyboards as
 // plain Bot API JSON (tgcloud's `api` proxy takes objects directly — no
 // framework builder needed). Buttons use Bot API styles
-// (primary/success/danger) and, when the owner configured premium emoji ids,
-// an `icon_custom_emoji_id`. Everything degrades to plain emoji text.
+// (primary/success/danger) and carry an `icon_custom_emoji_id` from Fiona's
+// premium-emoji registry, so the keyboards look exactly like the reference
+// bot's. Everything degrades to plain emoji text.
 import {
-  ACHIEVEMENTS, PREMIUM_TIERS, QUESTS, RARITIES, SHOP_RARITIES, escapeHtml, formatCoins,
-  formatDuration, shopPrice,
+  ACHIEVEMENTS, PREMIUM_TIERS, QUESTS, RARITIES, SHOP_RARITIES, TIER_PERKS, escapeHtml,
+  formatCoins, formatDuration, shopPrice,
 } from './game.js';
 import { HINT_PRICE, collectorLevel, levelScore, levelThreshold } from './game.js';
-import { bulletList, card, cardHeading, eyebrow, mdEscape, note, quote, section, sparkBar, statTable, table as richTable } from './rich.js';
+import { bulletList, card, cardHeading, mdEscape, note, quote, section, sparkBar, statTable, table as richTable } from './rich.js';
 import { t } from './i18n.js';
 import { pe } from './emoji.js';
+import { premiumFallback, premiumId } from './premiumEmoji.js';
 
 export { escapeHtml };
 export const esc = escapeHtml;
 
+// Owner overrides only (`/setemoji`). The built-in Fiona registry fills the
+// gaps, so a fresh install already shows the reference bot's icons.
 let icons = {};
 export function setIcons(map) { icons = map ?? {}; }
-function iconId(key) { return icons[key] || ''; }
 
-/** Premium-emoji-aware inline emoji for texts. */
+/** The custom emoji id for a semantic key: owner override, then registry. */
+export function iconId(key) {
+  if (!key) return '';
+  const own = icons[key] ?? icons[String(key).toLowerCase()];
+  if (own !== undefined) return own;
+  return premiumId(key);
+}
+
+/** The standard-emoji glyph for a semantic key (Fiona's fallback). */
+export function iconGlyph(key) {
+  return premiumFallback(key);
+}
+
+/**
+ * Premium-emoji-aware inline emoji for texts.
+ * Button labels must NOT use this — Telegram renders button text literally,
+ * so a raw <tg-emoji> tag would show up as text.
+ */
 export function em(key, fallback) { return pe(iconId(key), fallback); }
 
 export function mention(user) {
@@ -45,16 +65,18 @@ function webAppBtn(text, url) { return { text, web_app: { url } }; }
 
 export function homeKeyboard({ lang, botUsername, privateChat, supportUrl, webappUrl }) {
   const rows = [
-    [btn(`🎴 ${t(lang, 'collection')}`, 'nav:collection', { style: 'primary', icon: 'cards' }),
-     btn(`💰 ${t(lang, 'wallet')}`, 'nav:wallet', { icon: 'wallet' })],
-    [btn(`🛍️ ${t(lang, 'shop')}`, 'nav:shop'), btn(`🏷️ ${t(lang, 'market')}`, 'nav:market')],
-    [btn(`🔨 ${t(lang, 'auctions')}`, 'nav:auctions'), btn(`🏆 ${t(lang, 'top')}`, 'nav:top')],
-    [btn('🎮 Games & rewards', 'nav:games', { style: 'primary', icon: 'dice' })],
+    [btn(`🎴 ${t(lang, 'collection')}`, 'nav:collection', { style: 'primary', icon: 'GLOBE_LANG' }),
+     btn(`💰 ${t(lang, 'wallet')}`, 'nav:wallet', { icon: 'WALLET' })],
+    [btn(`🛍️ ${t(lang, 'shop')}`, 'nav:shop', { icon: 'CART' }),
+     btn(`🏷️ ${t(lang, 'market')}`, 'nav:market', { icon: 'SHOP_BAG' })],
+    [btn(`🔨 ${t(lang, 'auctions')}`, 'nav:auctions', { icon: 'GIFT' }),
+     btn(`🏆 ${t(lang, 'top')}`, 'nav:top', { icon: 'TOP_PODIUM' })],
+    [btn('🎮 Games & rewards', 'nav:games', { style: 'primary', icon: 'GAMEPAD' })],
   ];
   if (webappUrl) rows.push([webAppBtn('✨ Open Mini App', webappUrl)]);
   rows.push([
-    btn(`${em('crown', '👑')} ${t(lang, 'premium')}`, 'nav:premium', { style: 'success' }),
-    btn(`❓ ${t(lang, 'help')}`, 'nav:help'),
+    btn(`👑 ${t(lang, 'premium')}`, 'nav:premium', { style: 'success', icon: 'STAR' }),
+    btn(`❓ ${t(lang, 'help')}`, 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' }),
   ]);
   rows.push([btn('🎓 Take the tour', 'tour:step:0')]);
   const tail = [];
@@ -67,19 +89,20 @@ export function homeKeyboard({ lang, botUsername, privateChat, supportUrl, webap
 
 export function walletKeyboard() {
   return { inline_keyboard: [
-    [btn('📅 Daily', 'nav:daily', { style: 'primary' }), btn('🎲 Spin', 'nav:spin')],
-    [btn('🎯 Quests', 'nav:quests'), btn('🏅 Badges', 'nav:badges')],
-    [btn('🎮 Games', 'nav:games'), btn('💱 Exchange stars', 'wallet:exchange')],
-    [btn('💫 Bio bonus', 'wallet:bio'), btn('🏠 Home', 'nav:home')],
+    [btn('📅 Daily', 'nav:daily', { style: 'primary', icon: 'CALENDAR_DAILY' }),
+     btn('🎲 Spin', 'nav:spin', { icon: 'DICE_LUCK' })],
+    [btn('🎯 Quests', 'nav:quests', { icon: 'TARGET' }), btn('🏅 Badges', 'nav:badges', { icon: 'MEDAL' })],
+    [btn('🎮 Games', 'nav:games', { icon: 'GAMEPAD' }), btn('💱 Exchange stars', 'wallet:exchange', { style: 'success', icon: 'COIN' })],
+    [btn('💫 Bio bonus', 'wallet:bio', { style: 'success', icon: 'STAR' }), btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
 }
 
 export function helpKeyboard(topic = 'home', lang) {
   const mark = (k) => (topic === k ? '• ' : '');
   return { inline_keyboard: [
-    [btn(`${mark('play')}🎴 Play`, 'help:play'), btn(`${mark('trade')}💰 Economy`, 'help:trade')],
-    [btn(`${mark('waifu')}🎉 Waifu`, 'help:waifu'), btn(`${mark('staff')}🛡️ Staff`, 'help:staff')],
-    [btn('🏠 Home', 'nav:home')],
+    [btn(`${mark('play')}🎴 Play`, 'help:play', { icon: 'GAMEPAD' }), btn(`${mark('trade')}💰 Economy`, 'help:trade', { icon: 'COIN' })],
+    [btn(`${mark('waifu')}🎉 Waifu`, 'help:waifu', { icon: 'SPARKLES' }), btn(`${mark('staff')}🛡️ Staff`, 'help:staff', { icon: 'SHIELD_ADMIN' })],
+    [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
 }
 
@@ -151,12 +174,13 @@ Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefi
 
 export function collectionKeyboard(page, pages, filter) {
   const row = [];
-  if (page > 0) row.push(btn('⬅️ Prev', `coll:p:${page - 1}:${filter}`));
-  row.push(btn(`📄 ${page + 1}/${Math.max(1, pages)}`, 'coll:noop'));
-  if (page + 1 < pages) row.push(btn('Next ➡️', `coll:p:${page + 1}:${filter}`));
+  if (page > 0) row.push(btn('⬅️ Prev', `coll:p:${page - 1}:${filter}`, { style: 'primary', icon: 'LEFT_CHEVRON' }));
+  row.push(btn(`${page + 1}/${Math.max(1, pages)}`, 'coll:noop', { style: 'success', icon: 'GRID' }));
+  if (page + 1 < pages) row.push(btn('Next ➡️', `coll:p:${page + 1}:${filter}`, { style: 'primary', icon: 'RIGHT_CHEVRON' }));
   return { inline_keyboard: [
     row,
-    [btn('🎛️ Filter rarity', `coll:filter:${filter}`), btn('🏠 Home', 'nav:home')],
+    [btn('🎛️ Filter rarity', `coll:filter:${filter}`, { style: 'primary', icon: 'SLIDERS_EQ' }),
+     btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
 }
 
@@ -176,16 +200,16 @@ export function shopKeyboard(premium, availableKeys) {
   const visible = availableKeys ? SHOP_RARITIES.filter((r) => availableKeys.has(r.key)) : SHOP_RARITIES;
   const rows = visible.map((r) => {
     const price = shopPrice(r.key, premium);
-    return [btn(`${r.emoji} ${r.label} · ${formatCoins(price)}🪙`, `shop:buy:${r.key}`, { style: 'primary' })];
+    return [btn(`${r.emoji} ${r.label} · ${formatCoins(price)}🪙`, `shop:buy:${r.key}`, { style: 'primary', icon: 'CART' })];
   });
-  rows.push([btn('🏠 Home', 'nav:home')]);
+  rows.push([btn('🏠 Home', 'nav:home', { icon: 'HOME' })]);
   return { inline_keyboard: rows };
 }
 
 export function spawnKeyboard(hintUsed) {
   const rows = [];
-  if (!hintUsed) rows.push([btn('💡 Hint · 50🪙', 'spawn:hint', { style: 'primary' })]);
-  rows.push([btn('🎴 Check spawn', 'spawn:check', { style: 'success' })]);
+  if (!hintUsed) rows.push([btn('💡 Hint · 50🪙', 'spawn:hint', { style: 'primary', icon: 'SEARCH_ALT' })]);
+  rows.push([btn('🎴 Check spawn', 'spawn:check', { style: 'primary', icon: 'REFRESH' })]);
   return { inline_keyboard: rows };
 }
 
@@ -193,17 +217,17 @@ export function questKeyboard(user, now) {
   void now;
   const state = (done, claimed) => (claimed ? '✅ Claimed' : done ? '🎁 Claim' : '▫️');
   return { inline_keyboard: [
-    [btn(`${state(user.questCatch >= 1, user.questCatchClaimed)} Catch`, 'quest:catch'),
-     btn(`${state(user.questMsgs >= QUESTS.msgs.goal, user.questMsgsClaimed)} Messages`, 'quest:msgs')],
-    [btn('📅 Daily claim', 'nav:daily'), btn('🏠 Home', 'nav:home')],
+    [btn(`${state(user.questCatch >= 1, user.questCatchClaimed)} Catch`, 'quest:catch', { icon: 'TARGET' }),
+     btn(`${state(user.questMsgs >= QUESTS.msgs.goal, user.questMsgsClaimed)} Messages`, 'quest:msgs', { icon: 'CHAT_BUBBLE' })],
+    [btn('📅 Daily claim', 'nav:daily', { icon: 'CALENDAR_DAILY' }), btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
 }
 
 export function premiumKeyboard() {
   const rows = PREMIUM_TIERS.map((tier) => [
-    btn(`${tier.emoji} ${tier.label} · ${tier.stars} ⭐`, `prem:buy:${tier.key}`, { style: 'success' }),
+    btn(`${tier.emoji} ${tier.label} · ${tier.stars} ⭐`, `prem:buy:${tier.key}`, { style: 'primary', icon: 'STAR' }),
   ]);
-  rows.push([btn('🏠 Home', 'nav:home')]);
+  rows.push([btn('🏠 Home', 'nav:home', { icon: 'HOME' })]);
   return { inline_keyboard: rows };
 }
 
@@ -212,38 +236,38 @@ export function auctionKeyboard(auction) {
     ? auction.currentBid + Math.max(100, Math.floor(auction.currentBid * 0.05))
     : auction.startPrice;
   return { inline_keyboard: [[
-    btn(`🔨 Bid ${formatCoins(next)}`, `auc:bid:${auction.id}:${next}`, { style: 'success', icon: 'hammer' }),
-    btn('✏️ Custom bid', `auc:custom:${auction.id}`),
+    btn(`🔨 Bid ${formatCoins(next)}`, `auc:bid:${auction.id}:${next}`, { style: 'primary', icon: 'COIN' }),
+    btn('✏️ Custom bid', `auc:custom:${auction.id}`, { style: 'primary', icon: 'EDIT_PENCIL' }),
   ]] };
 }
 
 export function listingKeyboard(listing) {
-  return { inline_keyboard: [[btn(`🛒 Buy · ${formatCoins(listing.price)}🪙`, `mkt:buy:${listing.id}`, { style: 'success' })]] };
+  return { inline_keyboard: [[btn(`🛒 Buy · ${formatCoins(listing.price)}🪙`, `mkt:buy:${listing.id}`, { style: 'success', icon: 'CART' })]] };
 }
 
 export function tradeKeyboard(tradeId) {
   return { inline_keyboard: [[
-    btn('✅ Accept trade', `trade:accept:${tradeId}`, { style: 'success' }),
-    btn('❌ Reject', `trade:reject:${tradeId}`, { style: 'danger' }),
+    btn('Accept trade', `trade:accept:${tradeId}`, { style: 'success', icon: 'CHECK_CIRCLE' }),
+    btn('Decline', `trade:reject:${tradeId}`, { style: 'danger', icon: 'CLOSE' }),
   ]] };
 }
 
 export function cardKeyboard(cardId, isFav) {
   return { inline_keyboard: [
-    [btn(isFav ? '💔 Unfavourite' : '❤️ Favourite', `card:fav:${cardId}`)],
-    [btn('💸 Sell spare', `card:sell:${cardId}`), btn('🎁 Gift', `card:gift:${cardId}`)],
+    [btn(isFav ? '💔 Unfavourite' : '❤️ Favourite', `card:fav:${cardId}`, { style: 'success', icon: 'HEART' })],
+    [btn('💸 Sell spare', `card:sell:${cardId}`, { icon: 'COIN' }), btn('🎁 Gift', `card:gift:${cardId}`, { style: 'success', icon: 'GIFT' })],
   ] };
 }
 
 export function ownerKeyboard() {
   return { inline_keyboard: [
-    [btn('🔄 Refresh', 'own:refresh', { style: 'primary' }), btn('💾 Export data', 'own:export')],
-    [btn('🏠 Home', 'nav:home')],
+    [btn('Refresh', 'own:refresh', { style: 'primary', icon: 'REFRESH' }), btn('💾 Export data', 'own:export', { icon: 'DATABASE' })],
+    [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
 }
 
 export function backKeyboard(target = 'nav:home') {
-  return { inline_keyboard: [[btn('⬅️ Back', target)]] };
+  return { inline_keyboard: [[btn('⬅️ Back', target, { style: 'primary', icon: 'BACK_ARROW' })]] };
 }
 
 export function premiumText() {
@@ -335,9 +359,9 @@ export const TOUR_STEPS = [
 export function tourKeyboard(index) {
   const rows = [];
   const nav = [];
-  if (index > 0) nav.push(btn('⬅️ Back', `tour:step:${index - 1}`));
-  if (index < TOUR_STEPS.length - 1) nav.push(btn('Next ➡️', `tour:step:${index + 1}`, { style: 'primary' }));
-  if (index === TOUR_STEPS.length - 1) nav.push(btn('🎴 Start collecting', 'tour:close', { style: 'success' }));
+  if (index > 0) nav.push(btn('⬅️ Back', `tour:step:${index - 1}`, { style: 'primary', icon: 'BACK_ARROW' }));
+  if (index < TOUR_STEPS.length - 1) nav.push(btn('Next ➡️', `tour:step:${index + 1}`, { style: 'primary', icon: 'FORWARD_ARROW' }));
+  if (index === TOUR_STEPS.length - 1) nav.push(btn('🎴 Start collecting', 'tour:close', { style: 'success', icon: 'CHECK_CIRCLE' }));
   if (nav.length) rows.push(nav);
   rows.push([btn('Close tour', 'tour:close')]);
   return { inline_keyboard: rows };
@@ -361,7 +385,6 @@ export function homeRich(user, privateChat) {
     ? '👑 active'
     : '— (see /premium)';
   const lines = [
-    eyebrow('waifu collector'),
     cardHeading('Summon Bot', '✨🌸'),
     quote(`Welcome, **${mde(user.firstName || 'collector')}**! Your waifu collection lives here — catch characters in groups, grow your album, trade with friends, and chase the rarest cards.`),
     '',
@@ -387,7 +410,6 @@ export function homeRich(user, privateChat) {
 export function helpRich(topic = 'home') {
   if (topic === 'play') {
     return [
-      eyebrow('command guide'),
       cardHeading('Playing', '🎴'),
       section('Your album', '🎒'),
       bulletList([
@@ -408,7 +430,6 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'trade') {
     return [
-      eyebrow('command guide'),
       cardHeading('Economy & trading', '💰'),
       section('Earning', '🪙'),
       bulletList([
@@ -428,7 +449,6 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'waifu') {
     return [
-      eyebrow('command guide'),
       cardHeading('Waifu plugin suite', '🎉'),
       section('WordSeek', '🔍'),
       bulletList([
@@ -463,7 +483,6 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'staff') {
     return [
-      eyebrow('command guide'),
       cardHeading('Group staff', '🛡️'),
       quote('Admins, sudo and the owner can:'),
       bulletList([
@@ -478,7 +497,6 @@ export function helpRich(topic = 'home') {
     ].join('\n');
   }
   return [
-    eyebrow('command guide'),
     cardHeading('Summon Bot — Waifu Collector', '✨'),
     quote('Chat in a group until a character spawns, then type its exact name to catch it. First correct guess wins the card.'),
     section('Quick start', '🚀'),
@@ -501,7 +519,6 @@ export function profileRich(user, cardCount, uniqueCount, nowSec) {
   const spares = Math.max(0, cardCount - uniqueCount);
   const premiumOn = user.premiumUntil > nowSec;
   return [
-    eyebrow('collector card'),
     cardHeading(`${mde(user.firstName || 'Collector')}${premiumOn ? ' 👑' : ''}`, '🌸'),
     statTable([
       ['🎴 Cards', `${cardCount} (${uniqueCount} unique${spares ? ` · 💸 ${spares} spare${spares === 1 ? '' : 's'}` : ''})`],
@@ -512,7 +529,7 @@ export function profileRich(user, cardCount, uniqueCount, nowSec) {
     ]),
     '',
     section(`Collector level ${level}`, '⭐'),
-    sparkBar(into, span, 14),
+    `${sparkBar(into, span, 14)} ${into}/${span}`,
     note(`${formatCoins(score - into)} pts · next level at ${formatCoins(score - into + span)} pts — milestones pay coins + Stars in the Mini App 🎮`),
   ].join('\n');
 }
@@ -521,7 +538,6 @@ export function walletRich(user, nowSec) {
   const premiumOn = user.premiumUntil > nowSec;
   const dailyLeft = user.lastDaily > 0 ? Math.max(0, user.lastDaily + 86400 - nowSec) : 0;
   return [
-    eyebrow('your purse'),
     cardHeading('Wallet', '💰'),
     statTable([
       ['🪙 Coins', formatCoins(user.balance)],
@@ -533,17 +549,23 @@ export function walletRich(user, nowSec) {
   ].join('\n');
 }
 
+/**
+ * Fiona's tier picker: the heading, the two plain sentences, the price list,
+ * what every tier includes and the payment note.
+ */
 export function premiumRich() {
-  const rows = PREMIUM_TIERS.map((tier) => [tier.emoji, `**${tier.label}**`, `${tier.stars} ⭐`, `${tier.days}d`]);
-  return [
-    eyebrow('membership'),
-    cardHeading('Summon Premium', '👑'),
-    richTable(['', 'Tier', 'Stars', 'Days'], rows),
+  const lines = [
+    'Pick a tier — Telegram opens its ⭐ payment sheet for you. Every tier runs 30 days and extends your active term.',
+    'Higher tier is kept; you never get demoted.',
     '',
-    section('Perks', '✨'),
-    bulletList(PREMIUM_TIERS.map((tier) => `${tier.emoji} **${mde(tier.label)}** — ${mde(tier.perks)}`)),
-    quote('Pick a tier — Telegram opens its ⭐ payment sheet for you. Every tier runs 30 days and extends your active term. A higher tier is always kept, so you are never demoted.'),
-  ].join('\n');
+    ...PREMIUM_TIERS.map((tier) => `${tier.emoji} **${mde(tier.label)}** — \`${tier.stars} ⭐\` / ${tier.days} days`),
+    '',
+    '**Included in every tier**',
+    '🎁 **Free store items** — market purchases cost 0 coins',
+    '',
+    '_Payments are processed by Telegram in ⭐ Stars. Ask the owner for owner-granted time instead, or use /pinfo to view your membership._',
+  ];
+  return [cardHeading('Summon Premium', '👑'), ...lines].join('\n');
 }
 
 /** The 30-day term bar Fiona shows on the membership card. */
@@ -555,47 +577,164 @@ function premiumTermBar(remainingSeconds, days) {
 }
 
 /** Fiona /pinfo: the premium membership card (tier, time left, expiry, perks). */
+/**
+ * Fiona's /pinfo: the member line, the membership state, the term bar, the
+ * perks of the current tier and the tier table.
+ */
 export function pinfoRich(user, nowSec) {
   const on = user.premiumUntil > nowSec;
   const tier = PREMIUM_TIERS.find((x) => x.key === user.premiumTier) ?? null;
-  const rows = on
-    ? [
-      ['Status', '👑 Active'],
-      ['Tier', `${tier?.emoji ?? '👑'} ${tier?.label ?? user.premiumTier ?? 'Premium'}`],
-      ['Time left', formatDuration(user.premiumUntil - nowSec)],
-      ['Expires', new Date(user.premiumUntil * 1000).toISOString().slice(0, 10) + ' UTC'],
-    ]
-    : [['Status', '— none'], ['Tier', 'Free collector']];
-  const lines = [
-    eyebrow('membership card'),
-    cardHeading('Premium membership', '👑'),
-    quote(`Premium membership for **${mde(user.firstName || 'collector')}**`),
-    statTable(rows),
-  ];
+  const key = tier?.key ?? 'gold';
+  const who = `👤 **${mde(user.firstName || 'collector')}** · \`${user.id}\``;
+  const lines = [cardHeading('Premium membership', '👑'), who, ''];
   if (on) {
-    lines.push(premiumTermBar(user.premiumUntil - nowSec, tier?.days ?? 30));
-  }
-  lines.push('', section(on ? 'Your perks' : 'What premium unlocks', '💎'));
-  if (on && tier) {
-    lines.push(bulletList(tier.perks.split(/[;,]/).map((s) => mde(s.trim())).filter(Boolean)));
+    const expiry = new Date(user.premiumUntil * 1000).toISOString().slice(0, 16).replace('T', ' ');
+    lines.push(
+      `🟢 **${tier?.emoji ?? '👑'} ${tier?.label ?? 'Premium'} Summon Premium** — active`,
+      `⏳ **${formatDuration(user.premiumUntil - nowSec)}** left · expires \`${expiry} UTC\``,
+      premiumTermBar(user.premiumUntil - nowSec, tier?.days ?? 30),
+      '',
+      '**💎 Your perks**',
+      perkLines(key),
+      '',
+    );
+  } else if (user.premiumUntil > 0) {
+    const expiry = new Date(user.premiumUntil * 1000).toISOString().slice(0, 16).replace('T', ' ');
+    lines.push(
+      `⏳ **Expired** · \`${expiry} UTC\``,
+      '',
+      '**⭐ What premium unlocks**',
+      perkLines(key),
+      '',
+    );
   } else {
-    lines.push(bulletList(PREMIUM_TIERS.map((x) => `${x.emoji} **${mde(x.label)}** (${x.stars}⭐/${x.days}d) — ${mde(x.perks)}`)));
+    lines.push(
+      '🔴 **Not active**',
+      '',
+      '**⭐ What premium unlocks**',
+      perkLines(key),
+      '',
+    );
   }
-  lines.push('', section('All tiers', '🌸'));
+  lines.push('**🌸 All tiers**');
   lines.push(richTable(
-    ['', 'Tier', 'Stars', 'Days'],
-    PREMIUM_TIERS.map((x) => [x.emoji, `**${mde(x.label)}**`, `${x.stars} ⭐`, `${x.days}d`]),
+    ['Tier', 'Claims', 'Odds', 'Coins', '30d'],
+    PREMIUM_TIERS.map((x) => {
+      const spec = TIER_PERKS[x.key];
+      const mark = on && x.key === key ? '👉 ' : '';
+      return [
+        `${mark}${x.emoji} ${mde(x.label)}`,
+        `${spec.claims}×`,
+        `${oddsText(spec.odds)}×`,
+        `+${Math.round(spec.coinBoost * 100)}%`,
+        `${x.stars} ⭐`,
+      ];
+    }),
   ));
-  lines.push(quote(on
-    ? 'Renew any time — the term extends and the higher tier always wins.'
-    : '⭐ Buy with Telegram Stars using /buypremium, or tap a tier below to subscribe.'));
+  lines.push('');
+  lines.push(on
+    ? '⭐ Renew with Telegram Stars using `/buypremium` — the term extends and the higher tier always wins.'
+    : '⭐ Buy with Telegram Stars using `/buypremium`, or ask the bot owner for `/premium`.');
   return lines.join('\n');
+}
+
+/** Fiona's compact number format: 2.0 reads as "2", 2.5 stays "2.5". */
+function oddsText(value) {
+  return String(Number(Number(value).toFixed(2)));
+}
+
+/** Fiona's perk lines for a premium tier. */
+export function perkLines(tierKey) {
+  const spec = TIER_PERKS[tierKey] ?? TIER_PERKS.gold;
+  const boost = Math.round(spec.coinBoost * 100);
+  return [
+    '🎁 **Free store items** — market purchases cost 0 coins',
+    `🎲 **${spec.claims}× daily claims** — /hclaim up to ${spec.claims} times per day`,
+    '🌟 **High rarity claims only** — /hclaim draws from Legendary, Mythic, Celestial, Luxury, Limited & Special rarities',
+    `🍀 **${oddsText(spec.odds)}× high-rarity odds** — boosted weighting inside the high-rarity pool`,
+    `💰 **+${boost}% coins** — boosted spin and weekly coin payouts`,
+  ].join('\n');
+}
+
+/**
+ * Fiona's leaderboard card: the rank heading, the subtitle quote, the
+ * personal-standing callout, the ranked rows inside one quote and the
+ * closing italic line.
+ */
+export function leaderboardRich({
+  title, subtitle, rows, standing = '', empty = '', footer = '',
+}) {
+  const lines = [cardHeading(title, '🏆'), `> _${subtitle}_`];
+  if (standing) lines.push('', `> ${standing}`);
+  if (!rows.length) {
+    if (empty) lines.push('', `🌸 _${empty}_`);
+  } else {
+    lines.push('', '> ' + rows.join('\n> '));
+  }
+  if (footer) lines.push('', `_${footer}_`);
+  return lines.join('\n');
+}
+
+/** One ranked line: the medal, the name and the score. */
+export function rankLine(index, name, value, you = false) {
+  const who = you ? `👉 **${mde(name)}** _(you)_` : `**${mde(name)}**`;
+  return `${medal(index)} ${who} · **${mde(value)}**`;
+}
+
+/** Fiona's personal-standing line: the top-10 callout or the exact rank. */
+export function standingLine({ position, total, value, symbol, noun }) {
+  if (!position) return '';
+  if (position <= 10) {
+    return `🎉 **You are in the top 10** — ${symbol} \`${value}\` ${noun}`;
+  }
+  return `🎯 **Your rank:** \`#${position.toLocaleString('en-US')}\` of \`${total.toLocaleString('en-US')}\` · ${symbol} \`${value}\` ${noun}`;
+}
+
+/**
+ * Fiona's rank caption — the second leaderboard shape she uses.
+ *
+ * Heading, an italic eyebrow, a real RANK / NAME / SCORE table and an
+ * italic footer. An empty board drops the table and keeps the note.
+ */
+export function rankCaptionRich({ title, eyebrow, rows, empty, footer }) {
+  const lines = [cardHeading(title, '🏆')];
+  if (!rows.length) {
+    lines.push('', `_${empty}_`);
+    return lines.join('\n');
+  }
+  lines.push('', `_${eyebrow}_`, '');
+  lines.push(richTable(['RANK', 'NAME', 'SCORE'], rows));
+  if (footer) lines.push('', `_${footer}_`);
+  return lines.join('\n');
+}
+
+/** Fiona's small-caps letter mapping for the leaderboard tabs. */
+const SMALL_CAPS = 'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ';
+
+/** The leaderboard tabs: small-caps labels, her icons and her active style. */
+export function leaderboardKeyboard(active = 'cards') {
+  const specs = [
+    ['cards', 'Collectors', 'TOP_PODIUM'],
+    ['groups', 'Groups', 'USERS_GROUP'],
+    ['coins', 'Coins', 'COIN'],
+    ['stars', 'Stars', 'STAR'],
+  ];
+  const buttons = specs.map(([key, label, icon]) => btn(
+    `${active === key ? '✓ ' : ''}${label.replace(/[A-Za-z]/g, (c) => (
+      SMALL_CAPS[c === c.toUpperCase() ? c.charCodeAt(0) - 65 : c.charCodeAt(0) - 97]
+    ))}`,
+    `lb:${key}`,
+    { style: active === key ? 'success' : 'primary', icon },
+  ));
+  const rows = [];
+  for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
+  rows.push([btn('🏠 Home', 'nav:home', { icon: 'HOME' })]);
+  return { inline_keyboard: rows };
 }
 
 export function topRich(richUsers, collectors) {
   const rows = richUsers.map((u, i) => [medal(i), mde(u.firstName || 'collector'), formatCoins(u.balance)]);
   return [
-    eyebrow('leaderboard'),
     cardHeading('Richest collectors', '🏆'),
     richTable(['#', 'Player', 'Coins'], rows),
     '',
@@ -613,7 +752,6 @@ export function rarityRich(rows) {
     r.seasonal > 1 ? `🎉 ×${r.seasonal}` : '—',
   ]);
   return [
-    eyebrow('catalogue'),
     cardHeading('Rarity catalogue', '🎴'),
     quote('Shop price · spawn weight · characters in catalogue. Seasonal rarities flood spawns during their window.'),
     richTable(['Rarity', 'Price', 'Weight', 'Catalogue', 'Season'], body),
@@ -623,18 +761,16 @@ export function rarityRich(rows) {
 export function setsRich(progress) {
   if (!progress.length) {
     return [
-      eyebrow('album sets'),
       cardHeading('Series sets', '🗂️'),
       quote('No series in the catalogue yet — catch characters to start a set!'),
     ].join('\n');
   }
   const rows = progress.map((p) => [
     `${p.complete ? '✅' : '▫️'} ${mde(p.series)}`,
-    sparkBar(p.owned, p.total, 8),
+    `${sparkBar(p.owned, p.total, 8)} ${p.owned}/${p.total}`,
     p.complete ? `${formatCoins(p.bonus)}🪙 via /sets` : '—',
   ]);
   return [
-    eyebrow('album sets'),
     cardHeading('Series sets', '🗂️'),
     richTable(['Series', 'Progress', 'Set bonus'], rows),
     quote('Complete a series, then run `/sets <series>` to claim its bonus once.'),
@@ -645,7 +781,6 @@ export function achievementsRich(haveSet) {
   const lines = ACHIEVEMENTS.map(([key, label]) => `${haveSet.has(key) ? '✅' : '▫️'} ${mde(label)}`);
   const unlocked = ACHIEVEMENTS.filter(([key]) => haveSet.has(key)).length;
   return [
-    eyebrow('trophy case'),
     cardHeading(`Badges (${unlocked}/${ACHIEVEMENTS.length})`, '🏅'),
     bulletList(lines),
     quote('🎁 Unlocked badges pay coins in the Mini App 🎮 Games tab.'),
@@ -655,7 +790,6 @@ export function achievementsRich(haveSet) {
 export function questsRich(user) {
   const done = (n, goal, claimed) => (claimed ? '✅ claimed' : n >= goal ? '🎁 ready to claim' : `▫️ ${Math.min(n, goal)}/${goal}`);
   return [
-    eyebrow('daily goals'),
     cardHeading("Today's quests", '🎯'),
     bulletList([
       `🎴 Catch a character — ${done(user.questCatch, QUESTS.catch.goal, user.questCatchClaimed)} (+${formatCoins(QUESTS.catch.reward)}🪙)`,
@@ -667,7 +801,7 @@ export function questsRich(user) {
 
 /** Fiona /checkspawn dashboard: alive state, flee timer, next-spawn progress. */
 export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed = false } = {}) {
-  const lines = [eyebrow('live spawn'), cardHeading('Spawn dashboard', '🎴')];
+  const lines = [cardHeading('Spawn dashboard', '🎴')];
   if (spawn && left > 0) {
     lines.push(
       statTable([
@@ -677,7 +811,7 @@ export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed 
       ]),
       '',
       section('Time left', '⏳'),
-      sparkBar(left, Math.max(1, group?.spawnSeconds || left), 14),
+      `${sparkBar(left, Math.max(1, group?.spawnSeconds || left), 14)} ${left}s`,
       quote('Type its **exact name** in chat to claim it — first correct guess wins.'),
     );
   } else {
@@ -687,7 +821,7 @@ export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed 
     lines.push(
       '',
       section('Next spawn', '💬'),
-      sparkBar(group.msgCount ?? 0, Math.max(1, group.spawnEvery), 14),
+      `${sparkBar(group.msgCount ?? 0, Math.max(1, group.spawnEvery), 14)} ${group.msgCount ?? 0}/${group.spawnEvery}`,
       quote(`Every ${group.spawnEvery} messages in this group (catches do not count).`),
     );
   }
@@ -697,7 +831,6 @@ export function checkspawnRich({ spawn = null, left = 0, group = null, hintUsed 
 export function tourRich(index) {
   const step = TOUR_STEPS[Math.min(Math.max(0, index), TOUR_STEPS.length - 1)];
   return [
-    eyebrow('guided tour'),
     cardHeading(mde(step.title), ''),
     quote(mde(step.body)),
     '',

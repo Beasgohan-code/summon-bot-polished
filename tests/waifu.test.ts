@@ -157,11 +157,13 @@ describe("fun plugin", () => {
     expect(personalCouple(-100, 1, "A", [], "2026-12-25")).toBeNull();
   });
 
-  it("renders the couple card in the Nyxa panel style", () => {
+  it("renders the couple card the way Fiona does", () => {
     const card = coupleCard([1, 2, "Ada", "Lin", 80], { daily: true });
-    expect(card).toContain("## 💞 Couple of the day");
+    expect(card).toContain("#### 💞 Couple of the day");
     expect(card).toContain("Playful match meter");
-    expect(card).toContain("✨●●●●●●●●○○✨ 80/100");
+    // Fiona's bar: eight filled cells and two faint ones, no count appended.
+    expect(card).toContain("✨●●●●●●●●◦◦✨");
+    expect(card).not.toContain("○");
   });
 });
 

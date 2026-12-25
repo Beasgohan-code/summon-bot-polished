@@ -6,7 +6,7 @@ import { api } from 'sdk';
 import db from 'sdk/db';
 import { store, say, sendRich, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel, isActiveMember } from './core.js';
 import { escapeHtml as esc, btn } from './ui.js';
-import { cardHeading, eyebrow, mdEscape, note, section, statTable, table } from './rich.js';
+import { cardHeading, mdEscape, table } from './rich.js';
 import {
   FUN_DIRECT_COMMANDS, FUN_IMAGE_COMMANDS, FUN_REQUEST_COMMANDS, IMAGE_CATEGORIES, ACTION_CATEGORIES,
   DIRECT_ACTIONS, REQUESTED_ACTIONS, REACTION_IMAGES, REQUEST_TTL_SECONDS,
@@ -70,21 +70,22 @@ export const PLUGINS = [
   },
 ];
 
-const WORDSEEK_USAGE = `${eyebrow('wordseek')}\n## 🔍 WordSeek
-<blockquote><b>ᴛʜᴇ ᴜʟᴛɪᴍᴀᴛᴇ ᴡᴏʀᴅ ɢᴜᴇssɪɴɢ ᴄʜᴀʟʟᴇɴɢᴇ</b></blockquote>
-🎮 <b>ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ</b>
-• <code>/new</code> or <code>/new5</code> for five letters; <code>/new4</code> or <code>/new6</code> for other lengths.
-• Send a dictionary word as your guess. Up to <b>30</b> guesses.
-• 🟩 right letter &amp; spot · 🟨 right letter, wrong spot · 🟥 not in word
+const WORDSEEK_USAGE = `#### 🔍 WordSeek
+🎯 **ᴛʜᴇ ᴅʟᴛɪᴍᴀᴛᴇ ᴡᴏʀᴅ ɢᴜᴇssɪɴɢ ᴄʜᴀʟʟᴇɴɢᴇ**
 
-⚡ <b>ᴄᴏɴᴛʀᴏʟs</b>
-<code>/hint</code> — reveal one letter (−5 points)
-<code>/wordend</code> — end this game
-<code>/leaderboard [today|week|month|year|all]</code> · <code>/myscore</code>
-<code>/suggestword &lt;word&gt;</code> — suggest a 4–6 letter word for owner review
-<i>Owner: /wordseek suggestions in private to review the queue.</i>`;
+🎮 **ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ**
+• \`/new\` or \`/new5\` for five letters; \`/new4\` or \`/new6\` for other lengths.
+• Send a dictionary word as your guess. Up to **30** guesses.
+• 🟩 ʀɪɢʜᴛ ʟᴇᴛᴛᴇʀ & sᴘᴏᴛ · 🟨 ʀɪɢʜᴛ ʟᴇᴛᴛᴇʀ, ᴡʀᴏɴɢ sᴘᴏᴛ · 🟥 ɴᴏᴛ ɪɴ ᴡᴏʀᴅ
 
-export const FUN_USAGE = `${eyebrow('fun & social')}\n## 🎉 Fun &amp; social
+⚡ **ᴄᴏɴᴛʀᴏʟs**
+\`/hint\` — reveal one letter (−5 points)
+\`/wordend\` — end this game (\`/end\` stays reserved for music)
+\`/leaderboard [today|week|month|year|all]\` · \`/myscore\`
+\`/suggestword <word>\` — suggest a 4–6 letter word for owner review
+*Owner: /wordseek suggestions in private to review the queue.*`;
+
+export const FUN_USAGE = `#### 🎉 Fun &amp; social
 <blockquote><b>Reactions</b> · reply to a member or use <code>/&lt;command&gt; @username</code></blockquote>
 🤗 <code>/hug</code> 💞 <code>/kiss</code> 🥰 <code>/cuddle</code> — consent-first invitations
 🤗 <code>/pat</code> 🙌 <code>/highfive</code> 👋 <code>/slap</code> 🔨 <code>/bonk</code> 🦵 <code>/kickk</code> 👉 <code>/poke</code> 👋 <code>/wave</code>
@@ -94,7 +95,7 @@ export const FUN_USAGE = `${eyebrow('fun & social')}\n## 🎉 Fun &amp; social
 <blockquote><b>Anime images</b> · SFW</blockquote>
 <code>/waifus</code> <code>/neko</code> <code>/shinobu</code> <code>/megumin</code> <code>/bully</code> <code>/cry</code> <code>/awoo</code> <code>/lick</code> <code>/smug</code> <code>/yeet</code> <code>/blush</code> <code>/smile</code> <code>/handhold</code> <code>/nom</code> <code>/bite</code> <code>/glomp</code> <code>/happy</code> <code>/wink</code> <code>/dance</code> <code>/cringe</code>`;
 
-export const STICKER_USAGE = `${eyebrow('sticker tools')}\n## 🏷️ Sticker tools
+export const STICKER_USAGE = `#### 🏷️ Sticker tools
 <blockquote><b>/stickerid</b> — a sticker's Telegram file IDs
 <b>/stickerinfo</b> <b>/stinfo</b> — format, dimensions, emoji, pack, IDs
 <b>/getsticker</b> — export the original static/animated/video sticker file
@@ -104,7 +105,7 @@ export const STICKER_USAGE = `${eyebrow('sticker tools')}\n## 🏷️ Sticker to
 <b>/mmf top;bottom [-back color]</b> — caption a photo or static sticker</blockquote>
 <i>Reply to a sticker (or photo) with the command. The serverless runtime has no rasteriser, so exports keep their original WebP/WebM container and quotes are rich-text cards.</i>`;
 
-export const AI_USAGE = `${eyebrow('assistant')}\n## 🤖 Nyxa assistant
+export const AI_USAGE = `#### 🤖 Nyxa assistant
 <blockquote><b>/ask &lt;question&gt;</b> · <b>/chat</b> — one-shot answer (groups need <code>/chatbot on</code>)
 <b>/agent &lt;question&gt;</b> — read-only research mode
 <b>/tginfo</b> — show the Telegram identity fields a bot can see
@@ -128,10 +129,12 @@ async function sendCard(chatId, markdown, keyboard) {
 }
 
 function wordseekKeyboard(game) {
+  // Fiona's controls: the premium icon carries the meaning, the label stays
+  // plain text.
   return {
     inline_keyboard: [[
-      btn('💡 Hint · −5', `wordseek:hint:${game.token}:${game.hints.length}`, { style: 'primary', icon: 'dice' }),
-      btn('❓ How to play', 'wordseek:rules', { style: 'primary', icon: 'wordseek' }),
+      btn('Hint · −5', `wordseek:hint:${game.token}:${game.hints.length}`, { style: 'primary', icon: 'INFO' }),
+      btn('How to play', 'wordseek:rules', { style: 'primary', icon: 'HELP_SUPPORT' }),
     ]],
   };
 }
@@ -145,6 +148,8 @@ function knownPositions(game) {
 }
 
 function gameCard(game, footer = null) {
+  // Fiona's board: a compact metadata quote, then the known letters, then
+  // the guess board — each label a bold line, never a second heading.
   const statusLabel = { active: 'In play', solved: 'Solved', ended: 'Ended' }[game.status] ?? 'Finished';
   const remaining = Math.max(0, WORDSEEK_MAX_GUESSES - game.guesses.length);
   const visible = game.guesses.slice(-10);
@@ -158,44 +163,38 @@ function gameCard(game, footer = null) {
   });
   const board = rows.length ? rows.join('\n') : '_Your board is empty — send a word to begin._';
   const lines = [
-    eyebrow('wordseek'),
     cardHeading('WordSeek', '🔍'),
-    statTable([
-      ['🔤 Mode', `${game.length}-letter`],
-      ['🎚 Level', String(game.level)],
-      ['📊 Status', statusLabel],
-      ['🎯 Guesses', `${game.guesses.length}/${WORDSEEK_MAX_GUESSES}`],
-      ['⏳ Remaining', String(remaining)],
-    ]),
-    section('Known letters', '🔤'),
-    `\`${slots}\``,
-    section('Guess board', '📋'),
+    `> **${game.length}-letter mode**  ·  Level **${game.level}**  ·  ${statusLabel}\n> **Guesses**  ${game.guesses.length}/${WORDSEEK_MAX_GUESSES}  ·  **Remaining**  ${remaining}`,
+    '',
+    `**Known letters**  \`${slots}\``,
+    '',
+    '**Guess board**',
     board,
   ];
-  if (game.guesses.length > visible.length) lines.push(`_Showing the latest ${visible.length} guesses._`);
-  lines.push(note('🟩 right spot · 🟨 wrong spot · 🟥 not used'));
+  if (game.guesses.length > visible.length) lines.push('', `_Showing the latest ${visible.length} guesses._`);
+  lines.push('', '`🟩` Right spot  ·  `🟨` Wrong spot  ·  `🟥` Not used');
   if (game.hints.length) {
     const hints = [...game.hints].sort((a, b) => a - b)
       .map((i) => `#${i + 1} **${mdEscape(game.word[i].toUpperCase())}**`).join(' · ');
-    lines.push(note(`💡 **Clues** · ${hints} _(−5 points each)_`));
+    lines.push('', `💡 **Clues**  ${hints} *(−5 points each)*`);
   }
   if (game.status === 'active') {
-    lines.push(note(`🎯 **Next solve** · ${wordseekPoints(game.guesses.length + 1, game.hints.length)} points`));
+    lines.push('', `**Next solve**  \`${wordseekPoints(game.guesses.length + 1, game.hints.length)}\` points`);
   }
-  if (footer) lines.push(note(footer));
-  else if (game.status === 'active') lines.push(note('Send a word to guess · /hint for a clue'));
+  if (footer) lines.push('', footer);
+  else if (game.status === 'active') lines.push('', '_Send a word to guess · /hint for a clue_');
   return lines.join('\n');
 }
 
 function scoresCard(scores, title) {
   if (!scores.length) {
-    return [eyebrow('leaderboard'), cardHeading(title, '🏆'), note('No scores yet. Start a puzzle and solve it to claim the first place!')].join('\n');
+    return [cardHeading(title, '🏆'), 'No scores yet. Start a puzzle and solve it to claim the first place!'].join('\n');
   }
-  const rows = scores.map((score, i) => [`#${i + 1}`, mdEscape(score.name), String(score.points)]);
+  const rows = scores.slice(0, 10).map((score, i) => [`\`#${i + 1}\``, `**${mdEscape(score.name)}**`, `\`${Number(score.points).toLocaleString('en-US')}\``]);
   return [
-    eyebrow('leaderboard'),
     cardHeading(title, '🏆'),
-    table(['#', 'Player', 'Points'], rows),
+    '**Top players**',
+    table(['Rank', 'Player', 'Points'], rows),
   ].join('\n');
 }
 
@@ -241,47 +240,47 @@ async function wordseekCommand(message, user, chat, args, commandName) {
 
   if (action === 'suggest' || action === 'suggestword') {
     const word = (rest[0] ?? '').trim();
-    if (!word) { await say(chatId, '## 📝 WordSeek\n<blockquote>Use <code>/suggestword &lt;word&gt;</code>.</blockquote>'); return; }
+    if (!word) { await say(chatId, '#### 📝 WordSeek\n<blockquote>Use <code>/suggestword &lt;word&gt;</code>.</blockquote>'); return; }
     try { wordseekStore.normalizeSuggestion(word); } catch {
-      await say(chatId, '## 📝 WordSeek\n<blockquote>Suggest one ASCII word of 4, 5, or 6 letters.</blockquote>'); return;
+      await say(chatId, '#### 📝 WordSeek\n<blockquote>Suggest one ASCII word of 4, 5, or 6 letters.</blockquote>'); return;
     }
     const last = Number(await store.metaGet(`wordseek:suggestcd:${user.id}`).catch(() => null)) || 0;
     const t = now();
     if (last && t - last < 3600) {
       const left = 3600 - (t - last);
-      await say(chatId, `${eyebrow('wordseek')}\n## ⏳ WordSeek\n<blockquote>Please wait <code>${Math.floor(left / 60)}m ${left % 60}s</code> before suggesting another word.</blockquote>`);
+      await say(chatId, `#### ⏳ WordSeek\n<blockquote>Please wait <code>${Math.floor(left / 60)}m ${left % 60}s</code> before suggesting another word.</blockquote>`);
       return;
     }
     const res = await wordseekStore.submitSuggestion({ word, userId: user.id, nowSec: t });
     await store.metaSet(`wordseek:suggestcd:${user.id}`, String(t)).catch(() => undefined);
     const text = res.created
-      ? `${eyebrow('wordseek')}\n## 📝 WordSeek suggestion saved\n<blockquote><code>${esc(word.toLowerCase())}</code> was added to the owner review queue.</blockquote>`
+      ? `#### 📝 WordSeek suggestion saved\n<blockquote><code>${esc(word.toLowerCase())}</code> was added to the owner review queue.</blockquote>`
       : res.status === 'pending'
-        ? '## ℹ️ WordSeek\n<blockquote>That word is already in the review queue.</blockquote>'
-        : `${eyebrow('wordseek')}\n## ℹ️ WordSeek\n<blockquote>That word has already been reviewed (${esc(res.status)}).</blockquote>`;
+        ? '#### ℹ️ WordSeek\n<blockquote>That word is already in the review queue.</blockquote>'
+        : `#### ℹ️ WordSeek\n<blockquote>That word has already been reviewed (${esc(res.status)}).</blockquote>`;
     await say(chatId, text);
     return;
   }
 
   if (action === 'suggestions') {
     if (!(await isOwner(store, user.id))) {
-      await say(chatId, '## 🔒 WordSeek\n<blockquote>Only the configured bot owner can review suggestions.</blockquote>'); return;
+      await say(chatId, '#### 🔒 WordSeek\n<blockquote>Only the configured bot owner can review suggestions.</blockquote>'); return;
     }
     if (isGroupChat(chat)) {
-      await say(chatId, '## 🔒 WordSeek\n<blockquote>Open a private chat with the bot to review pending suggestions.</blockquote>'); return;
+      await say(chatId, '#### 🔒 WordSeek\n<blockquote>Open a private chat with the bot to review pending suggestions.</blockquote>'); return;
     }
     const pending = await wordseekStore.pendingSuggestions(10);
     if (!pending.length) {
-      await say(chatId, '## 📝 WordSeek\n<blockquote>There are no pending word suggestions.</blockquote>'); return;
+      await say(chatId, '#### 📝 WordSeek\n<blockquote>There are no pending word suggestions.</blockquote>'); return;
     }
     const lines = pending.map((p) => `<code>${esc(p.word)}</code> · ${p.length} letters · by <code>${p.suggestedBy}</code>`);
     const keyboard = {
       inline_keyboard: pending.map((p) => [
-        btn(`✅ ${p.word}`, `wordseek:suggestion:approve:${p.word}`, { style: 'success', icon: 'wordseek' }),
-        btn('❌', `wordseek:suggestion:reject:${p.word}`, { style: 'danger' }),
+        btn('Approve', `wordseek:suggestion:approve:${p.word}`),
+        btn('Reject', `wordseek:suggestion:reject:${p.word}`),
       ]),
     };
-    await sendCard(chatId, `${eyebrow('wordseek')}\n## 📝 Pending WordSeek suggestion\n<blockquote>${lines.join('\n')}</blockquote>`, keyboard);
+    await sendCard(chatId, `#### 📝 Pending WordSeek suggestion\n<blockquote>${lines.join('\n')}</blockquote>`, keyboard);
     return;
   }
 
@@ -303,6 +302,10 @@ async function wordseekCommand(message, user, chat, args, commandName) {
       else { await say(chatId, WORDSEEK_USAGE); return; }
     }
     const scores = await wordseekStore.leaderboard({ chatId, period, scope, length, limit: 10, nowSec: now() });
+    if (!scores.length) {
+      await say(chatId, [cardHeading('WordSeek leaderboard', '🏆'), 'No scores yet. Start a puzzle and solve it to claim the first place!'].join('\n'));
+      return;
+    }
     let title = `WORDSEEK · ${scope.toUpperCase()} · ${period.toUpperCase()}`;
     if (length) title += ` · ${length} LETTERS`;
     await say(chatId, scoresCard(scores, title));
@@ -315,24 +318,24 @@ async function wordseekCommand(message, user, chat, args, commandName) {
     else if (rest.length > 0) { await say(chatId, WORDSEEK_USAGE); return; }
     const stats = await wordseekStore.userStats({ chatId, userId: user.id, length });
     const label = length ? `${length}-letter ` : '';
+    const titled = label ? label.charAt(0).toUpperCase() + label.slice(1) : '';
     if (action === 'stats') {
-      if (!stats.solves) { await say(chatId, [eyebrow('your stats'), cardHeading('Your WordSeek stats', '📊'), note('No solved puzzles yet. Solve one to start your stats!')].join('\n')); return; }
+      if (!stats.solves) {
+        await say(chatId, [cardHeading('Your WordSeek stats', '📊'), 'No solved puzzles yet. Solve one to start your stats!'].join('\n'));
+        return;
+      }
       await say(chatId, [
-        eyebrow('your stats'),
         cardHeading('Your WordSeek stats', '📊'),
-        statTable([
-          [`${label}Puzzles solved`, String(stats.solves)],
-          ['Total points', String(stats.points)],
-          ['Average', `${stats.average.toFixed(1)} points per solve`],
-          ['Best solve', `${stats.best} points`],
-        ]),
+        `**${titled}Puzzles solved:** \`${Number(stats.solves).toLocaleString('en-US')}\``,
+        `**Total points:** \`${Number(stats.points).toLocaleString('en-US')}\``,
+        `**Average:** \`${Number(stats.average).toFixed(1)}\` points per solve`,
+        `**Best solve:** \`${Number(stats.best).toLocaleString('en-US')}\` points`,
       ].join('\n'));
       return;
     }
     await say(chatId, [
-      eyebrow('your score'),
       cardHeading('Your WordSeek score', '🏆'),
-      note(`**${label}all-time score** · ${stats.points}`),
+      `**${titled}all-time score:** \`${Number(stats.points).toLocaleString('en-US')}\``,
     ].join('\n'));
     return;
   }
@@ -341,12 +344,12 @@ async function wordseekCommand(message, user, chat, args, commandName) {
   const game = await wordseekStore.activeGame(chatId, t);
 
   if (action === 'hint') {
-    if (!game) { await say(chatId, '## 💡 WordSeek\n<blockquote>Start a puzzle first with <code>/wordseek</code>.</blockquote>'); return; }
+    if (!game) { await say(chatId, '#### 💡 WordSeek\nStart a puzzle first with `/wordseek`.'); return; }
     await revealHint(chatId, game);
     return;
   }
   if (action === 'end' || action === 'wordend') {
-    if (!game) { await say(chatId, '## 🔍 WordSeek\n<blockquote>There is no active WordSeek puzzle in this group.</blockquote>'); return; }
+    if (!game) { await say(chatId, '#### 🔍 WordSeek\nThere is no active WordSeek puzzle in this group.'); return; }
     game.status = 'ended';
     await wordseekStore.deleteGame(chatId);
     await say(chatId, gameCard(game, `Puzzle ended. The word was **${mdEscape(game.word.toUpperCase())}**.`));
@@ -357,7 +360,7 @@ async function wordseekCommand(message, user, chat, args, commandName) {
     return;
   }
   if (game) {
-    await say(chatId, '## ⚠️ WordSeek\n<blockquote>A puzzle is already active here. Guess the word, or use <code>/wordend</code>.</blockquote>');
+    await say(chatId, '#### ⚠️ WordSeek\nA puzzle is already active here. Guess the word, or use `/wordend`.');
     return;
   }
   if (rest.length > 0) { await say(chatId, WORDSEEK_USAGE); return; }
@@ -384,12 +387,12 @@ export async function handleWordseekGuess(message, user, chat) {
     const last = Number(await store.metaGet(`wordseek:invalid:${chatId}`).catch(() => null)) || 0;
     if (t - last >= 15) {
       await store.metaSet(`wordseek:invalid:${chatId}`, String(t)).catch(() => undefined);
-      await say(chatId, `${eyebrow('wordseek')}\n## ℹ️ WordSeek\n<blockquote><code>${esc(guess)}</code> is not in the ${game.length}-letter dictionary.</blockquote>`).catch(() => undefined);
+      await say(chatId, `#### ℹ️ WordSeek\n\`${esc(guess)}\` is not in the ${game.length}-letter dictionary.`).catch(() => undefined);
     }
     return false;
   }
   if (game.guesses.includes(guess)) {
-    await say(chatId, '## 🔁 WordSeek\n<blockquote>That word was already guessed. Try a different one.</blockquote>').catch(() => undefined);
+    await say(chatId, '#### 🔁 WordSeek\nThat word was already guessed. Try a different one.').catch(() => undefined);
     return true;
   }
   game.guesses.push(guess);
@@ -451,7 +454,7 @@ async function funImageCommand(chatId, action) {
       return;
     } catch { /* fall through to the notice */ }
   }
-  await say(chatId, '## ⚠️ Fun reactions\n<blockquote>The image service is unavailable right now. Please try again later.</blockquote>');
+  await say(chatId, '#### ⚠️ Fun reactions\n<blockquote>The image service is unavailable right now. Please try again later.</blockquote>');
 }
 
 async function parseTargetArgs(message, tokens) {
@@ -485,11 +488,11 @@ async function funDirectCommand(message, user, chatId, action) {
   const { target } = await parseTargetArgs(message, tokens);
   const sender = { id: user.id, firstName: user.firstName || 'Member' };
   if (!target) {
-    await say(chatId, `${eyebrow('fun')}\n## 🎉 Fun reactions\n<blockquote>Reply to a group member or use <code>/${action} @username</code>.</blockquote>`);
+    await say(chatId, `#### 🎉 Fun reactions\n<blockquote>Reply to a group member or use <code>/${action} @username</code>.</blockquote>`);
     return;
   }
   if (target.id === user.id) {
-    await say(chatId, '## ⚠️ Fun reactions\n<blockquote>Choose another human group member.</blockquote>');
+    await say(chatId, '#### ⚠️ Fun reactions\n<blockquote>Choose another human group member.</blockquote>');
     return;
   }
   const verb = DIRECT_ACTIONS[action].verb;
@@ -511,10 +514,10 @@ async function funDirectCommand(message, user, chatId, action) {
 function requestKeyboard(token) {
   return { inline_keyboard: [
     [
-      btn('✅ Accept', `fun:${token}:accept`, { style: 'success', icon: 'fun' }),
-      btn('❌ Pass', `fun:${token}:decline`, { style: 'danger' }),
+      btn('Accept', `fun:${token}:accept`, { style: 'success', icon: 'CHECK_CIRCLE' }),
+      btn('Pass', `fun:${token}:decline`, { style: 'danger', icon: 'CLOSE' }),
     ],
-    [btn('↩️ Withdraw invitation', `fun:${token}:cancel`, { style: 'danger' })],
+    [btn('Withdraw invitation', `fun:${token}:cancel`, { style: 'danger', icon: 'CLOSE' })],
   ] };
 }
 
@@ -523,11 +526,11 @@ async function funRequestCommand(message, user, chatId, action) {
   const { target } = await parseTargetArgs(message, tokens);
   const sender = { id: user.id, firstName: user.firstName || 'Member' };
   if (!target) {
-    await say(chatId, `${eyebrow('fun')}\n## 💌 A little kindness\n<blockquote>Reply to a group member with <code>/${action}</code>, or use <code>/${action} @username</code>.</blockquote>`);
+    await say(chatId, `#### 💌 A little kindness\n<blockquote>Reply to a group member with <code>/${action}</code>, or use <code>/${action} @username</code>.</blockquote>`);
     return;
   }
   if (target.id === user.id) {
-    await say(chatId, '## 💛 Send kindness outward\n<blockquote>Choose another member for this request.</blockquote>');
+    await say(chatId, '#### 💛 Send kindness outward\n<blockquote>Choose another member for this request.</blockquote>');
     return;
   }
   const spec = REQUESTED_ACTIONS[action];
@@ -546,7 +549,7 @@ async function funCoupleCommand(message, user, chatId, personal) {
   if (personal) {
     const pair = personalCouple(chatId, user.id, sender.firstName, members);
     if (!pair) {
-      await say(chatId, '## 💞 Your daily duo\n<blockquote>I need another recently active member first. Or reply to someone with <code>/couple</code>.</blockquote>');
+      await say(chatId, '#### 💞 Your daily duo\n<blockquote>I need another recently active member first. Or reply to someone with <code>/couple</code>.</blockquote>');
       return;
     }
     await say(chatId, coupleCard(pair, { daily: false }));
@@ -556,7 +559,7 @@ async function funCoupleCommand(message, user, chatId, personal) {
   if (tokens.length || message?.reply_to_message) {
     const { target } = await parseTargetArgs(message, tokens);
     if (!target || target.id === user.id) {
-      await say(chatId, '## 💞 Choose your duo\n<blockquote>Reply to another group member, or use <code>/couple @username</code>.</blockquote>');
+      await say(chatId, '#### 💞 Choose your duo\n<blockquote>Reply to another group member, or use <code>/couple @username</code>.</blockquote>');
       return;
     }
     await say(chatId, coupleCard([user.id, target.id, sender.firstName, target.firstName || 'Member', compatibilityScore(chatId, user.id, target.id)], { daily: false }));
@@ -564,7 +567,7 @@ async function funCoupleCommand(message, user, chatId, personal) {
   }
   const pair = pickCouple(chatId, members);
   if (!pair) {
-    await say(chatId, '## 💞 Couple of the day\n<blockquote>I need at least two recently active members. Ask a few people to say hello, then try again.\nOr reply to one member with <code>/couple</code>.</blockquote>');
+    await say(chatId, '#### 💞 Couple of the day\n<blockquote>I need at least two recently active members. Ask a few people to say hello, then try again.\nOr reply to one member with <code>/couple</code>.</blockquote>');
     return;
   }
   await say(chatId, coupleCard(pair, { daily: true }));
@@ -572,20 +575,21 @@ async function funCoupleCommand(message, user, chatId, personal) {
 
 // -------------------------------------------------------------------- fonts
 function fontKeyboard(token, page = 0) {
+  // Fiona's keyboard: plain buttons, three per row, no icon and no style.
   const styles = fontStyleNames();
   const pages = Math.max(1, Math.ceil(styles.length / FONT_PAGE_SIZE));
   page = Math.max(0, Math.min(page, pages - 1));
   const slice = styles.slice(page * FONT_PAGE_SIZE, (page + 1) * FONT_PAGE_SIZE);
   const rows = [];
   for (let i = 0; i < slice.length; i += 3) {
-    rows.push(slice.slice(i, i + 3).map((style) => btn(STYLE_LABELS[style], `font:${token}:${style}`, { icon: 'font' })));
+    rows.push(slice.slice(i, i + 3).map((style) => btn(STYLE_LABELS[style], `font:${token}:${style}`)));
   }
   const nav = [];
-  if (page) nav.push(btn('‹ Previous', `font:${token}:previous`, { icon: 'font' }));
-  nav.push(btn(`${page + 1} / ${pages}`, `font:${token}:info`, { icon: 'font' }));
-  if (page + 1 < pages) nav.push(btn('Next ›', `font:${token}:next`, { icon: 'font' }));
+  if (page) nav.push(btn('‹ Previous', `font:${token}:previous`));
+  nav.push(btn(`${page + 1} / ${pages}`, `font:${token}:info`));
+  if (page + 1 < pages) nav.push(btn('Next ›', `font:${token}:next`));
   rows.push(nav);
-  rows.push([btn('Close', `font:${token}:close`, { style: 'danger' })]);
+  rows.push([btn('Close', `font:${token}:close`)]);
   return { inline_keyboard: rows };
 }
 
@@ -593,12 +597,13 @@ function fontPreview(text, style) {
   let styled = esc(text);
   try { styled = esc(applyStyle(text, style)); } catch { /* keep plain */ }
   const label = esc(STYLE_LABELS[style] ?? style);
-  return [eyebrow('font styler'), `## 🔤 Font Styler`, `<blockquote><b>${label}</b>\n<code>${styled}</code>\n<i>Tap a style to preview it; tap the text to copy. Buttons expire after 30 minutes.</i></blockquote>`].join('\n');
+  // Fiona: rich_card("Font Styler", body, "🔤") — heading plus a plain body.
+  return [`#### 🔤 Font Styler`, `**${label}**`, `\`${styled}\``, '_Tap a style to preview it; tap the text to copy. Buttons expire after 30 minutes._'].join('\n');
 }
 
-function fontUsage() {
-  const names = fontStyleNames().map((name) => `<code>${esc(name)}</code>`).join(', ');
-  return [eyebrow('font styler'), `## 🔤 Font Styler`, `<blockquote>Use <code>/font &lt;text&gt;</code> (or reply to text with <code>/font</code>) to browse styles. Available names for <code>/style</code>: ${names}.</blockquote>`].join('\n');
+function fontUsage(emoji = '🔤') {
+  const names = fontStyleNames().map((name) => `\`${esc(name)}\``).join(', ');
+  return [`#### ${emoji} Font Styler`, `Use \`/font <text>\` (or reply to text with \`/font\`) to browse styles. Available names for \`/style\`: ${names}.`].join('\n');
 }
 
 async function fontCommand(message, user, chatId, args, styleName) {
@@ -609,13 +614,13 @@ async function fontCommand(message, user, chatId, args, styleName) {
     : (tokens.slice(1).join(' ').trim() || replyText);
   if (!text) { await say(chatId, fontUsage()); return; }
   if (text.length > FONT_MAX_TEXT_LENGTH) {
-    await say(chatId, [eyebrow('font styler'), `## ⚠️ Font Styler`, `<blockquote>Please keep text to ${FONT_MAX_TEXT_LENGTH} characters or fewer.</blockquote>`].join('\n'));
+    await say(chatId, [`#### ⚠️ Font Styler`, `Please keep text to ${FONT_MAX_TEXT_LENGTH} characters or fewer.`].join('\n'));
     return;
   }
   if (styleName) {
     const key = STYLE_ALIASES[styleName.toLowerCase()] ?? styleName.toLowerCase();
-    if (!STYLE_LABELS[key]) { await say(chatId, fontUsage()); return; }
-    await say(chatId, [eyebrow('font styler'), `## 🔤 Font Styler`, `<blockquote><b>${esc(STYLE_LABELS[key])}</b>\n<code>${esc(applyStyle(text, key))}</code></blockquote>`].join('\n'));
+    if (!STYLE_LABELS[key]) { await say(chatId, fontUsage('⚠️')); return; }
+    await say(chatId, [`#### 🔤 Font Styler`, `**${esc(STYLE_LABELS[key])}**`, `\`${esc(applyStyle(text, key))}\``].join('\n'));
     return;
   }
   const token = newToken().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
@@ -663,7 +668,7 @@ export async function handleFontCallback(callback, chatId, user, data) {
 async function stickerCommand(message, chatId, action) {
   const sticker = stickerFromMessage(message);
   if (!sticker) {
-    await say(chatId, '## 🏷️ Sticker tools\n<blockquote>Reply to a sticker with <code>/stickerinfo</code>, <code>/stickerid</code>, <code>/getsticker</code>, or <code>/stickerfile</code>.</blockquote>');
+    await say(chatId, '#### 🎨 Sticker tools\nReply to a sticker with <code>/stickerinfo</code>, <code>/stickerid</code>, <code>/getsticker</code>, or <code>/stickerfile</code>.');
     return;
   }
   const info = stickerInfo(sticker);
@@ -675,21 +680,21 @@ async function stickerCommand(message, chatId, action) {
   if (action === 'getsticker' && info.kind !== 'static') {
     // Fiona exports a PNG here; the serverless runtime has no rasteriser, so
     // the original file is the closest equivalent — but the guidance matches.
-    await say(chatId, '## ⚠️ Sticker export\n<blockquote>PNG export supports static stickers only. Use <code>/stickerfile</code> to save the original animated or video file.</blockquote>');
+    await say(chatId, '#### ⚠️ Sticker export\n<blockquote>PNG export supports static stickers only. Use <code>/stickerfile</code> to save the original animated or video file.</blockquote>');
     return;
   }
   const label = action === 'getsticker' ? 'Static sticker' : action === 'stickerfile' ? 'Sticker file' : 'Video sticker';
   try {
     await exportStickerFile(chatId, info, { caption: `${label} · <code>${esc(info.fileUniqueId)}</code>` });
   } catch {
-    await say(chatId, '## ⚠️ Sticker tools\n<blockquote>That file could not be downloaded (expired or too large).</blockquote>');
+    await say(chatId, '#### ⚠️ Sticker tools\n<blockquote>That file could not be downloaded (expired or too large).</blockquote>');
   }
 }
 
 async function quoteCommand(message, chatId, action, args = '') {
   const reply = message?.reply_to_message;
   if (!reply || (!reply.text && !reply.caption)) {
-    await say(chatId, `${eyebrow('quote')}\n## 💬 Quote\n<blockquote>Reply to a message with <code>/${action}</code> to quote it.</blockquote>`);
+    await say(chatId, `#### 💬 Quote\n<blockquote>Reply to a message with <code>/${action}</code> to quote it.</blockquote>`);
     return;
   }
   // Fiona's options: `/q [r] [#hex|colour|random]`.
@@ -698,7 +703,7 @@ async function quoteCommand(message, chatId, action, args = '') {
   try {
     options = parseQuoteOptions([...(action === 'qr' ? ['r'] : []), ...tokens]);
   } catch (error) {
-    await say(chatId, `${eyebrow('quote')}\n## ⚠️ Quote\n<blockquote>${esc(error.message)}. Try <code>/q [r] [#1b1429|colour|random]</code>.</blockquote>`);
+    await say(chatId, `#### ⚠️ Quote\n<blockquote>${esc(error.message)}. Try <code>/q [r] [#1b1429|colour|random]</code>.</blockquote>`);
     return;
   }
   await sendCard(chatId, quoteCard({
@@ -763,29 +768,29 @@ async function mmfCommand(message, chatId, args) {
   const sticker = reply?.sticker ?? message?.sticker;
   const raw = String(args ?? '').trim();
   if (!raw) {
-    await say(chatId, '## 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
+    await say(chatId, '#### 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
     return;
   }
   const { top, bottom, background } = parseMemePayload(raw);
   if (!top && !bottom) {
-    await say(chatId, '## 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
+    await say(chatId, '#### 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
     return;
   }
   let chip = '';
   if (background) {
     const color = resolveMemeColor(background);
     if (!color) {
-      await say(chatId, '## ⚠️ Memify\n<blockquote>That is not a colour. Use a hex value like <code>#ff0000</code> or a name like <code>blue</code>.</blockquote>');
+      await say(chatId, '#### ⚠️ Memify\n<blockquote>That is not a colour. Use a hex value like <code>#ff0000</code> or a name like <code>blue</code>.</blockquote>');
       return;
     }
     chip = color.chip;
   }
   if (sticker?.is_video || sticker?.is_animated) {
-    await say(chatId, '## ⚠️ Memify\n<blockquote>Reply to a photo or static sticker. Animated stickers are not supported yet.</blockquote>');
+    await say(chatId, '#### ⚠️ Memify\n<blockquote>Reply to a photo or static sticker. Animated stickers are not supported yet.</blockquote>');
     return;
   }
   if (reply?.has_protected_content) {
-    await say(chatId, '## 🔒 Memify\n<blockquote>Protected media cannot be edited.</blockquote>');
+    await say(chatId, '#### 🔒 Memify\n<blockquote>Protected media cannot be edited.</blockquote>');
     return;
   }
   const caption = `${top ? `<b>${esc(top)}</b>\n` : ''}${bottom ? `<b>${esc(bottom)}</b>` : ''}`
@@ -794,7 +799,7 @@ async function mmfCommand(message, chatId, args) {
     if (photo) { await captionPhoto(chatId, photo, caption); return; }
     if (sticker) { await exportStickerFile(chatId, stickerInfo(sticker), { caption }); return; }
   } catch { /* fall through */ }
-  await say(chatId, '## 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
+  await say(chatId, '#### 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
 }
 
 // ----------------------------------------------------------------------- AI
@@ -804,70 +809,70 @@ async function aiAskCommand(message, user, chat, args, mode) {
   const replyText = String(reply?.text ?? reply?.caption ?? '').trim();
   const prompt = String(args ?? '').trim() || replyText;
   if (!prompt) {
-    await say(chatId, `${eyebrow('assistant')}\n## 💬 Chatbot\n<blockquote>Use <code>/${mode === 'agent' ? 'agent' : 'ask'} &lt;question&gt;</code>, or reply to a text message with <code>/${mode === 'agent' ? 'agent' : 'ask'}</code>.</blockquote>`);
+    await say(chatId, `#### 💬 Chatbot\n<blockquote>Use <code>/${mode === 'agent' ? 'agent' : 'ask'} &lt;question&gt;</code>, or reply to a text message with <code>/${mode === 'agent' ? 'agent' : 'ask'}</code>.</blockquote>`);
     return;
   }
   if (chat.type !== 'private' && !(await groupChatEnabled(chatId))) {
-    await say(chatId, '## 🔒 Chatbot\n<blockquote>An admin must turn on <code>/chatbot on</code> first.</blockquote>');
+    await say(chatId, '#### 🔒 Chatbot\n<blockquote>An admin must turn on <code>/chatbot on</code> first.</blockquote>');
     return;
   }
   if (!(await aiConfigured())) {
-    await say(chatId, '## 🤖 Nyxa assistant\n<blockquote>The assistant is not configured yet. The owner sets it with <code>/aiapi</code>.</blockquote>');
+    await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>The assistant is not configured yet. The owner sets it with <code>/aiapi</code>.</blockquote>');
     return;
   }
   const history = (await memoryEnabled(user.id)) ? await memorySnapshot(user.id) : [];
   const result = mode === 'agent' ? await researchAsk(prompt, history) : await askAI({ prompt, history });
   if (!result.ok) {
-    await say(chatId, `${eyebrow('assistant')}\n## ⚠️ Nyxa assistant\n<blockquote>${esc(result.error)}</blockquote>`);
+    await say(chatId, `#### ⚠️ Nyxa assistant\n<blockquote>${esc(result.error)}</blockquote>`);
     return;
   }
   if (await memoryEnabled(user.id)) {
     await memoryAppend(user.id, { role: 'user', content: prompt }).catch(() => undefined);
     await memoryAppend(user.id, { role: 'assistant', content: result.answer }).catch(() => undefined);
   }
-  await say(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
+  await say(chatId, `#### 🤖 Nyxa assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
 }
 
 async function aiMemoryCommand(chatId, user, args) {
   const action = String(args ?? '').trim().split(/\s+/)[0].toLowerCase() || 'status';
   if (action === 'on' || action === 'enable') {
     await setMemoryEnabled(user.id, true);
-    await say(chatId, '## 🧠 Assistant memory\n<blockquote>Enabled — the assistant will remember this private conversation.</blockquote>');
+    await say(chatId, '#### 🧠 Assistant memory\n<blockquote>Enabled — the assistant will remember this private conversation.</blockquote>');
     return;
   }
   if (action === 'off' || action === 'disable') {
     await setMemoryEnabled(user.id, false);
-    await say(chatId, '## 🧠 Assistant memory\n<blockquote>Disabled.</blockquote>');
+    await say(chatId, '#### 🧠 Assistant memory\n<blockquote>Disabled.</blockquote>');
     return;
   }
   if (action === 'clear' || action === 'reset') {
     await dropMemory(user.id);
-    await say(chatId, '## 🧠 Assistant memory\n<blockquote>Cleared — the assistant forgets this conversation.</blockquote>');
+    await say(chatId, '#### 🧠 Assistant memory\n<blockquote>Cleared — the assistant forgets this conversation.</blockquote>');
     return;
   }
   const enabled = await memoryEnabled(user.id);
   const history = enabled ? await memorySnapshot(user.id) : [];
-  await say(chatId, `${eyebrow('assistant')}\n## 🧠 Assistant memory\n<blockquote>Status: <b>${enabled ? 'on' : 'off'}</b>\nTurn it on or off with <code>/aimemory on|off</code>, wipe it with <code>/aimemory clear</code>.\nTurned-off memory is never sent to the provider.\nSaved turns: <code>${history.length / 2}</code></blockquote>`);
+  await say(chatId, `#### 🧠 Assistant memory\n<blockquote>Status: <b>${enabled ? 'on' : 'off'}</b>\nTurn it on or off with <code>/aimemory on|off</code>, wipe it with <code>/aimemory clear</code>.\nTurned-off memory is never sent to the provider.\nSaved turns: <code>${history.length / 2}</code></blockquote>`);
 }
 
 async function aiGroupToggle(message, user, chat, args) {
   const chatId = chat.id;
   if (!isGroupChat(chat)) {
-    await say(chatId, '## 🤖 Nyxa assistant\n<blockquote><code>/chatbot</code> toggles assistant replies in a group.</blockquote>');
+    await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote><code>/chatbot</code> toggles assistant replies in a group.</blockquote>');
     return;
   }
   const action = String(args ?? '').trim().split(/\s+/)[0].toLowerCase() || 'status';
   if (!['on', 'off', 'status'].includes(action)) {
-    await say(chatId, '## 🤖 Nyxa assistant\n<blockquote>Use <code>/chatbot on</code>, <code>/chatbot off</code>, or <code>/chatbot status</code>.</blockquote>');
+    await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>Use <code>/chatbot on</code>, <code>/chatbot off</code>, or <code>/chatbot status</code>.</blockquote>');
     return;
   }
   if (action === 'on' || action === 'off') {
     if (!(await hasPerm(user.id, 'moderate', chatId))) {
-      await say(chatId, '## 🔒 Chatbot\n<blockquote>Only the bot owner or a group admin can change this setting.</blockquote>');
+      await say(chatId, '#### 🔒 Chatbot\n<blockquote>Only the bot owner or a group admin can change this setting.</blockquote>');
       return;
     }
     if (action === 'on' && !(await aiConfigured())) {
-      await say(chatId, '## ⚠️ Chatbot\n<blockquote>Configure the AI provider before enabling the chatbot.</blockquote>');
+      await say(chatId, '#### ⚠️ Chatbot\n<blockquote>Configure the AI provider before enabling the chatbot.</blockquote>');
       return;
     }
     await setGroupChatEnabled(chatId, action === 'on');
@@ -878,17 +883,17 @@ async function aiGroupToggle(message, user, chat, args) {
 async function aiAutomationCommand(message, user, chat, args) {
   const chatId = chat.id;
   if (!isGroupChat(chat)) {
-    await say(chatId, '## ⚡ Automation\n<blockquote>Automation works inside groups — use <code>/automation</code> in a group.</blockquote>');
+    await say(chatId, '#### ⚡ Automation\n<blockquote>Automation works inside groups — use <code>/automation</code> in a group.</blockquote>');
     return;
   }
   const action = String(args ?? '').trim().split(/\s+/)[0].toLowerCase() || 'status';
   if (!['on', 'off', 'status'].includes(action)) {
-    await say(chatId, '## ⚡ Automation\n<blockquote>Use <code>/automation on</code>, <code>/automation off</code>, or <code>/automation status</code>.</blockquote>');
+    await say(chatId, '#### ⚡ Automation\n<blockquote>Use <code>/automation on</code>, <code>/automation off</code>, or <code>/automation status</code>.</blockquote>');
     return;
   }
   if (action === 'on' || action === 'off') {
     if (!(await hasPerm(user.id, 'moderate', chatId))) {
-      await say(chatId, '## 🔒 Automation\n<blockquote>Only the bot owner or a group admin with permission to change group info can change this setting.</blockquote>');
+      await say(chatId, '#### 🔒 Automation\n<blockquote>Only the bot owner or a group admin with permission to change group info can change this setting.</blockquote>');
       return;
     }
     await setAutomationEnabled(chatId, action === 'on');
@@ -903,7 +908,7 @@ function aiControlPanel(view, snapshot, token, revision, configured = false) {
     `aictrl:${token}:${panel}:${action}:${revision}`, { style, icon });
   if (!snapshot) {
     return {
-      body: '## ⚠️ Settings unavailable\n<blockquote>I couldn\'t read this group\'s settings. No status or change can be confirmed.</blockquote>\n<i>Try Refresh or use the commands again later.</i>',
+      body: '#### ⚠️ Settings unavailable\n<blockquote>I couldn\'t read this group\'s settings. No status or change can be confirmed.</blockquote>\n<i>Try Refresh or use the commands again later.</i>',
       keyboard: { inline_keyboard: [[control('🔄 Refresh', view, 'refresh')]] },
     };
   }
@@ -924,7 +929,7 @@ function aiControlPanel(view, snapshot, token, revision, configured = false) {
       'Group history isn\'t stored; your current message and requested tool results may be sent to the AI provider.',
     ].join('\n');
     return {
-      body: `${eyebrow('control centre')}\n## 🤖 Chatbot · Control center\n<blockquote>${body}</blockquote>`,
+      body: `#### 🤖 Chatbot · Control center\n<blockquote>${body}</blockquote>`,
       keyboard: {
         inline_keyboard: [
           [control(chatOn ? '⚡ Turn off' : '✅ Turn on', view, chatOn ? 'off' : 'on', chatOn ? 'danger' : 'success'),
@@ -954,7 +959,7 @@ function aiControlPanel(view, snapshot, token, revision, configured = false) {
     '<i>Authorized requests run immediately. Both settings and the right Telegram permissions are required.</i>',
   ].join('\n');
   return {
-    body: `${eyebrow('control centre')}\n## ⚡ Automation · Control center\n<blockquote>${body}</blockquote>`,
+    body: `#### ⚡ Automation · Control center\n<blockquote>${body}</blockquote>`,
     keyboard: {
       inline_keyboard: [
         [control(automationOn ? '⚡ Turn off' : '✅ Turn on', view, automationOn ? 'off' : 'on', automationOn ? 'danger' : 'success'),
@@ -1009,17 +1014,17 @@ async function aiApiCommand(chatId, user, args) {
   const action = (tokens[0] ?? 'status').toLowerCase();
   if (action === 'status') {
     const settings = await aiSettings();
-    await say(chatId, `${eyebrow('assistant setup')}\n## 🤖 Assistant setup\n<blockquote>Configured: <b>${settings.configured ? 'yes' : 'no'}</b>\nEndpoint: <code>${esc(settings.url || '—')}</code>\nModel: <code>${esc(settings.model || '—')}</code>\nAPI key: <code>${settings.key ? 'set' : 'not set'}</code></blockquote>\n<i>Set them with <code>/aiapi url &lt;endpoint&gt;</code>, <code>/aiapi key &lt;secret&gt;</code>, <code>/aiapi model &lt;name&gt;</code>.</i>`);
+    await say(chatId, `#### 🤖 Assistant setup\n<blockquote>Configured: <b>${settings.configured ? 'yes' : 'no'}</b>\nEndpoint: <code>${esc(settings.url || '—')}</code>\nModel: <code>${esc(settings.model || '—')}</code>\nAPI key: <code>${settings.key ? 'set' : 'not set'}</code></blockquote>\n<i>Set them with <code>/aiapi url &lt;endpoint&gt;</code>, <code>/aiapi key &lt;secret&gt;</code>, <code>/aiapi model &lt;name&gt;</code>.</i>`);
     return;
   }
   if (action === 'url' || action === 'key' || action === 'model') {
     const value = tokens.slice(1).join(' ').trim();
-    if (!value) { await say(chatId, `${eyebrow('assistant setup')}\n## ⚠️ Assistant setup\n<blockquote>Provide a value: <code>/aiapi ${action} &lt;value&gt;</code>.</blockquote>`); return; }
+    if (!value) { await say(chatId, `#### ⚠️ Assistant setup\n<blockquote>Provide a value: <code>/aiapi ${action} &lt;value&gt;</code>.</blockquote>`); return; }
     await aiSetEndpoint({ [action]: value });
-    await say(chatId, `${eyebrow('assistant setup')}\n## ✅ Assistant setup\n<blockquote><code>${action}</code> saved.</blockquote>`);
+    await say(chatId, `#### ✅ Assistant setup\n<blockquote><code>${action}</code> saved.</blockquote>`);
     return;
   }
-  await say(chatId, '## 🤖 Assistant setup\n<blockquote>Usage: <code>/aiapi status</code> · <code>/aiapi url &lt;endpoint&gt;</code> · <code>/aiapi key &lt;secret&gt;</code> · <code>/aiapi model &lt;name&gt;</code></blockquote>');
+  await say(chatId, '#### 🤖 Assistant setup\n<blockquote>Usage: <code>/aiapi status</code> · <code>/aiapi url &lt;endpoint&gt;</code> · <code>/aiapi key &lt;secret&gt;</code> · <code>/aiapi model &lt;name&gt;</code></blockquote>');
 }
 
 async function tginfoCommand(message, chatId, args) {
@@ -1034,7 +1039,7 @@ async function tginfoCommand(message, chatId, args) {
     if (result?.__error) throw new Error(result.__error);
     await sendCard(chatId, tginfoCard(result));
   } catch {
-    await say(chatId, '## ⚠️ ɪᴅᴇɴᴛɪᴛʏ\n<blockquote>I couldn\'t access that account or chat. Check the username or ID, or reply to a message I can see.</blockquote>');
+    await say(chatId, '#### ⚠️ ɪᴅᴇɴᴛɪᴛʏ\n<blockquote>I couldn\'t access that account or chat. Check the username or ID, or reply to a message I can see.</blockquote>');
   }
 }
 
@@ -1075,7 +1080,7 @@ function postPreviewCard(session) {
   }
   if (session.target) rows.push(`<b>Target</b> · ${esc(session.target.title)} (<code>${session.target.id}</code>)`);
   if (!rows.length) rows.push('<i>Nothing drafted yet.</i>');
-  return `${eyebrow('post composer')}\n## 📝 Post composer\n<blockquote>${rows.join('\n\n')}</blockquote>\n<i>Nothing has been published yet.</i>`;
+  return `#### 📝 Post composer\n<blockquote>${rows.join('\n\n')}</blockquote>\n<i>Nothing has been published yet.</i>`;
 }
 
 function postStatusCard(session) {
@@ -1085,7 +1090,7 @@ function postStatusCard(session) {
     .map((row, rowIndex) => row.map((b) => `${rowIndex + 1}. ${esc(b.label)} · ${esc(b.kind)} · ${esc(b.color)}`).join('\n'))
     .join('\n');
   const target = session.target ? `${esc(session.target.title)} (<code>${session.target.id}</code>)` : 'Not selected';
-  return `${eyebrow('post composer')}\n## 📝 Draft status\n<blockquote><b>Text:</b> ${units.toLocaleString('en-US')} / ${limit.toLocaleString('en-US')} characters\n<b>Photo:</b> ${session.photo ? 'Added' : 'None'}\n<b>Destination:</b> ${target}\n<b>Buttons:</b> ${(session.buttons ?? []).reduce((sum, row) => sum + row.length, 0)}\n${labels || 'None'}\n\nUse Preview to see the actual post and buttons.</blockquote>`;
+  return `#### 📝 Draft status\n<blockquote><b>Text:</b> ${units.toLocaleString('en-US')} / ${limit.toLocaleString('en-US')} characters\n<b>Photo:</b> ${session.photo ? 'Added' : 'None'}\n<b>Destination:</b> ${target}\n<b>Buttons:</b> ${(session.buttons ?? []).reduce((sum, row) => sum + row.length, 0)}\n${labels || 'None'}\n\nUse Preview to see the actual post and buttons.</blockquote>`;
 }
 
 function postStepPrompt(step) {
@@ -1246,11 +1251,11 @@ export async function handlePostComposerStep(message, user, chat) {
     }
     session.step = null;
     await savePostSession(user.id, chat.id, session);
-    await sendCard(chat.id, `${eyebrow('post composer')}\n## ✅ Post composer\n<blockquote>Saved. Preview the draft or use the controls to make more changes.</blockquote>`, postKeyboard(session.token));
+    await sendCard(chat.id, `#### ✅ Post composer\n<blockquote>Saved. Preview the draft or use the controls to make more changes.</blockquote>`, postKeyboard(session.token));
   } catch (err) {
     const detail = err?.message ?? 'Could not verify or save that. Check access and try again.';
-    await say(chat.id, `${eyebrow('post composer')}\n## ⚠️ Post composer\n<blockquote>${esc(detail)}</blockquote>`);
-    if (step) await say(chat.id, `${eyebrow('post composer')}\n## 📝 Post composer\n<blockquote>${postStepPrompt(step)}</blockquote>`);
+    await say(chat.id, `#### ⚠️ Post composer\n<blockquote>${esc(detail)}</blockquote>`);
+    if (step) await say(chat.id, `#### 📝 Post composer\n<blockquote>${postStepPrompt(step)}</blockquote>`);
   }
   return true;
 }
@@ -1282,26 +1287,26 @@ export async function handleGroupAutomation(message, user, chat) {
     if (!enabled) return false;
     if (!(await groupChatEnabled(chat.id))) return false;
     if (!(await hasPerm(user.id, 'moderate', chat.id))) return false;
-    await say(chat.id, '## ⚡ Automation\n<blockquote>I can change the group name, description and photo. Try <code>change group name to Friends</code>.</blockquote>');
+    await say(chat.id, '#### ⚡ Automation\n<blockquote>I can change the group name, description and photo. Try <code>change group name to Friends</code>.</blockquote>');
     return true;
   }
   if (!enabled) {
-    await say(chat.id, '## ℹ️ Automation\n<blockquote>Automation is off in this group. An authorized admin can enable it with <code>/automation on</code>.</blockquote>');
+    await say(chat.id, '#### ℹ️ Automation\n<blockquote>Automation is off in this group. An authorized admin can enable it with <code>/automation on</code>.</blockquote>');
     return true;
   }
   if (!(await groupChatEnabled(chat.id))) {
-    await say(chat.id, '## ℹ️ Automation\n<blockquote>Automation needs the chatbot switched on for this group. Use <code>/chatbot on</code> first.</blockquote>');
+    await say(chat.id, '#### ℹ️ Automation\n<blockquote>Automation needs the chatbot switched on for this group. Use <code>/chatbot on</code> first.</blockquote>');
     return true;
   }
   if (!(await hasPerm(user.id, 'moderate', chat.id))) {
-    await say(chat.id, '## 🔒 Automation\n<blockquote>Only the bot owner or a group admin with permission to change group info can do that.</blockquote>');
+    await say(chat.id, '#### 🔒 Automation\n<blockquote>Only the bot owner or a group admin with permission to change group info can do that.</blockquote>');
     return true;
   }
   const { kind, value } = intent;
   if (kind !== 'photo') {
     const limit = kind === 'title' ? 128 : 255;
     if (!value || value.length > limit || (kind === 'title' && /[\r\n]/.test(value))) {
-      await say(chat.id, `${eyebrow('automation')}\n## ⚡ Automation\n<blockquote>Please supply a valid ${kind} of 1–${limit} characters.</blockquote>`);
+      await say(chat.id, `#### ⚡ Automation\n<blockquote>Please supply a valid ${kind} of 1–${limit} characters.</blockquote>`);
       return true;
     }
   } else {
@@ -1309,23 +1314,23 @@ export async function handleGroupAutomation(message, user, chat) {
       ? message.reply_to_message.photo[message.reply_to_message.photo.length - 1]
       : null;
     if (!photo?.file_id || message.reply_to_message?.has_protected_content) {
-      await say(chat.id, '## ⚡ Automation\n<blockquote>Reply to an unprotected photo and mention me: <code>@bot set group photo</code>.</blockquote>');
+      await say(chat.id, '#### ⚡ Automation\n<blockquote>Reply to an unprotected photo and mention me: <code>@bot set group photo</code>.</blockquote>');
       return true;
     }
     try {
       await api.setChatPhoto({ chat_id: chat.id, photo: photo.file_id });
-      await say(chat.id, '## ✅ Automation\n<blockquote>Updated the group photo.</blockquote>');
+      await say(chat.id, '#### ✅ Automation\n<blockquote>Updated the group photo.</blockquote>');
     } catch {
-      await say(chat.id, '## ⚠️ Automation\n<blockquote>Could not update the group photo. Check permissions and try again.</blockquote>');
+      await say(chat.id, '#### ⚠️ Automation\n<blockquote>Could not update the group photo. Check permissions and try again.</blockquote>');
     }
     return true;
   }
   try {
     if (kind === 'title') await api.setChatTitle({ chat_id: chat.id, title: value });
     else await api.setChatDescription({ chat_id: chat.id, description: value });
-    await say(chat.id, `${eyebrow('automation')}\n## ✅ Automation\n<blockquote>Updated the group ${kind}.\n<code>${esc(value)}</code></blockquote>`);
+    await say(chat.id, `#### ✅ Automation\n<blockquote>Updated the group ${kind}.\n<code>${esc(value)}</code></blockquote>`);
   } catch {
-    await say(chat.id, `${eyebrow('automation')}\n## ⚠️ Automation\n<blockquote>Could not update the group ${kind}. Check permissions and try again.</blockquote>`);
+    await say(chat.id, `#### ⚠️ Automation\n<blockquote>Could not update the group ${kind}. Check permissions and try again.</blockquote>`);
   }
   return true;
 }
@@ -1385,7 +1390,7 @@ function secretaryPanelView(settings, session, link = '') {
   ];
   if (link) rows.push([{ text: '🔗 Open secretary', url: link, style: 'primary' }]);
   return {
-    body: `${eyebrow('secretary')}\n## 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`
+    body: `#### 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`
       + (link ? `\n<code>${esc(link)}</code>` : ''),
     keyboard: { inline_keyboard: rows },
   };
@@ -1404,7 +1409,7 @@ function secretaryTonesView(settings, session) {
   }
   rows.push([btn('‹ Back', `sec:${session.token}:back:${session.version}`, { style: 'primary', icon: 'secretary' })]);
   return {
-    body: `${eyebrow('secretary')}\n## 🎭 Secretary · Tone\n<blockquote>Choose how personal DM replies sound.</blockquote>`,
+    body: `#### 🎭 Secretary · Tone\n<blockquote>Choose how personal DM replies sound.</blockquote>`,
     keyboard: { inline_keyboard: rows },
   };
 }
@@ -1422,7 +1427,7 @@ function secretaryLanguagesView(settings, session) {
   }
   rows.push([btn('‹ Back', `sec:${session.token}:back:${session.version}`, { style: 'primary', icon: 'secretary' })]);
   return {
-    body: `${eyebrow('secretary')}\n## 🌐 Secretary · Language\n<blockquote>Choose a reply language for personal DMs.</blockquote>`,
+    body: `#### 🌐 Secretary · Language\n<blockquote>Choose a reply language for personal DMs.</blockquote>`,
     keyboard: { inline_keyboard: rows },
   };
 }
@@ -1433,7 +1438,7 @@ function secretaryQuickView(quick, session, confirm = false) {
     `sec:${session.token}:${action}:${session.version}`, { style: 'primary', icon });
   if (confirm) {
     return {
-      body: `${eyebrow('secretary')}\n## ⚠️ Quick replies\n<blockquote>Remove all quick replies?</blockquote>`,
+      body: `#### ⚠️ Quick replies\n<blockquote>Remove all quick replies?</blockquote>`,
       keyboard: { inline_keyboard: [[button('Yes, remove all', 'qconfirm'), button('Cancel', 'quick')]] },
     };
   }
@@ -1445,7 +1450,7 @@ function secretaryQuickView(quick, session, confirm = false) {
   }
   rows.push([button('‹ Back', 'back')]);
   return {
-    body: `${eyebrow('secretary')}\n## ⚡ Quick replies\n<blockquote>${listed}</blockquote>\n<i>Exact text match; case and extra spaces ignored. Up to 10.</i>`,
+    body: `#### ⚡ Quick replies\n<blockquote>${listed}</blockquote>\n<i>Exact text match; case and extra spaces ignored. Up to 10.</i>`,
     keyboard: { inline_keyboard: rows },
   };
 }
@@ -1478,10 +1483,10 @@ export async function handleGroupChatbot(message, user, chat) {
 
   const result = await askAI({ prompt });
   if (!result.ok) {
-    await say(chatId, `${eyebrow('assistant')}\n## ⚠️ Chatbot\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
+    await say(chatId, `#### ⚠️ Chatbot\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
     return true;
   }
-  await say(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+  await say(chatId, `#### 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
   return true;
 }
 
@@ -1533,7 +1538,7 @@ export async function handleSecretaryDm(message, user) {
     system: secretarySystemPrompt(settings),
   });
   if (!result.ok) {
-    await say(message.chat.id, `${eyebrow('secretary')}\n## ⚠️ Secretary\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
+    await say(message.chat.id, `#### ⚠️ Secretary\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
     return true;
   }
   if (settings.memory) {
@@ -1569,40 +1574,40 @@ export async function handleSecretaryQuickInput(message, user) {
     const match = text.match(/(?:t\.me\/addstickers\/|addstickers\/)([A-Za-z0-9_]{1,64})/i);
     const name = match?.[1] ?? (/^[A-Za-z0-9_]{1,64}$/.test(text) ? text : '');
     if (!name) {
-      await say(chatId, '## 🧩 Sticker pack\n<blockquote>Send a <code>https://t.me/addstickers/…</code> link, or the pack name on its own.</blockquote>').catch(() => undefined);
+      await say(chatId, '#### 🧩 Sticker pack\n<blockquote>Send a <code>https://t.me/addstickers/…</code> link, or the pack name on its own.</blockquote>').catch(() => undefined);
       return true;
     }
     await setSecretarySetting(user.id, 'pack', name);
     await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: null });
-    await say(chatId, `${eyebrow('secretary')}\n## ✅ Sticker pack\n<blockquote><b>${esc(name)}</b> is now used for personal DM replies.</blockquote>`).catch(() => undefined);
+    await say(chatId, `#### ✅ Sticker pack\n<blockquote><b>${esc(name)}</b> is now used for personal DM replies.</blockquote>`).catch(() => undefined);
     return true;
   }
 
   if (session.quickStep === 'reply') {
     if (text.length > 800) {
-      await say(chatId, '## ⚡ Quick replies\n<blockquote>Send a reply of 1–800 characters.</blockquote>').catch(() => undefined);
+      await say(chatId, '#### ⚡ Quick replies\n<blockquote>Send a reply of 1–800 characters.</blockquote>').catch(() => undefined);
       return true;
     }
     const quick = await secretaryQuickReplies(user.id);
     const wanted = normaliseTrigger(session.quickTrigger ?? '');
     const kept = quick.filter((item) => normaliseTrigger(item.trigger) !== wanted);
     if (kept.length >= 10) {
-      await say(chatId, '## ⚡ Quick replies\n<blockquote>Limit reached. Remove a rule first.</blockquote>').catch(() => undefined);
+      await say(chatId, '#### ⚡ Quick replies\n<blockquote>Limit reached. Remove a rule first.</blockquote>').catch(() => undefined);
       return true;
     }
     kept.push({ trigger: session.quickTrigger ?? text, reply: text });
     await setSecretaryQuickReplies(user.id, kept);
     await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: null, quickStep: null, quickTrigger: null });
-    await say(chatId, '## ✅ Quick replies\n<blockquote>Saved. Open <code>/secretary</code> to manage your rules.</blockquote>').catch(() => undefined);
+    await say(chatId, '#### ✅ Quick replies\n<blockquote>Saved. Open <code>/secretary</code> to manage your rules.</blockquote>').catch(() => undefined);
     return true;
   }
 
   if (text.length > 100) {
-    await say(chatId, '## ⚡ Quick replies\n<blockquote>Send a trigger of 1–100 characters.</blockquote>').catch(() => undefined);
+    await say(chatId, '#### ⚡ Quick replies\n<blockquote>Send a trigger of 1–100 characters.</blockquote>').catch(() => undefined);
     return true;
   }
   await saveSecretarySession(user.id, { ...session, version: session.version + 1, quickStep: 'reply', quickTrigger: text });
-  await say(chatId, '## 💬 Quick replies\n<blockquote>Now send the exact reply (up to 800 characters).</blockquote>').catch(() => undefined);
+  await say(chatId, '#### 💬 Quick replies\n<blockquote>Now send the exact reply (up to 800 characters).</blockquote>').catch(() => undefined);
   return true;
 }
 
@@ -1622,7 +1627,7 @@ async function secretaryCommand(message, user, chat, args) {
   if (chat.type !== 'private') {
     const link = await secretaryDeepLink();
     const keyboard = link ? { inline_keyboard: [[{ text: 'Open secretary', url: link, style: 'primary' }]] } : undefined;
-    await sendCard(chatId, '## 🔒 Secretary\n<blockquote>Open your private secretary controls.</blockquote>', keyboard);
+    await sendCard(chatId, '#### 🔒 Secretary\n<blockquote>Open your private secretary controls.</blockquote>', keyboard);
     return;
   }
   if (!tokens.length) {
@@ -1644,22 +1649,22 @@ async function secretaryCommand(message, user, chat, args) {
     if (mode === 'memory') {
       const mem = (tokens[2] ?? 'status').toLowerCase();
       if (!['on', 'off', 'clear', 'status'].includes(mem)) {
-        await say(chatId, '## 🧠 Personal DM memory\n<blockquote>Use <code>/secretary business memory on|off|clear|status</code>.</blockquote>');
+        await say(chatId, '#### 🧠 Personal DM memory\n<blockquote>Use <code>/secretary business memory on|off|clear|status</code>.</blockquote>');
         return;
       }
       if (mem === 'on') await setBusinessMemoryEnabled(user.id, true);
       else if (mem === 'off') await setBusinessMemoryEnabled(user.id, false);
       else if (mem === 'clear') await setBusinessMemoryEnabled(user.id, false);
       const on = await businessMemoryEnabled(user.id);
-      await say(chatId, `${eyebrow('secretary')}\n## 🧠 Personal DM memory\n<blockquote>Memory is <b>${on ? 'ON' : 'OFF'}</b>.\nWhen on, up to three recent exchanges per selected chat are held for 10 minutes and sent to the AI provider as context. It is not fetched from Telegram history and disappears on restart. Use <code>/secretary business memory clear</code> to erase it, or <code>/secretary business memory off</code> to erase and disable it.</blockquote>`);
+      await say(chatId, `#### 🧠 Personal DM memory\n<blockquote>Memory is <b>${on ? 'ON' : 'OFF'}</b>.\nWhen on, up to three recent exchanges per selected chat are held for 10 minutes and sent to the AI provider as context. It is not fetched from Telegram history and disappears on restart. Use <code>/secretary business memory clear</code> to erase it, or <code>/secretary business memory off</code> to erase and disable it.</blockquote>`);
       return;
     }
     if (!['on', 'off', 'status'].includes(mode)) {
-      await say(chatId, '## 🤖 Personal DM secretary\n<blockquote>Use <code>/secretary business on</code>, <code>/secretary business off</code>, or <code>/secretary business status</code>.</blockquote>');
+      await say(chatId, '#### 🤖 Personal DM secretary\n<blockquote>Use <code>/secretary business on</code>, <code>/secretary business off</code>, or <code>/secretary business status</code>.</blockquote>');
       return;
     }
     if (mode === 'on' && !(await aiConfigured())) {
-      await say(chatId, '## ⚠️ Personal DM secretary\n<blockquote>The bot owner must configure the AI provider first.</blockquote>');
+      await say(chatId, '#### ⚠️ Personal DM secretary\n<blockquote>The bot owner must configure the AI provider first.</blockquote>');
       return;
     }
     if (mode === 'on') await setBusinessSecretaryEnabled(user.id, true);
@@ -1668,42 +1673,42 @@ async function secretaryCommand(message, user, chat, args) {
       await setBusinessMemoryEnabled(user.id, false);
     }
     const on = await businessSecretaryEnabled(user.id);
-    await say(chatId, `${eyebrow('secretary')}\n## 🤖 Personal DM secretary\n<blockquote><b>Personal DM opt-in</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nThe bot owner must enable <b>Secretary Mode</b> in BotFather. Then connect Nyxa in <b>Telegram Settings → Telegram Business → Chatbots</b> (or <b>Chat Automation</b>), select the chats you want, and allow replies. Telegram Business availability depends on your account. This panel does not verify the connection.\n\nWhen enabled, selected incoming text messages are sent to your configured AI provider. Nyxa automatically replies without an AI label. Optional short-term memory is controlled by <code>/secretary business memory on|off|clear|status</code>. Only recent text messages are handled; replies are rate-limited per chat. To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.</blockquote>`);
+    await say(chatId, `#### 🤖 Personal DM secretary\n<blockquote><b>Personal DM opt-in</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nThe bot owner must enable <b>Secretary Mode</b> in BotFather. Then connect Nyxa in <b>Telegram Settings → Telegram Business → Chatbots</b> (or <b>Chat Automation</b>), select the chats you want, and allow replies. Telegram Business availability depends on your account. This panel does not verify the connection.\n\nWhen enabled, selected incoming text messages are sent to your configured AI provider. Nyxa automatically replies without an AI label. Optional short-term memory is controlled by <code>/secretary business memory on|off|clear|status</code>. Only recent text messages are handled; replies are rate-limited per chat. To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.</blockquote>`);
     return;
   }
 
   if (action === 'ask') {
     if (chat.type !== 'private') {
-      await say(chatId, '## 🔒 Secretary\n<blockquote>Open your private secretary controls to use <code>/secretary ask</code>.</blockquote>');
+      await say(chatId, '#### 🔒 Secretary\n<blockquote>Open your private secretary controls to use <code>/secretary ask</code>.</blockquote>');
       return;
     }
     const target = (tokens[1] ?? '').replace(/^@/, '');
     const body = tokens.slice(2).join(' ').trim();
     if (!target || !body) {
-      await say(chatId, '## 🤖 AI secretary\n<blockquote>Use <code>/secretary ask @username your message</code>. The person must have opted in.</blockquote>');
+      await say(chatId, '#### 🤖 AI secretary\n<blockquote>Use <code>/secretary ask @username your message</code>. The person must have opted in.</blockquote>');
       return;
     }
     const user_ = await store.getUserByUsername(target).catch(() => null);
     if (!user_ || !(await secretaryEnabled(user_.id))) {
-      await say(chatId, '## ℹ️ AI secretary\n<blockquote>This secretary is unavailable or the message is invalid (maximum 1000 characters).</blockquote>');
+      await say(chatId, '#### ℹ️ AI secretary\n<blockquote>This secretary is unavailable or the message is invalid (maximum 1000 characters).</blockquote>');
       return;
     }
     const result = await askAI({ prompt: body });
     if (!result.ok) {
-      await say(chatId, `${eyebrow('secretary')}\n## ⚠️ AI secretary\n<blockquote>${esc(result.error)}</blockquote>`);
+      await say(chatId, `#### ⚠️ AI secretary\n<blockquote>${esc(result.error)}</blockquote>`);
       return;
     }
-    await say(user_.id, `${eyebrow('secretary')}\n## 🤖 AI secretary\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
-    await say(chatId, '## 🤖 AI secretary\n<blockquote>Your message was sent.</blockquote>');
+    await say(user_.id, `#### 🤖 AI secretary\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+    await say(chatId, '#### 🤖 AI secretary\n<blockquote>Your message was sent.</blockquote>');
     return;
   }
 
   if (!['on', 'off', 'status'].includes(action)) {
-    await say(chatId, '## 🤖 AI secretary\n<blockquote>Use <code>/secretary on</code>, <code>/secretary off</code>, <code>/secretary status</code>, or <code>/secretary ask @username message</code>.</blockquote>');
+    await say(chatId, '#### 🤖 AI secretary\n<blockquote>Use <code>/secretary on</code>, <code>/secretary off</code>, <code>/secretary status</code>, or <code>/secretary ask @username message</code>.</blockquote>');
     return;
   }
   if (action === 'on' && !(await aiConfigured())) {
-    await say(chatId, '## ⚠️ AI secretary\n<blockquote>The bot owner must configure an AI provider first.</blockquote>');
+    await say(chatId, '#### ⚠️ AI secretary\n<blockquote>The bot owner must configure an AI provider first.</blockquote>');
     return;
   }
   if (action === 'on') await setSecretaryEnabled(user.id, true);
@@ -1714,7 +1719,7 @@ async function secretaryCommand(message, user, chat, args) {
   }
   const on = await secretaryEnabled(user.id);
   const memory = await memoryEnabled(user.id);
-  await say(chatId, `${eyebrow('secretary')}\n## 🤖 Your secretary\n<blockquote><b>Your secretary</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nWhen on, Nyxa may automatically answer text replies to you or text @mentions of you in groups with <code>/chatbot on</code>. People can also use <code>/secretary ask @username message</code> in my private chat.\n\nReplies are clearly labeled as AI, sent from my bot account, and are not your words. For personal DM auto-replies, see <code>/secretary business</code>; that feature needs a separate Telegram Business connection and opt-in.\n\n<b>Memory</b> · <b>${memory ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/aimemory on|off|clear</code> controls the private conversation memory.</blockquote>`);
+  await say(chatId, `#### 🤖 Your secretary\n<blockquote><b>Your secretary</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nWhen on, Nyxa may automatically answer text replies to you or text @mentions of you in groups with <code>/chatbot on</code>. People can also use <code>/secretary ask @username message</code> in my private chat.\n\nReplies are clearly labeled as AI, sent from my bot account, and are not your words. For personal DM auto-replies, see <code>/secretary business</code>; that feature needs a separate Telegram Business connection and opt-in.\n\n<b>Memory</b> · <b>${memory ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/aimemory on|off|clear</code> controls the private conversation memory.</blockquote>`);
 }
 
 
@@ -1728,7 +1733,7 @@ function prefixControlPanel(on) {
     'When off, use a prefix such as <code>/play song</code>. Your choice is saved across restarts.',
   ].join('\n');
   return {
-    body: `${eyebrow('owner tools')}\n## ⌨️ Command prefixes\n<blockquote>${body}</blockquote>`,
+    body: `#### ⌨️ Command prefixes\n<blockquote>${body}</blockquote>`,
     keyboard: {
       inline_keyboard: [
         [
@@ -1780,7 +1785,7 @@ function pluginListView(items, page, notice) {
   // The table sits outside the quote: a markdown table inside a blockquote
   // is not a table for the rich renderer.
   const body = [
-    noticeText + `<b>${active}/${items.length} healthy</b> · built-in manifests · page <code>${current + 1}/${pages}</code>`,
+    noticeText + `<b>${active}/${items.length} healthy</b> · built-in YAML manifests · page <code>${current + 1}/${pages}</code>`,
     '',
     table,
     '',
@@ -1788,24 +1793,24 @@ function pluginListView(items, page, notice) {
     '<code>/plugins start|stop|reload &lt;name&gt;</code> · <code>/plugins info &lt;name&gt;</code>',
   ].join('\n');
   const keyboardRows = slice.map((item) => [
-    btn(`${item.emoji} ${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`,
+    btn(`${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`,
       `plugins:toggle:${item.key}:${current}:list`,
-      { style: item.enabled ? 'success' : 'danger', icon: 'plugin' }),
-    btn('ℹ️ Info', `plugins:info:${item.key}:${current}`, { style: 'primary', icon: 'plugin' }),
+      { style: item.enabled ? 'success' : 'danger', icon: item.enabled ? 'STOP' : 'PLAY' }),
+    btn('Info', `plugins:info:${item.key}:${current}`, { style: 'primary', icon: 'INFO' }),
   ]);
   if (pages > 1) {
     keyboardRows.push([
-      btn('‹ Previous', `plugins:list:${Math.max(0, current - 1)}`, { icon: 'plugin' }),
-      btn(`${current + 1}/${pages}`, `plugins:list:${current}`, { icon: 'plugin' }),
-      btn('Next ›', `plugins:list:${Math.min(pages - 1, current + 1)}`, { icon: 'plugin' }),
+      btn('‹ Previous', `plugins:list:${Math.max(0, current - 1)}`, { style: 'primary' }),
+      btn(`${current + 1}/${pages}`, `plugins:list:${current}`, { style: 'primary' }),
+      btn('Next ›', `plugins:list:${Math.min(pages - 1, current + 1)}`, { style: 'primary' }),
     ]);
   }
   keyboardRows.push([
-    btn('🔄 Refresh', `plugins:list:${current}`, { style: 'primary', icon: 'plugin' }),
-    btn('✖ Close', 'plugins:close', { style: 'danger' }),
+    btn('Refresh', `plugins:list:${current}`, { style: 'primary', icon: 'REFRESH' }),
+    btn('Close', 'plugins:close', { style: 'danger', icon: 'CLOSE' }),
   ]);
   return {
-    body: `${eyebrow('owner tools')}\n## 🧩 Plugin Manager\n${body}`,
+    body: `#### 🧩 Plugin Manager\n${body}`,
     keyboard: { inline_keyboard: keyboardRows },
   };
 }
@@ -1813,26 +1818,39 @@ function pluginListView(items, page, notice) {
 /** Fiona's per-plugin "Plugin · <name>" detail card. */
 function pluginInfoView(plugin, page, notice) {
   const commands = plugin.commands.length
-    ? plugin.commands.map((c) => `/${c}`).join(' · ')
+    ? plugin.commands.map((c) => `\`/${c}\``).join(' · ')
     : 'None';
   const noticeText = notice ? `${notice}\n\n` : '';
-  const body = `${noticeText}<b>Status</b> · ${plugin.enabled ? '🟢 Running' : '🔴 Stopped'}\n<b>Version</b> · <code>${esc(plugin.version)}</code>\n<b>Entry</b> · <code>built-in</code>\n<b>Manifest default</b> · <code>enabled</code>\n<b>Commands</b> · ${esc(commands)}\n<b>Tags</b> · ${esc(plugin.tags.join(', ') || 'None')}\n\n${esc(plugin.desc)}`;
+  // Fiona renders the details as a real two-column table.
+  const table = [
+    '| Property | Details |',
+    '| --- | --- |',
+    `| Status | ${plugin.enabled ? '🟢 Running' : '🔴 Stopped'} |`,
+    '| Lifecycle | `loaded` |',
+    `| Version | \`${esc(plugin.version)}\` |`,
+    '| Entry | `built-in` |',
+    '| Manifest default | `enabled` |',
+    `| Commands | ${esc(commands)} |`,
+    '| Optional settings | None |',
+    `| Tags | ${esc(plugin.tags.join(', ') || 'None')} |`,
+  ].join('\n');
+  const body = `${noticeText}${table}\n\n${esc(plugin.desc)}`;
   const keyboard = {
     inline_keyboard: [
       [
-        btn(plugin.enabled ? '⏹ Disable' : '▶️ Enable',
+        btn(plugin.enabled ? 'Disable' : 'Enable',
           `plugins:toggle:${plugin.key}:${page}:info`,
-          { style: plugin.enabled ? 'danger' : 'success', icon: 'plugin' }),
-        btn('🔄 Reload', `plugins:reload:${plugin.key}:${page}:info`, { style: 'primary', icon: 'plugin' }),
+          { style: plugin.enabled ? 'danger' : 'success', icon: plugin.enabled ? 'STOP' : 'PLAY' }),
+        btn('Reload', `plugins:reload:${plugin.key}:${page}:info`, { style: 'primary', icon: 'REFRESH' }),
       ],
       [
-        btn('⬅️ All plugins', `plugins:list:${page}`, { style: 'primary', icon: 'plugin' }),
-        btn('✖ Close', 'plugins:close', { style: 'danger' }),
+        btn('All plugins', `plugins:list:${page}`, { style: 'primary', icon: 'BACK_ARROW' }),
+        btn('Close', 'plugins:close', { style: 'danger', icon: 'CLOSE' }),
       ],
     ],
   };
   return {
-    body: `${eyebrow('owner tools')}\n## 🧩 Plugin · ${esc(plugin.name)}\n<blockquote>${body}</blockquote>`,
+    body: `#### 🧩 Plugin · ${esc(plugin.name)}\n${body}`,
     keyboard,
   };
 }
@@ -1856,20 +1874,20 @@ export async function handleWaifuCommand(name, args, message, user, group) {
   if (!chatId || !user) return false;
 
   if (['wordseek', 'new', 'new4', 'new5', 'new6', 'hint', 'wordend', 'leaderboard', 'myscore', 'suggestword'].includes(name)) {
-    if (!(await pluginEnabled('wordseek'))) { await say(chatId, '## 🔍 WordSeek\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('wordseek'))) { await say(chatId, '#### 🔍 WordSeek\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     await wordseekCommand(message, user, chat, args, name);
     return true;
   }
 
   if (FUN_REQUEST_COMMANDS.includes(name) || FUN_DIRECT_COMMANDS.includes(name) || FUN_IMAGE_COMMANDS.includes(name)) {
-    if (!(await pluginEnabled('fun'))) { await say(chatId, '## 🎉 Fun reactions\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('fun'))) { await say(chatId, '#### 🎉 Fun reactions\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     if (FUN_REQUEST_COMMANDS.includes(name)) {
-      if (!isGroupChat(chat)) { await say(chatId, '## 💌 Fun reactions\n<blockquote>Invitations work in groups — reply to a member with <code>/hug</code>.</blockquote>'); return true; }
+      if (!isGroupChat(chat)) { await say(chatId, '#### 💌 Fun reactions\n<blockquote>Invitations work in groups — reply to a member with <code>/hug</code>.</blockquote>'); return true; }
       await funRequestCommand(message, user, chatId, name);
       return true;
     }
     if (FUN_DIRECT_COMMANDS.includes(name)) {
-      if (!isGroupChat(chat)) { await say(chatId, '## 🎉 Fun reactions\n<blockquote>Reactions work in groups — reply to a member with <code>/${name}</code>.</blockquote>'); return true; }
+      if (!isGroupChat(chat)) { await say(chatId, '#### 🎉 Fun reactions\n<blockquote>Reactions work in groups — reply to a member with <code>/${name}</code>.</blockquote>'); return true; }
       await funDirectCommand(message, user, chatId, name);
       return true;
     }
@@ -1878,26 +1896,26 @@ export async function handleWaifuCommand(name, args, message, user, group) {
   }
 
   if (name === 'couple' || name === 'mycouple') {
-    if (!(await pluginEnabled('fun'))) { await say(chatId, '## 💞 Couple\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
-    if (!isGroupChat(chat)) { await say(chatId, '## 💞 Couple\n<blockquote>Couples are a group game — use <code>/${name}</code> in a group.</blockquote>'); return true; }
+    if (!(await pluginEnabled('fun'))) { await say(chatId, '#### 💞 Couple\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!isGroupChat(chat)) { await say(chatId, '#### 💞 Couple\n<blockquote>Couples are a group game — use <code>/${name}</code> in a group.</blockquote>'); return true; }
     await funCoupleCommand(message, user, chatId, name === 'mycouple');
     return true;
   }
 
   if (name === 'font' || name === 'fonts') {
-    if (!(await pluginEnabled('fonts'))) { await say(chatId, '## 🔤 Font Styler\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('fonts'))) { await say(chatId, '#### 🔤 Font Styler\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     await fontCommand(message, user, chatId, args, null);
     return true;
   }
   if (name === 'style') {
-    if (!(await pluginEnabled('fonts'))) { await say(chatId, '## 🔤 Font Styler\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('fonts'))) { await say(chatId, '#### 🔤 Font Styler\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
     await fontCommand(message, user, chatId, tokens.slice(1).join(' '), tokens[0] ?? '');
     return true;
   }
 
   if (['stickerid', 'stickerinfo', 'stinfo', 'getsticker', 'stickerfile', 'getvidsticker', 'getvideo', 'q', 'qr', 'mmf'].includes(name)) {
-    if (!(await pluginEnabled('stickers'))) { await say(chatId, '## 🏷️ Sticker tools\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('stickers'))) { await say(chatId, '#### 🏷️ Sticker tools\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     if (name === 'q' || name === 'qr') await quoteCommand(message, chatId, name, args);
     else if (name === 'mmf') await mmfCommand(message, chatId, args);
     else await stickerCommand(message, chatId, name);
@@ -1905,12 +1923,12 @@ export async function handleWaifuCommand(name, args, message, user, group) {
   }
 
   if (name === 'tginfo') {
-    if (!(await pluginEnabled('ai'))) { await say(chatId, '## 🤖 Nyxa assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('ai'))) { await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     await tginfoCommand(message, chatId, args);
     return true;
   }
   if (name === 'ask' || name === 'chat' || name === 'agent') {
-    if (!(await pluginEnabled('ai'))) { await say(chatId, '## 🤖 Nyxa assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('ai'))) { await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     await aiAskCommand(message, user, chat, args, name);
     return true;
   }
@@ -1947,7 +1965,7 @@ export async function handleWaifuCommand(name, args, message, user, group) {
       level === 'warn' ? `⚠️ ${text}` : `✅ ${text}`
     ));
     lines.push('Read-only local preflight only. It does not verify credentials, network, or scan for leaked secrets.');
-    await say(chatId, `${eyebrow('doctor')}\n## 🩺 Deployment check\n<blockquote>${lines.join('\n')}</blockquote>`);
+    await say(chatId, `#### 🩺 Deployment check\n<blockquote>${lines.join('\n')}</blockquote>`);
     return true;
   }
 
@@ -1998,7 +2016,7 @@ export async function handleWaifuCommand(name, args, message, user, group) {
     if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
     const action = String(args ?? '').trim().split(/\s+/)[0].toLowerCase() || 'status';
     if (!['on', 'off', 'status'].includes(action)) {
-      await say(chatId, '## ⌨️ Command prefixes\n<blockquote>Use <code>/prefixcontrol</code>, <code>/prefixcontrol on</code>, or <code>/prefixcontrol off</code>.</blockquote>');
+      await say(chatId, '#### ⌨️ Command prefixes\n<blockquote>Use <code>/prefixcontrol</code>, <code>/prefixcontrol on</code>, or <code>/prefixcontrol off</code>.</blockquote>');
       return true;
     }
     if (action === 'on' || action === 'off') {
@@ -2009,11 +2027,11 @@ export async function handleWaifuCommand(name, args, message, user, group) {
   }
 
   if (name === 'eval') {
-    await say(chatId, '## 🧪 Eval\n<blockquote>Arbitrary code execution is not available on Telegram Serverless. Use the owner tools (<code>/owner</code>, <code>/export</code>, <code>/gencode</code>) instead.</blockquote>');
+    await say(chatId, '#### 🧪 Eval\n<blockquote>Arbitrary code execution is not available on Telegram Serverless. Use the owner tools (<code>/owner</code>, <code>/export</code>, <code>/gencode</code>) instead.</blockquote>');
     return true;
   }
   if (name === 'musiccontrol') {
-    await say(chatId, '## 🎵 Music\n<blockquote>Voice-chat playback needs an MTProto userbot and cannot run on the Bot API Serverless runtime. The collection half of the bot is unaffected.</blockquote>');
+    await say(chatId, '#### 🎵 Music\n<blockquote>Voice-chat playback needs an MTProto userbot and cannot run on the Bot API Serverless runtime. The collection half of the bot is unaffected.</blockquote>');
     return true;
   }
   return false;
@@ -2079,7 +2097,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       return true;
     } else if (action === 'pack') {
       await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: 'pack' });
-      await sendCard(chatId, '## 🧩 Sticker pack\n<blockquote>Send your <code>https://t.me/addstickers/…</code> link in this chat. The pack is used for personal DM replies.\nSend <code>/secretary</code> to cancel.</blockquote>');
+      await sendCard(chatId, '#### 🧩 Sticker pack\n<blockquote>Send your <code>https://t.me/addstickers/…</code> link in this chat. The pack is used for personal DM replies.\nSend <code>/secretary</code> to cancel.</blockquote>');
       await toast(callback, 'Send me the sticker pack link.');
       return true;
     } else if (action === 'remove') {
@@ -2092,7 +2110,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
         system: secretarySystemPrompt(settings),
       });
       if (!result.ok) { await toast(callback, result.error, true); return true; }
-      await say(user.id, `${eyebrow('secretary')}\n## 💬 Secretary test\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+      await say(user.id, `#### 💬 Secretary test\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
       await toast(callback, 'Test sent.');
       return true;
     } else if (action === 'tones') {
@@ -2105,7 +2123,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       view = secretaryPanelView(settings, session, deepLink);
     } else if (action === 'qadd') {
       await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: 'quick' });
-      await sendCard(chatId, '## ⚡ Quick replies\n<blockquote>Send the trigger text you want to answer instantly. The next message you send is stored as the trigger.</blockquote>');
+      await sendCard(chatId, '#### ⚡ Quick replies\n<blockquote>Send the trigger text you want to answer instantly. The next message you send is stored as the trigger.</blockquote>');
       await toast(callback, 'Send me the trigger text.');
       return true;
     } else if (action === 'qclear') {
@@ -2252,7 +2270,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     }
     await store.deleteState(user.id, chatId).catch(() => undefined);
     await audit('Post published', `→ ${session.target.id} · by ${user.id}`).catch(() => undefined);
-    await say(chatId, '## ✅ Post composer\n<blockquote>Post sent to the selected destination.</blockquote>');
+    await say(chatId, '#### ✅ Post composer\n<blockquote>Post sent to the selected destination.</blockquote>');
     await toast(callback, 'Published.');
     return true;
   }
@@ -2269,7 +2287,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
 
     if (action === 'cancel') {
       await store.deleteState(user.id, chatId).catch(() => undefined);
-      await say(chatId, '## 🗑️ Post composer\n<blockquote>Draft discarded.</blockquote>');
+      await say(chatId, '#### 🗑️ Post composer\n<blockquote>Draft discarded.</blockquote>');
       await toast(callback, 'Draft discarded.');
       return true;
     }
@@ -2277,7 +2295,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       session.step = null;
       session.confirm = null;
       await savePostSession(user.id, chatId, session);
-      await sendCard(chatId, '## ↩️ Post composer\n<blockquote>Current prompt closed; your draft is unchanged.</blockquote>', postKeyboard(token));
+      await sendCard(chatId, '#### ↩️ Post composer\n<blockquote>Current prompt closed; your draft is unchanged.</blockquote>', postKeyboard(token));
       await toast(callback, 'Prompt closed.');
       return true;
     }
@@ -2305,9 +2323,9 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     if (action === 'preview') {
       try {
         await deliverPost(chatId, session);
-        await say(chatId, '## 👀 Post composer\n<blockquote>Preview sent above. Nothing was published; you may keep it as a draft.</blockquote>');
+        await say(chatId, '#### 👀 Post composer\n<blockquote>Preview sent above. Nothing was published; you may keep it as a draft.</blockquote>');
       } catch {
-        await say(chatId, '## ⚠️ Post composer\n<blockquote>Preview failed. Check the photo and button settings, then try again.</blockquote>');
+        await say(chatId, '#### ⚠️ Post composer\n<blockquote>Preview failed. Check the photo and button settings, then try again.</blockquote>');
       }
       await toast(callback, 'Preview sent.');
       return true;
@@ -2325,11 +2343,11 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       } catch {
         session.confirm = null;
         await savePostSession(user.id, chatId, session);
-        await say(chatId, '## ⚠️ Post composer\n<blockquote>Preview failed; nothing was published.</blockquote>');
+        await say(chatId, '#### ⚠️ Post composer\n<blockquote>Preview failed; nothing was published.</blockquote>');
         await toast(callback, 'Preview failed.', true);
         return true;
       }
-      await sendCard(chatId, `${eyebrow('post composer')}\n## ⚠️ Confirm publish\n<blockquote>Send the preview above to <b>${esc(session.target.title)}</b> (<code>${session.target.id}</code>)?</blockquote>`, {
+      await sendCard(chatId, `#### ⚠️ Confirm publish\n<blockquote>Send the preview above to <b>${esc(session.target.title)}</b> (<code>${session.target.id}</code>)?</blockquote>`, {
         inline_keyboard: [[
           { text: '🚀 Confirm publish', callback_data: `postconfirm:${token}:${nonce}`, style: 'danger' },
           { text: 'Cancel', callback_data: `post:${token}:cancel`, style: 'primary' },

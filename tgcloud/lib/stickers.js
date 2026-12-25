@@ -4,7 +4,6 @@
 // runtime, so static stickers go out as their original WebP and video stickers
 // as their original WebM instead of PNG/MP4).
 import { api, InputFile } from 'sdk';
-import { eyebrow } from './rich.js';
 
 export function stickerFromMessage(message) {
   const sticker = message?.reply_to_message?.sticker ?? message?.sticker;
@@ -37,35 +36,47 @@ export function stickerInfo(sticker) {
   };
 }
 
-const KIND_LABEL = { static: 'Static sticker', animated: 'Animated sticker (TGS)', video: 'Video sticker (WebM)' };
+const KIND_LABEL = { static: 'Static sticker', animated: 'Animated sticker', video: 'Video sticker' };
 
-/** Nyxa-flavoured info card for a sticker. */
+/**
+ * Fiona's "Sticker information" card: the heading, then one bold label per
+ * line — the file ids sit below the pack, not inside a callout.
+ */
 export function stickerInfoCard(info) {
-  const rows = [
-    ['Format', KIND_LABEL[info.kind] ?? info.kind],
-    ['Emoji', info.emoji || '—'],
-    ['Size', info.width && info.height ? `${info.width}×${info.height}` : '—'],
-    ['File type', info.mimeType || '—'],
-    ['File size', info.fileSize ? `${Math.round(info.fileSize / 1024)} KB` : '—'],
-    ['Pack', info.setName ? `<a href="https://t.me/addstickers/${info.setName}">${info.setName}</a>` : 'Not in a named pack'],
+  const kind = KIND_LABEL[info.kind] ?? info.kind;
+  const pack = info.setName ? info.setName : 'Not in a named pack';
+  const lines = [
+    `**Format** · ${kind}`,
+    `**Emoji** · ${info.emoji || '—'}`,
+    `**Dimensions** · \`${info.width ?? 0} × ${info.height ?? 0}\``,
+    `**Pack** · \`${pack}\``,
+    '',
+    '**File ID**',
+    `\`${info.fileId}\``,
+    '',
+    '**Unique ID**',
+    `\`${info.fileUniqueId}\``,
   ];
-  const body = rows.map(([k, v]) => `<b>${k}</b> · ${v}`).join('\n');
-  const ids = [
-    `<b>file_id</b> · <code>${info.fileId}</code>`,
-    `<b>file_unique_id</b> · <code>${info.fileUniqueId}</code>`,
-  ].join('\n');
-  return [eyebrow('sticker tools'), `## 🏷️ Sticker information`, `<blockquote>${body}</blockquote>`, `<blockquote expandable>${ids}</blockquote>`].join('\n');
+  return ['#### 🎨 Sticker information', ...lines].join('\n');
 }
 
 /** "Open sticker pack" button, mirroring Fiona's pack markup. */
 export function stickerPackKeyboard(info) {
   const name = String(info?.setName ?? '');
   if (!/^[A-Za-z0-9_]{1,64}$/.test(name)) return null;
-  return { inline_keyboard: [[{ text: '📦 Open sticker pack', url: `https://t.me/addstickers/${name}` }]] };
+  return { inline_keyboard: [[{ text: 'Open sticker pack', url: `https://t.me/addstickers/${name}` }]] };
 }
 
+/** Fiona's "Sticker IDs" card. */
 export function stickerIdCard(info) {
-  return [eyebrow('sticker tools'), `## 🏷️ Sticker IDs`, `<blockquote><b>File ID</b>\n<code>${info.fileId}</code>\n\n<b>Unique ID</b>\n<code>${info.fileUniqueId}</code></blockquote>`, `<blockquote expandable><b>Pack</b> · ${info.setName || 'Not in a named pack'}</blockquote>`].join('\n');
+  return [
+    '#### 🆔 Sticker IDs',
+    '**File ID**',
+    `\`${info.fileId}\``,
+    '',
+    '**Unique ID**',
+    `\`${info.fileUniqueId}\``,
+  ].join('\n');
 }
 
 function extensionFor(info) {
@@ -168,7 +179,7 @@ export function quoteCard({ text, author, nested, color }) {
   lines.push(`— <b>${escapeHtml(author)}</b>`);
   const tone = quoteColor(color);
   if (tone) lines.push(`<i>Background</i> · ${tone.chip} <code>${tone.hex}</code>`);
-  return [eyebrow('quote'), '## 💬 Quote', lines.join('\n')].join('\n');
+  return ['#### 💬 Quote', lines.join('\n')].join('\n');
 }
 
 export function escapeHtml(value) {

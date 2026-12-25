@@ -7,9 +7,9 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { HELP_HOME, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard, spawnCaption, spawnKeyboard, topRich, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
-import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
-import { cardHeading, eyebrow, heading, table as mdTable } from './rich.js';
+import { HELP_HOME, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
+import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { cardHeading, heading, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
   handleSecretaryQuickInput, handleWaifuCommand, handleWordseekGuess, plainCommandName,
@@ -614,7 +614,6 @@ async function handleCommand(name, args, message, user, group, ctx) {
       }
       const freezeNote = result.freezeUsed ? '\n> ❄️ **Streak freeze used!** Your streak was saved.' : '';
       await say(chatId, [
-        eyebrow('daily reward'),
         cardHeading('Daily claimed', '📅'),
         `> **+${formatCoins(result.payout)}🪙**`,
         `> 🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${freezeNote}${magnetNote.replace(/\n/g, ' ')}${surpriseNote.replace(/\n/g, ' ')}`,
@@ -633,7 +632,6 @@ async function handleCommand(name, args, message, user, group, ctx) {
           ? `📅 Next \`/daily\` in **${formatDuration(dailyLeft)}**`
           : '📅 `/daily` is ready now — claim it to grow the streak!';
       await say(chatId, [
-        eyebrow('your streak'),
         cardHeading('Streak', '🔥'),
         `> **${fresh.streak}** days · best **${fresh.bestStreak}**`,
         `> ${dailyLine}`,
@@ -981,14 +979,23 @@ async function handleCommand(name, args, message, user, group, ctx) {
         .filter((r) => Number.isInteger(r.uid) && r.n > 0)
         .sort((a, b) => b.n - a.n)
         .slice(0, 10);
-      if (rows.length === 0) { await say(chatId, '🏆 No catches recorded in this group yet — be the first!'); return; }
-      const lines = ['<blockquote><b>🏆 Group challengers</b></blockquote>', '<i>Most characters caught in this group</i>'];
+      const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`);
+      const table = [];
       for (let i = 0; i < rows.length; i += 1) {
         const u = await store.getUser(rows[i].uid);
-        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`;
-        lines.push(`${medal} ${u ? mention(u) : `<code>${rows[i].uid}</code>`} — <b>${rows[i].n}</b> 🎴`);
+        const label = u ? mention(u) : `<code>${rows[i].uid}</code>`;
+        table.push([medal(i), label, `<b>${rows[i].n.toLocaleString('en-US')}</b>`]);
       }
-      await say(chatId, lines.join('\n'));
+      // Fiona's rank caption: heading, italic eyebrow, real table, italic footer.
+      const card = rankCaptionRich({
+        title: 'GROUP CHALLENGERS',
+        eyebrow: 'Most characters guessed in this group',
+        rows: table,
+        empty: 'No guesses in this group yet. Be the first!',
+        footer: 'Every guess sharpens your eye — climb this group\'s board.',
+      });
+      await sendRich(chatId, card, backKeyboard('nav:home'))
+        .catch(async () => { await say(chatId, card, backKeyboard('nav:home')); });
       return;
     }
     case 'topgroups': {
@@ -997,14 +1004,21 @@ async function handleCommand(name, args, message, user, group, ctx) {
         .filter((r) => Number.isFinite(r.cid) && r.n > 0)
         .sort((a, b) => b.n - a.n)
         .slice(0, 10);
-      if (rows.length === 0) { await say(chatId, '🏆 No group rankings yet. Be the first community on the board!'); return; }
-      const lines = ['<blockquote><b>🏆 Top 10 groups</b></blockquote>', '<i>Communities that caught the most characters</i>'];
+      const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`);
+      const table = [];
       for (let i = 0; i < rows.length; i += 1) {
         const g = await store.getGroup(rows[i].cid).catch(() => null);
-        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`;
-        lines.push(`${medal} <b>${esc(g?.title || `Group ${rows[i].cid}`)}</b> — <b>${rows[i].n}</b> 🎴`);
+        table.push([medal(i), `<b>${esc(g?.title || `Group ${rows[i].cid}`)}</b>`, `<b>${rows[i].n.toLocaleString('en-US')}</b>`]);
       }
-      await say(chatId, lines.join('\n'));
+      const card = rankCaptionRich({
+        title: 'TOP 10 GROUPS',
+        eyebrow: 'Communities that caught the most characters',
+        rows: table,
+        empty: 'No group rankings yet. Be the first community on the board!',
+        footer: 'Keep playing together — every correct guess lifts the group.',
+      });
+      await sendRich(chatId, card, backKeyboard('nav:home'))
+        .catch(async () => { await say(chatId, card, backKeyboard('nav:home')); });
       return;
     }
     case 'rank': {
@@ -1439,18 +1453,17 @@ async function handleCommand(name, args, message, user, group, ctx) {
         ['🃏 Cards owned', String(cards)],
         ...(rankNum ? [['🏅 Your wealth rank', `#${rankNum}`]] : []),
       ];
-      const md = `## 📊 Summon Bot at a glance\n\n${mdTable(['Metric', 'Value'], statRows)}`;
+      const md = `#### 📊 Summon Bot at a glance\n\n${mdTable(['Metric', 'Value'], statRows)}`;
       await sendRich(chatId, md).catch(async () => {
         await say(chatId, `<blockquote><b>📊 Summon Bot at a glance</b></blockquote>👥 Collectors: <b>${users}</b>\n💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards owned: <b>${cards}</b>${rank}`);
       });
       return;
     }
     case 'top': {
-      const [richUsers, collectors] = await Promise.all([
-        store.topUsers('balance', 10), store.topUsers('claims', 5),
-      ]);
-      await sendRich(chatId, topRich(richUsers, collectors), backKeyboard('nav:home'))
-        .catch(async () => { await say(chatId, await topText(), backKeyboard('nav:home')); });
+      // Fiona's leaderboard: the rank card plus her tab buttons.
+      const panel = await renderLeaderboardPanel('cards', user?.id ?? null);
+      await sendRich(chatId, panel.text, panel.keyboard)
+        .catch(async () => { await say(chatId, panel.text, panel.keyboard); });
       return;
     }
 

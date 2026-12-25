@@ -3,7 +3,6 @@
 // the playful couple-of-the-day cards.
 import { fetch } from 'sdk';
 import db, { sql } from 'sdk/db';
-import { eyebrow } from './rich.js';
 
 export const REQUESTED_ACTIONS = {
   hug: { emoji: '🤗', requestText: 'give you a hug', acceptedText: 'accepted the hug' },
@@ -61,11 +60,11 @@ export function escapeHtml(value) {
 }
 
 /**
- * Nyxa showcase panel: the spaced eyebrow, a `## ✨ Title` heading and the
- * body — the same opening every other card in the bot uses.
+ * A showcase panel: the canonical `#### ✨ Title` heading and the body —
+ * the same opening every other card in the bot uses.
  */
-export function showcasePanel(title, body, emoji = '✨', eyebrowText = 'social') {
-  const head = [eyebrow(eyebrowText), `## ${emoji ? `${emoji} ` : ''}${title}`].join('\n');
+export function showcasePanel(title, body, emoji = '✨') {
+  const head = `#### ${emoji ? `${emoji} ` : ''}${title}`;
   return body ? `${head}\n${body}` : head;
 }
 
@@ -98,7 +97,8 @@ export function coupleCard(pair, { daily = false } = {}) {
   const title = daily ? 'Couple of the day' : 'Your playful pairing';
   const mode = daily ? "Today's group duo" : 'Your chosen duo';
   const filled = Math.round((compatibility / 100) * 10);
-  const bar = `✨${'●'.repeat(filled)}${'○'.repeat(10 - filled)}✨ ${compatibility}/100`;
+  // Fiona's progress bar: the faint circle marks the empty cells.
+  const bar = `✨${'●'.repeat(filled)}${'◦'.repeat(10 - filled)}✨`;
   const body = `<blockquote><b>${mode}</b>\n${funMention({ id: firstId, firstName })} <b>×</b> ${funMention({ id: secondId, firstName: secondName })}</blockquote>\n<b>Playful match meter</b> · <code>${compatibility}%</code>\n${bar}\n<i>Just a game — this isn't a real compatibility or relationship test.</i>`;
   return showcasePanel(title, body, '💞');
 }

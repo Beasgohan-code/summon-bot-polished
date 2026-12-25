@@ -117,7 +117,6 @@ export const BOT_COMMANDS = [
   { command: 'aimemory', description: '🧠 Assistant memory controls' },
   { command: 'chatbot', description: '🤖 Toggle group assistant replies' },
   { command: 'plugins', description: '🧩 Waifu plugin switches (owner)' },
-  { command: 'plugin', description: '🧩 Waifu plugin switches (owner)' },
   { command: 'kiss', description: '💞 Send a kiss invitation' },
   { command: 'cuddle', description: '🥰 Send a cuddle invitation' },
   { command: 'highfive', description: '🙌 High-five a group member' },
@@ -129,11 +128,8 @@ export const BOT_COMMANDS = [
   { command: 'new4', description: '🔍 New 4-letter puzzle' },
   { command: 'new5', description: '🔍 New 5-letter puzzle' },
   { command: 'new6', description: '🔍 New 6-letter puzzle' },
-  { command: 'fonts', description: '🔤 Preview Unicode font styles' },
-  { command: 'stinfo', description: '🏷️ Sticker details' },
   { command: 'stickerid', description: '🏷️ Sticker file IDs' },
   { command: 'stickerfile', description: '🏷️ Export the original sticker file' },
-  { command: 'qr', description: '💬 Quote a message (with context)' },
   { command: 'getvidsticker', description: '🏷️ Export a video sticker' },
   { command: 'chat', description: '🤖 Chat with the assistant' },
   { command: 'agent', description: '🤖 Read-only research mode' },
@@ -141,6 +137,10 @@ export const BOT_COMMANDS = [
   { command: 'aiapi', description: '🤖 Assistant provider setup (owner)' },
   { command: 'doctor', description: '🩺 Runtime diagnostics' },
   { command: 'prefixcontrol', description: '⌨️ Prefix-free commands (owner)' },
+  { command: 'automation', description: '⚡ Group automation (admin)' },
+  { command: 'post', description: '📝 Compose and publish a post' },
+  { command: 'waifus', description: '🌸 Random SFW anime image' },
+  { command: 'getvideo', description: '🏷️ Export a video sticker' },
 ];
 
 // ------------------------------------------------------------------ helpers

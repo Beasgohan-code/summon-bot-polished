@@ -23,7 +23,8 @@ import {
   wordseekStore,
 } from './wordseek.js';
 import {
-  captionPhoto, exportStickerFile, quoteCard, stickerFromMessage, stickerIdCard, stickerInfo,
+  captionPhoto, exportStickerFile, parseQuoteOptions, quoteCard,
+  stickerFromMessage, stickerIdCard, stickerInfo,
   stickerInfoCard, stickerPackKeyboard,
 } from './stickers.js';
 import {
@@ -685,16 +686,26 @@ async function stickerCommand(message, chatId, action) {
   }
 }
 
-async function quoteCommand(message, chatId, action) {
+async function quoteCommand(message, chatId, action, args = '') {
   const reply = message?.reply_to_message;
   if (!reply || (!reply.text && !reply.caption)) {
     await say(chatId, `${eyebrow('quote')}\n## 💬 Quote\n<blockquote>Reply to a message with <code>/${action}</code> to quote it.</blockquote>`);
     return;
   }
+  // Fiona's options: `/q [r] [#hex|colour|random]`.
+  let options = { nested: action === 'qr', color: null };
+  const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
+  try {
+    options = parseQuoteOptions([...(action === 'qr' ? ['r'] : []), ...tokens]);
+  } catch (error) {
+    await say(chatId, `${eyebrow('quote')}\n## ⚠️ Quote\n<blockquote>${esc(error.message)}. Try <code>/q [r] [#1b1429|colour|random]</code>.</blockquote>`);
+    return;
+  }
   await sendCard(chatId, quoteCard({
     text: reply.text ?? reply.caption ?? '',
     author: reply.from?.first_name || reply.from?.title || 'Unknown',
-    nested: action === 'qr' ? (reply.reply_to_message?.text ?? reply.reply_to_message?.caption ?? '') : '',
+    nested: options.nested ? (reply.reply_to_message?.text ?? reply.reply_to_message?.caption ?? '') : '',
+    color: options.color,
   }));
 }
 
@@ -1887,7 +1898,7 @@ export async function handleWaifuCommand(name, args, message, user, group) {
 
   if (['stickerid', 'stickerinfo', 'stinfo', 'getsticker', 'stickerfile', 'getvidsticker', 'getvideo', 'q', 'qr', 'mmf'].includes(name)) {
     if (!(await pluginEnabled('stickers'))) { await say(chatId, '## 🏷️ Sticker tools\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
-    if (name === 'q' || name === 'qr') await quoteCommand(message, chatId, name);
+    if (name === 'q' || name === 'qr') await quoteCommand(message, chatId, name, args);
     else if (name === 'mmf') await mmfCommand(message, chatId, args);
     else await stickerCommand(message, chatId, name);
     return true;

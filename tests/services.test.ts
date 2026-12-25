@@ -342,6 +342,26 @@ describe("Fiona economy systems", () => {
     if (boosted.status === "ok") expect(boosted.amount).toBe(3_000);
   });
 
+  it("premium renewals extend the term and never demote a higher tier", async () => {
+    const user = await makeUser(220, 0);
+    await grantPremium(store, 220, "diamond", T0);
+    const diamond = await store.getUser(220);
+    expect(diamond?.premiumTier).toBe("diamond");
+    expect(diamond?.premiumUntil).toBe(T0 + 30 * 86_400);
+
+    // Renewing on Silver keeps Diamond and stacks the 30 days onto the term.
+    await grantPremium(store, 220, "silver", T0 + 1000);
+    const renewed = await store.getUser(220);
+    expect(renewed?.premiumTier).toBe("diamond");
+    expect(renewed?.premiumUntil).toBe(T0 + 60 * 86_400);
+
+    // An expired membership takes the tier that was bought.
+    const other = await makeUser(221, 0);
+    await grantPremium(store, 221, "silver", T0);
+    await grantPremium(store, 221, "gold", T0 + 40 * 86_400);
+    expect((await store.getUser(221))?.premiumTier).toBe("gold");
+  });
+
   it("stars wallet: bio bonus pays once, exchange converts at 1000/min 100", async () => {
     const user = await makeUser(203, 0);
     expect(await bioBonusClaimed(store, 203)).toBe(false);

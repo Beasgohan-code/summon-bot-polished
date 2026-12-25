@@ -2,7 +2,7 @@
 // Handlers (Telegram) and the Mini App API both call these functions, so a
 // rule fixed once is fixed everywhere. All functions take `now` (unix sec)
 // explicitly so tests are deterministic.
-import { ACHIEVEMENTS, ANTI_SNIPE_SECONDS, AUCTION_DURATION, BIO_BONUS_COINS, BIO_BONUS_STARS, BOMB_COOLDOWN, CATCH_REWARD, DAILY_COOLDOWN, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HIGH_RARITY_KEYS, HINT_PRICE, ITEM_TTL, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_MULTIPLIER, JACKPOT_REWARD, MARKET_ITEM_BY_KEY, MIN_LISTING_PRICE, PIN_CAP, PREMIUM_SECONDS, QUESTS, RARITY_BY_KEY, RARITIES, SHOP_RARITIES, SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue, hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive, shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf, CATCH_MILESTONE_BONUS, CATCH_MILESTONE_EVERY, DUPLICATE_CATCH_BONUS, FREEZE_ITEM_TTL, PREMIUM_TIER_BY_KEY, ACHIEVEMENT_REWARDS, CALENDAR_REWARDS, GAME_DAILY_CAP, LEVEL_MILESTONES, QUIZ_BASE_REWARD, QUIZ_MAX_STREAK_BONUS, QUIZ_STREAK_BONUS, REEL_DAILY_PLAYS, dailyPayout, reelPayout, reelRoll, seasonalMultiplier, SET_BONUS_PER_CHARACTER, collectorLevel, levelScore, levelThreshold, } from "./game.js";
+import { ACHIEVEMENTS, ANTI_SNIPE_SECONDS, AUCTION_DURATION, BIO_BONUS_COINS, BIO_BONUS_STARS, BOMB_COOLDOWN, CATCH_REWARD, DAILY_COOLDOWN, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HIGH_RARITY_KEYS, HINT_PRICE, ITEM_TTL, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_MULTIPLIER, JACKPOT_REWARD, MARKET_ITEM_BY_KEY, MIN_LISTING_PRICE, PIN_CAP, PREMIUM_SECONDS, QUESTS, RARITY_BY_KEY, RARITIES, SHOP_RARITIES, SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue, hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive, shopPrice, stealRange, betterTier, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf, CATCH_MILESTONE_BONUS, CATCH_MILESTONE_EVERY, DUPLICATE_CATCH_BONUS, FREEZE_ITEM_TTL, PREMIUM_TIER_BY_KEY, ACHIEVEMENT_REWARDS, CALENDAR_REWARDS, GAME_DAILY_CAP, LEVEL_MILESTONES, QUIZ_BASE_REWARD, QUIZ_MAX_STREAK_BONUS, QUIZ_STREAK_BONUS, REEL_DAILY_PLAYS, dailyPayout, reelPayout, reelRoll, seasonalMultiplier, SET_BONUS_PER_CHARACTER, collectorLevel, levelScore, levelThreshold, } from "./game.js";
 import { newUser } from "./types.js";
 // ---------------------------------------------------------------- users/groups
 export async function ensureUser(store, tg, now) {
@@ -746,9 +746,12 @@ export async function grantPremium(store, userId, tierKey, now) {
         return null;
     const base = Math.max(now, user.premiumUntil);
     void PREMIUM_SECONDS;
+    // A purchase extends the term and never demotes an existing member:
+    // a Diamond member who renews on Silver stays Diamond.
+    const keep = user.premiumUntil > now ? betterTier(user.premiumTier, tier.key) : tier.key;
     return store.patchUser(userId, {
         premiumUntil: base + tier.days * 24 * 60 * 60,
-        premiumTier: tier.key,
+        premiumTier: keep,
     });
 }
 // -------------------------------------------------------------- daily claims (Fiona)

@@ -93,15 +93,81 @@ export async function exportStickerFile(chatId, info, { caption } = {}) {
   });
 }
 
+/** Colours Fiona accepts for a quote background. */
+const QUOTE_COLORS = {
+  black: { hex: '#1c202b', chip: '⬛' },
+  navy: { hex: '#281f42', chip: '🟪' },
+  teal: { hex: '#1a3947', chip: '🟦' },
+  wine: { hex: '#412330', chip: '🟥' },
+  forest: { hex: '#273a31', chip: '🟩' },
+  white: { hex: '#ffffff', chip: '⬜' },
+  red: { hex: '#ff0000', chip: '🟥' },
+  orange: { hex: '#ff7f00', chip: '🟧' },
+  yellow: { hex: '#ffff00', chip: '🟨' },
+  green: { hex: '#00ff00', chip: '🟩' },
+  blue: { hex: '#0000ff', chip: '🟦' },
+  purple: { hex: '#800080', chip: '🟪' },
+  pink: { hex: '#ffc0cb', chip: '🩷' },
+  cyan: { hex: '#00ffff', chip: '🩵' },
+  magenta: { hex: '#ff00ff', chip: '🩷' },
+  brown: { hex: '#8b4513', chip: '🟫' },
+  gray: { hex: '#808080', chip: '🩶' },
+  grey: { hex: '#808080', chip: '🩶' },
+};
+
+/** The five backgrounds Fiona picks from for `random`. */
+const QUOTE_RANDOM = ['black', 'navy', 'teal', 'wine', 'forest'];
+
+/**
+ * Parse Fiona's quote options: `/q [r] [colour]`.
+ *
+ * `r` (or `reply`) nests the previous message, the colour is a hex value, a
+ * colour name or `random`. Anything else is an error the caller turns into a
+ * card — never a silent fallback.
+ */
+export function parseQuoteOptions(tokens = []) {
+  const args = [...tokens].map((value) => String(value ?? '').trim()).filter(Boolean);
+  let nested = false;
+  if (args.length && ['r', 'reply'].includes(args[0].toLowerCase())) {
+    nested = true;
+    args.shift();
+  }
+  if (args.length > 1) throw new Error('Too many quote options');
+  if (!args.length) return { nested, color: null };
+  const raw = args[0];
+  if (/^\d+$/.test(raw)) throw new Error('Multiple-message quotes are not supported yet');
+  if (raw.toLowerCase() === 'random') {
+    return { nested, color: QUOTE_RANDOM[Math.floor(Math.random() * QUOTE_RANDOM.length)] };
+  }
+  if (!/^#[0-9a-fA-F]{6}$/.test(raw) && !/^[A-Za-z]{1,20}$/.test(raw)) throw new Error('Invalid color');
+  const named = QUOTE_COLORS[raw.toLowerCase()];
+  if (named) return { nested, color: raw.toLowerCase() };
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return { nested, color: raw.toLowerCase() };
+  throw new Error('Invalid color');
+}
+
+/** The chip + hex value behind a parsed quote colour name. */
+export function quoteColor(value) {
+  const key = String(value ?? '').toLowerCase();
+  const named = QUOTE_COLORS[key];
+  if (named) return named;
+  if (/^#[0-9a-fA-F]{6}$/.test(key)) {
+    return { hex: key, chip: '🎨' };
+  }
+  return null;
+}
+
 /**
  * Best-effort quote cards. The original renders the quote onto an image with
  * Pillow; the serverless runtime has no rasteriser, so these are rich-text
  * quote cards carrying the same content.
  */
-export function quoteCard({ text, author, nested }) {
+export function quoteCard({ text, author, nested, color }) {
   const lines = [`<blockquote>${escapeHtml(text)}</blockquote>`];
   if (nested) lines.push(`<blockquote><b>In reply to</b> · ${escapeHtml(nested)}</blockquote>`);
   lines.push(`— <b>${escapeHtml(author)}</b>`);
+  const tone = quoteColor(color);
+  if (tone) lines.push(`<i>Background</i> · ${tone.chip} <code>${tone.hex}</code>`);
   return [eyebrow('quote'), '## 💬 Quote', lines.join('\n')].join('\n');
 }
 

@@ -542,7 +542,7 @@ export function premiumRich() {
     '',
     section('Perks', '✨'),
     bulletList(PREMIUM_TIERS.map((tier) => `${tier.emoji} **${mde(tier.label)}** — ${mde(tier.perks)}`)),
-    quote('Pay with Telegram Stars — activation is instant and stacks if you renew early.'),
+    quote('Pick a tier — Telegram opens its ⭐ payment sheet for you. Every tier runs 30 days and extends your active term. A higher tier is always kept, so you are never demoted.'),
   ].join('\n');
 }
 

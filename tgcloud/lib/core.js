@@ -174,12 +174,15 @@ export function htmlToRich(html) {
  * punctuation go, the words stay. `🔍 WordSeek` becomes `wordseek`.
  */
 function eyebrowLabel(title) {
-  return String(title ?? '')
-    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}]/gu, '')
-    .replace(/[·•·—–:;,|/\\()\[\]]/g, ' ')
+  const label = String(title ?? '')
+    // Only letters and numbers survive: emoji, punctuation and symbols go.
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+  // A title that is not plain Latin (the small-caps identity card, say) has
+  // no readable label — better no eyebrow than a broken one.
+  return /^[a-z0-9 ]+$/.test(label) ? label : '';
 }
 
 /**

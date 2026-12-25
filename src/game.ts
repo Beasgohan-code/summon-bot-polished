@@ -68,6 +68,24 @@ export function tierOf(premiumTier: string, premiumUntil: number, moment: number
   const key = (premiumTier ?? "").toLowerCase();
   return TIER_PERKS[key] ? key : "gold";
 }
+/**
+ * The tier a member keeps when a new one is bought.
+ *
+ * Fiona never demotes: a Diamond member who renews on Silver stays
+ * Diamond. Legacy memberships without a tier count as Gold.
+ */
+export function betterTier(a: string, b: string): string {
+  const rank = (value: string): number => {
+    const key = (value ?? "").trim().toLowerCase();
+    if (!key) return 0;
+    return TIER_RANK[key] ?? TIER_RANK.gold;
+  };
+  const left = rank(a);
+  const right = rank(b);
+  if (!left) return b || "gold";
+  if (!right) return a;
+  return left >= right ? a : b;
+}
 export function tierClaims(tier: string | null): number {
   return tier ? (TIER_PERKS[tier]?.claims ?? 1) : 1;
 }

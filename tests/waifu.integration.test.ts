@@ -13,6 +13,7 @@ import {
   handleWordseekCallback, handleWordseekReviewCallback, parseMemePayload, resolveMemeColor,
 } from "../tgcloud/lib/waifuCommands.js";
 import { automationIntent, setAutomationEnabled, setGroupChatEnabled, setSecretaryQuickReplies } from "../tgcloud/lib/ai.js";
+import { parseQuoteOptions, quoteColor } from "../tgcloud/lib/stickers.js";
 
 const OWNER_ID = 4242;
 const GROUP_ID = -1001234567890;
@@ -714,5 +715,29 @@ describe("Fiona parity extras", () => {
     );
     const stored = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:pack:${OWNER_ID}` });
     expect(stored?.value).toBe('MyPack');
+  });
+});
+
+describe("quote options", () => {
+  it("accepts Fiona's nested-reply and colour options", () => {
+    expect(parseQuoteOptions([])).toMatchObject({ nested: false, color: null });
+    expect(parseQuoteOptions(['r'])).toMatchObject({ nested: true, color: null });
+    expect(parseQuoteOptions(['reply'])).toMatchObject({ nested: true, color: null });
+    expect(parseQuoteOptions(['#1b1429'])).toMatchObject({ nested: false, color: '#1b1429' });
+    expect(parseQuoteOptions(['red'])).toMatchObject({ nested: false, color: 'red' });
+    expect(parseQuoteOptions(['r', 'red'])).toMatchObject({ nested: true, color: 'red' });
+  });
+
+  it("rejects what Fiona rejects", () => {
+    expect(() => parseQuoteOptions(['red', 'blue'])).toThrow(/Too many quote options/);
+    expect(() => parseQuoteOptions(['12'])).toThrow(/Multiple-message quotes/);
+    expect(() => parseQuoteOptions(['#zzz'])).toThrow(/Invalid color/);
+    expect(() => parseQuoteOptions(['notacolouratall!!'])).toThrow(/Invalid color/);
+  });
+
+  it("resolves the quote background colours", () => {
+    expect(quoteColor('red')).toMatchObject({ hex: '#ff0000' });
+    expect(quoteColor('#00ff00')).toMatchObject({ hex: '#00ff00' });
+    expect(quoteColor('nonsense')).toBeNull();
   });
 });

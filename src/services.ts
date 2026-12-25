@@ -11,7 +11,7 @@ import {
   PREMIUM_SECONDS, QUESTS, QuestKey, RARITY_BY_KEY, RARITIES, SHOP_RARITIES,
   SPIN_COOLDOWN, STEAL_COOLDOWN, WEEKLY_REWARD, achievementKeys, dayKey, duplicateSellValue,
   hintText, minBid, nextStreak, normalizeName, pickRarity, pickSpinReward, premiumActive,
-  shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf,
+  betterTier, shopPrice, stealRange, tierClaims, tierCoinMultiplier, tierOddsBoost, tierOf,
   CATCH_MILESTONE_BONUS, CATCH_MILESTONE_EVERY, DUPLICATE_CATCH_BONUS, FREEZE_ITEM_TTL,
   PREMIUM_TIER_BY_KEY, ACHIEVEMENT_REWARDS, CALENDAR_REWARDS, GAME_DAILY_CAP,
   LEVEL_MILESTONES, QUIZ_BASE_REWARD, QUIZ_MAX_STREAK_BONUS, QUIZ_STREAK_BONUS,
@@ -842,9 +842,12 @@ export async function grantPremium(
   if (!tier || !user) return null;
   const base = Math.max(now, user.premiumUntil);
   void PREMIUM_SECONDS;
+  // A purchase extends the term and never demotes an existing member:
+  // a Diamond member who renews on Silver stays Diamond.
+  const keep = user.premiumUntil > now ? betterTier(user.premiumTier, tier.key) : tier.key;
   return store.patchUser(userId, {
     premiumUntil: base + tier.days * 24 * 60 * 60,
-    premiumTier: tier.key,
+    premiumTier: keep,
   });
 }
 

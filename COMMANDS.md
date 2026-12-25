@@ -177,7 +177,11 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/agent <question>` | Read-only research mode |
 | `/tginfo [user\|chat\|@username]` | The Telegram identity fields a bot can see |
 | `/aimemory on\|off\|clear` | Optional private conversation memory |
-| `/secretary` `/secretary on\|off` | Personal assistant opt-in, `/secretary business …` for Telegram Business DMs |
+| `/secretary` | Private control panel: groups, personal DMs, memory, tone, language, typing, quote, quick replies, stats, test chat |
+| `/secretary on\|off\|status` | Personal assistant opt-in (auto-replies in your DMs) |
+| `/secretary business on\|off\|status` | Telegram Business (personal DM) secretary |
+| `/secretary business memory on\|off\|clear\|status` | Short-lived business memory (10 min) |
+| `/secretary ask @username <message>` | Ask an opted-in person's secretary |
 | `/chatbot on\|off` | Group assistant switch — opens the **Chatbot · Control center** panel |
 | `/automation on\|off` | Group automation switch — rename the group, rewrite the description or set the photo from chat |
 | `/aiapi status\|url\|key\|model` | Owner: configure the assistant provider (OpenAI-compatible endpoint) |

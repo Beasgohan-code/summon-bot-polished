@@ -29,8 +29,10 @@ import {
   aiConfigured, aiModel, aiSetEndpoint, aiSettings, askAI, automationEnabled, automationIntent,
   businessMemoryEnabled, businessSecretaryEnabled, dropMemory, groupChatEnabled,
   groupSettingsSnapshot, lookupChat, memoryAppend, memoryEnabled, memorySnapshot, researchAsk,
-  secretaryEnabled, setAutomationEnabled, setBusinessMemoryEnabled, setBusinessSecretaryEnabled,
-  setGroupChatEnabled, setMemoryEnabled, setSecretaryEnabled, tginfoCard,
+  secretaryEnabled, secretaryQuickReplies, secretarySettings, secretaryStats, secretarySystemPrompt,
+  setAutomationEnabled, setBusinessMemoryEnabled, setBusinessSecretaryEnabled,
+  setGroupChatEnabled, setMemoryEnabled, setSecretaryEnabled, setSecretaryQuickReplies,
+  setSecretarySetting, tginfoCard, SECRETARY_LANGUAGES, SECRETARY_TONES,
 } from './ai.js';
 
 export const PLUGINS = [
@@ -105,7 +107,8 @@ export const AI_USAGE = `## 🤖 Nyxa assistant
 <b>/agent &lt;question&gt;</b> — read-only research mode
 <b>/tginfo</b> — show the Telegram identity fields a bot can see
 <b>/aimemory on|off|clear</b> — optional private conversation memory
-<b>/secretary</b> — your personal assistant controls
+<b>/secretary</b> — your personal assistant panel (groups, DMs, memory, tone, language, quick replies)
+<b>/secretary ask @username &lt;message&gt;</b> — ask an opted-in person
 <b>/chatbot on|off</b> — group admins toggle assistant replies</blockquote>
 <i>The owner configures the provider with <code>/aiapi url|key|model</code>. Nothing is sent anywhere unless the assistant is enabled.</i>`;
 
@@ -1106,11 +1109,295 @@ export async function handleGroupAutomation(message, user, chat) {
 }
 
 
+// ------------------------------------------------------------- secretary panel
+const SECRETARY_TTL_SECONDS = 3600;
+
+/** Deep link to the user's own private secretary controls. */
+async function secretaryDeepLink() {
+  const username = await getBotUsername().catch(() => '');
+  return username ? `https://t.me/${String(username).replace(/^@/, '')}?start=secretary` : '';
+}
+
+/** Persisted panel session — the serverless runtime has no in-memory state. */
+async function loadSecretarySession(userId) {
+  const raw = await store.metaGet(`ai:sec:panel:${userId}`).catch(() => null);
+  if (!raw) return null;
+  try {
+    const session = JSON.parse(raw);
+    if (!session?.token) return null;
+    if (Number(session.expiresAt ?? 0) <= now()) return null;
+    return session;
+  } catch { return null; }
+}
+
+async function saveSecretarySession(userId, session) {
+  await store.metaSet(`ai:sec:panel:${userId}`, JSON.stringify(session)).catch(() => undefined);
+}
+
+/**
+ * Fiona's "Secretary" panel. The card lists every switch with its live
+ * state, and the buttons are the same set Fiona exposes.
+ */
+function secretaryPanelView(settings, session) {
+  const on = (value) => (value ? 'ON' : 'OFF');
+  const body = [
+    `💬 Groups · <b>${on(settings.group)}</b>`,
+    `👤 Personal DMs · <b>${on(settings.business)}</b>`,
+    `🧠 Memory · <b>${on(settings.memory)}</b>`,
+    `🎭 Tone · <b>${esc(settings.tone)}</b>   🌐 <b>${esc(SECRETARY_LANGUAGES[settings.language] ?? settings.language)}</b>`,
+    `⌨️ Typing · <b>${on(settings.typing)}</b>   ↩️ Quote · <b>${on(settings.quote)}</b>`,
+    `🧩 Stickers · <b>${esc(settings.pack || 'None')}</b>`,
+  ].join('\n');
+  const button = (text, action) => ({
+    text, callback_data: `sec:${session.token}:${action}:${session.version}`, style: 'primary',
+  });
+  return {
+    body: `## 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`,
+    keyboard: {
+      inline_keyboard: [
+        [button(`Groups ${on(settings.group)}`, 'group'), button(`Personal DM ${on(settings.business)}`, 'business')],
+        [button(`Memory ${on(settings.memory)}`, 'memory'), button('Clear memory', 'clear')],
+        [button('Tone · ' + settings.tone, 'tones'), button(`Typing ${on(settings.typing)}`, 'typing')],
+        [button(`Reply quote ${on(settings.quote)}`, 'quote'), button('Refresh', 'refresh')],
+        [button('Language', 'languages'), button('Test chat', 'test')],
+        [button('Stats', 'stats'), button('Quick replies', 'quick')],
+        [button('Setup / privacy', 'info')],
+      ],
+    },
+  };
+}
+
+/** Tone picker. */
+function secretaryTonesView(settings, session) {
+  const names = Object.keys(SECRETARY_TONES);
+  const rows = [];
+  for (let i = 0; i < names.length; i += 2) {
+    rows.push(names.slice(i, i + 2).map((name) => ({
+      text: `${settings.tone === name ? '✓ ' : ''}${name[0].toUpperCase()}${name.slice(1)}`,
+      callback_data: `sec:${session.token}:t_${name}:${session.version}`,
+      style: settings.tone === name ? 'success' : 'primary',
+    })));
+  }
+  rows.push([{ text: '‹ Back', callback_data: `sec:${session.token}:back:${session.version}`, style: 'primary' }]);
+  return {
+    body: '## 🎭 Secretary · Tone\n<blockquote>Choose how personal DM replies sound.</blockquote>',
+    keyboard: { inline_keyboard: rows },
+  };
+}
+
+/** Language picker. */
+function secretaryLanguagesView(settings, session) {
+  const keys = Object.keys(SECRETARY_LANGUAGES);
+  const rows = [];
+  for (let i = 0; i < keys.length; i += 2) {
+    rows.push(keys.slice(i, i + 2).map((key) => ({
+      text: `${settings.language === key ? '✓ ' : ''}${SECRETARY_LANGUAGES[key]}`,
+      callback_data: `sec:${session.token}:l_${key}:${session.version}`,
+      style: settings.language === key ? 'success' : 'primary',
+    })));
+  }
+  rows.push([{ text: '‹ Back', callback_data: `sec:${session.token}:back:${session.version}`, style: 'primary' }]);
+  return {
+    body: '## 🌐 Secretary · Language\n<blockquote>Choose a reply language for personal DMs.</blockquote>',
+    keyboard: { inline_keyboard: rows },
+  };
+}
+
+/** Quick-reply list. */
+function secretaryQuickView(quick, session) {
+  const listed = quick.map((item, index) => `<b>${index + 1}.</b> <code>${esc(item.trigger)}</code>`).join('\n')
+    || 'No quick replies yet.';
+  const button = (text, action) => ({
+    text, callback_data: `sec:${session.token}:${action}:${session.version}`, style: 'primary',
+  });
+  const rows = [[button('Add / replace', 'qadd'), button('Remove all', 'qclear')]];
+  for (let i = 0; i < quick.length; i += 2) {
+    rows.push(quick.slice(i, i + 2).map((item, offset) => button(`Remove ${i + offset + 1}`, `qd${i + offset}`)));
+  }
+  rows.push([button('‹ Back', 'back')]);
+  return {
+    body: `## ⚡ Quick replies\n<blockquote>${listed}</blockquote>\n<i>Exact text match; case and extra spaces ignored. Up to 10.</i>`,
+    keyboard: { inline_keyboard: rows },
+  };
+}
+
+/**
+ * Group chatbot: answer when the bot is mentioned or replied to and the
+ * group has the chatbot switched on. Returns true when it replied.
+ */
+export async function handleGroupChatbot(message, user, chat) {
+  if (!user || !chat || chat.type === 'private') return false;
+  const chatId = chat.id;
+  if (!(await groupChatEnabled(chatId).catch(() => false))) return false;
+  if (!(await aiConfigured().catch(() => false))) return false;
+  const text = String(message.text ?? '').trim();
+  if (!text) return false;
+
+  const botUsername = await getBotUsername().catch(() => '');
+  const mentioned = Boolean(botUsername) && text.toLowerCase().includes(`@${String(botUsername).toLowerCase()}`);
+  const repliedToBot = Boolean(message.reply_to_message?.from?.is_bot);
+  if (!mentioned && !repliedToBot) return false;
+
+  const prompt = botUsername
+    ? text.replace(new RegExp(`@${String(botUsername).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi'), ' ').trim()
+    : text;
+  if (!prompt) return false;
+  if (await secretaryRateLimited(`g${chatId}`)) return true;
+
+  const result = await askAI({ prompt });
+  if (!result.ok) {
+    await say(chatId, `## ⚠️ Chatbot\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
+    return true;
+  }
+  await sendTextSafe(chatId, `## 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+  return true;
+}
+
+/** Normalise a quick-reply trigger the way Fiona does. */
+function normaliseTrigger(text) {
+  return String(text ?? '').split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+}
+
+/** Per-chat rate limit so the assistant never floods a private chat. */
+async function secretaryRateLimited(userId) {
+  const key = `ai:sec:cd:${userId}`;
+  const last = Number((await store.metaGet(key).catch(() => null)) ?? '0') || 0;
+  const stamp = now();
+  if (stamp - last < 5) return true;
+  await store.metaSet(key, String(stamp)).catch(() => undefined);
+  return false;
+}
+
+/**
+ * Private-DM secretary: a quick reply when the trigger matches, otherwise an
+ * AI answer for users who turned the secretary on. Returns true when the
+ * message was answered.
+ */
+export async function handleSecretaryDm(message, user) {
+  if (!user || message?.chat?.type !== 'private') return false;
+  const text = String(message.text ?? '').trim();
+  if (!text) return false;
+
+  const quick = await secretaryQuickReplies(user.id).catch(() => []);
+  const wanted = normaliseTrigger(text);
+  const hit = quick.find((item) => normaliseTrigger(item.trigger) === wanted);
+  if (hit?.reply) {
+    await say(message.chat.id, hit.reply).catch(() => undefined);
+    return true;
+  }
+
+  if (!(await secretaryEnabled(user.id).catch(() => false))) return false;
+  if (!(await aiConfigured().catch(() => false))) return false;
+  if (await secretaryRateLimited(user.id)) return true;
+
+  const settings = await secretarySettings(user.id);
+  if (settings.typing) {
+    await api.sendChatAction({ chat_id: message.chat.id, action: 'typing' }).catch(() => undefined);
+  }
+  const history = settings.memory ? await memorySnapshot(user.id).catch(() => []) : [];
+  const result = await askAI({
+    prompt: text,
+    history,
+    system: secretarySystemPrompt(settings),
+  });
+  if (!result.ok) {
+    await say(message.chat.id, `## ⚠️ Secretary\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
+    return true;
+  }
+  if (settings.memory) {
+    await memoryAppend(user.id, { role: 'user', content: text.slice(0, 1000) }).catch(() => undefined);
+    await memoryAppend(user.id, { role: 'assistant', content: result.answer.slice(0, 800) }).catch(() => undefined);
+  }
+  const reply = {
+    chat_id: message.chat.id,
+    text: result.answer,
+    parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
+  };
+  if (settings.quote && message.message_id) reply.reply_parameters = { message_id: message.message_id };
+  await api.sendMessage(reply).catch(() => undefined);
+  return true;
+}
+
+/**
+ * Capture a quick reply in two steps, like Fiona: first the trigger, then the
+ * exact answer. Returns true when the message was consumed.
+ */
+export async function handleSecretaryQuickInput(message, user) {
+  if (!user || message?.chat?.type !== 'private') return false;
+  const text = String(message.text ?? '').trim();
+  if (!text) return false;
+  const session = await loadSecretarySession(user.id).catch(() => null);
+  if (!session || session.pending !== 'quick') return false;
+  const chatId = message.chat.id;
+
+  if (session.quickStep === 'reply') {
+    if (text.length > 800) {
+      await say(chatId, '## ⚡ Quick replies\n<blockquote>Send a reply of 1–800 characters.</blockquote>').catch(() => undefined);
+      return true;
+    }
+    const quick = await secretaryQuickReplies(user.id);
+    const wanted = normaliseTrigger(session.quickTrigger ?? '');
+    const kept = quick.filter((item) => normaliseTrigger(item.trigger) !== wanted);
+    if (kept.length >= 10) {
+      await say(chatId, '## ⚡ Quick replies\n<blockquote>Limit reached. Remove a rule first.</blockquote>').catch(() => undefined);
+      return true;
+    }
+    kept.push({ trigger: session.quickTrigger ?? text, reply: text });
+    await setSecretaryQuickReplies(user.id, kept);
+    await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: null, quickStep: null, quickTrigger: null });
+    await say(chatId, '## ✅ Quick replies\n<blockquote>Saved. Open <code>/secretary</code> to manage your rules.</blockquote>').catch(() => undefined);
+    return true;
+  }
+
+  if (text.length > 100) {
+    await say(chatId, '## ⚡ Quick replies\n<blockquote>Send a trigger of 1–100 characters.</blockquote>').catch(() => undefined);
+    return true;
+  }
+  await saveSecretarySession(user.id, { ...session, version: session.version + 1, quickStep: 'reply', quickTrigger: text });
+  await say(chatId, '## 💬 Quick replies\n<blockquote>Now send the exact reply (up to 800 characters).</blockquote>').catch(() => undefined);
+  return true;
+}
+
+/** Render the panel view into the existing message (Fiona edits in place). */
+async function renderSecretaryView(callback, chatId, view) {
+  const msg = callback?.message;
+  const base = { chat_id: chatId, message_id: msg?.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+  if (msg?.message_id) {
+    if (msg.caption) await api.editMessageCaption({ ...base, caption: view.body, reply_markup: view.keyboard }).catch(() => undefined);
+    else await api.editMessageText({ ...base, text: view.body, reply_markup: view.keyboard }).catch(() => undefined);
+  } else {
+    await sendCard(chatId, view.body, view.keyboard).catch(() => undefined);
+  }
+}
+
 /** `/secretary` — personal assistant opt-in, business DM mode and memory. */
 async function secretaryCommand(message, user, chat, args) {
   const chatId = chat.id;
   const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
   const action = (tokens[0] ?? 'status').toLowerCase();
+
+  // Fiona keeps the panel private: in a group it points at the user's own
+  // secretary controls instead of exposing the switches to everyone.
+  if (chat.type !== 'private') {
+    const link = await secretaryDeepLink();
+    const keyboard = link ? { inline_keyboard: [[{ text: 'Open secretary', url: link, style: 'primary' }]] } : undefined;
+    await sendCard(chatId, '## 🔒 Secretary\n<blockquote>Open your private secretary controls.</blockquote>', keyboard);
+    return;
+  }
+  if (!tokens.length) {
+    const session = {
+      token: newToken(),
+      version: 0,
+      view: 'main',
+      expiresAt: now() + SECRETARY_TTL_SECONDS,
+    };
+    await saveSecretarySession(user.id, session);
+    const settings = await secretarySettings(user.id);
+    const view = secretaryPanelView(settings, session);
+    await sendCard(chatId, view.body, view.keyboard);
+    return;
+  }
 
   if (action === 'business') {
     const mode = (tokens[1] ?? 'status').toLowerCase();
@@ -1495,6 +1782,114 @@ export async function handleWaifuCommand(name, args, message, user, group) {
 
 /** Owner-only plugin toggle, prefix toggle and post-wizard callbacks. */
 export async function handleWaifuCallback(callback, chatId, user, data) {
+  if (data.startsWith('sec:')) {
+    if (!user || !chatId) return true;
+    const parts = data.split(':');
+    const token = parts[1] ?? '';
+    const action = parts[2] ?? '';
+    const version = Number(parts[3] ?? 0) || 0;
+    if (!/^[a-f0-9]{12}$/.test(token)) { await toast(callback, 'Panel expired. Open /secretary again.', true); return true; }
+    const session = await loadSecretarySession(user.id);
+    if (!session || session.token !== token) { await toast(callback, 'Panel expired. Open /secretary again.', true); return true; }
+    if (session.version !== version) { await toast(callback, 'Panel expired. Open /secretary again.', true); return true; }
+    if (chatId !== user.id) { await toast(callback, 'This panel is private.', true); return true; }
+
+    const settings = await secretarySettings(user.id);
+    let view = secretaryPanelView(settings, session);
+    let notice = null;
+
+    if (action === 'group') {
+      const next = !settings.group;
+      await setSecretarySetting(user.id, 'group', next);
+      if (!next) await setSecretaryEnabled(user.id, false);
+      notice = `✅ Groups ${next ? 'on' : 'off'}.`;
+    } else if (action === 'business') {
+      const next = !settings.business;
+      if (next && !(await aiConfigured())) { await toast(callback, 'The bot owner must configure the AI provider first.', true); return true; }
+      await setSecretarySetting(user.id, 'business', next);
+      if (!next) await setBusinessSecretaryEnabled(user.id, false);
+      notice = `✅ Personal DM ${next ? 'on' : 'off'}.`;
+    } else if (action === 'memory') {
+      const next = !settings.memory;
+      await setSecretarySetting(user.id, 'memory', next);
+      if (!next) await setBusinessMemoryEnabled(user.id, false);
+      notice = `✅ Memory ${next ? 'on' : 'off'}.`;
+    } else if (action === 'clear') {
+      await dropMemory(user.id);
+      await setBusinessMemoryEnabled(user.id, false);
+      await setSecretarySetting(user.id, 'memory', false);
+      notice = '✅ Memory cleared.';
+    } else if (action === 'typing') {
+      await setSecretarySetting(user.id, 'typing', !settings.typing);
+      notice = '✅ Typing indicator updated.';
+    } else if (action === 'quote') {
+      await setSecretarySetting(user.id, 'quote', !settings.quote);
+      notice = '✅ Reply quoting updated.';
+    } else if (action === 'refresh') {
+      notice = '✅ Refreshed.';
+    } else if (action === 'info') {
+      await toast(callback, 'Connect the bot in Telegram Business and allow replies. Messages and optional memory go to the AI provider.', true);
+      return true;
+    } else if (action === 'stats') {
+      const stats = await secretaryStats(user.id);
+      await toast(callback, `Replies held: ${stats.replies} · quick replies: ${stats.quickReplies}.`, true);
+      return true;
+    } else if (action === 'test') {
+      const result = await askAI({
+        prompt: 'Say hello in one short sentence.',
+        system: secretarySystemPrompt(settings),
+      });
+      if (!result.ok) { await toast(callback, result.error, true); return true; }
+      await sendTextSafe(user.id, `## 💬 Secretary test\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+      await toast(callback, 'Test sent.');
+      return true;
+    } else if (action === 'tones') {
+      view = secretaryTonesView(settings, session);
+    } else if (action === 'languages') {
+      view = secretaryLanguagesView(settings, session);
+    } else if (action === 'quick') {
+      view = secretaryQuickView(await secretaryQuickReplies(user.id), session);
+    } else if (action === 'back') {
+      view = secretaryPanelView(settings, session);
+    } else if (action === 'qadd') {
+      await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: 'quick' });
+      await sendCard(chatId, '## ⚡ Quick replies\n<blockquote>Send the trigger text you want to answer instantly. The next message you send is stored as the trigger.</blockquote>');
+      await toast(callback, 'Send me the trigger text.');
+      return true;
+    } else if (action === 'qclear') {
+      await setSecretaryQuickReplies(user.id, []);
+      notice = '✅ Quick replies removed.';
+    } else if (action.startsWith('qd')) {
+      const index = Number(action.slice(2));
+      const quick = await secretaryQuickReplies(user.id);
+      if (Number.isInteger(index) && index >= 0 && index < quick.length) {
+        quick.splice(index, 1);
+        await setSecretaryQuickReplies(user.id, quick);
+      }
+      notice = '✅ Quick reply removed.';
+    } else if (action.startsWith('t_')) {
+      const tone = action.slice(2);
+      if (!(tone in SECRETARY_TONES)) { await toast(callback, 'Unknown tone.', true); return true; }
+      await setSecretarySetting(user.id, 'tone', tone);
+      notice = `✅ Tone set to ${tone}.`;
+    } else if (action.startsWith('l_')) {
+      const language = action.slice(2);
+      if (!(language in SECRETARY_LANGUAGES)) { await toast(callback, 'Unknown language.', true); return true; }
+      await setSecretarySetting(user.id, 'language', language);
+      notice = `✅ Language set to ${SECRETARY_LANGUAGES[language]}.`;
+    } else {
+      await toast(callback, 'This panel control is invalid or expired.', true);
+      return true;
+    }
+
+    const fresh = await secretarySettings(user.id);
+    const finalView = (action === 'tones' || action === 'languages' || action === 'quick' || action === 'back')
+      ? view
+      : secretaryPanelView(fresh, session);
+    await renderSecretaryView(callback, chatId, finalView);
+    await toast(callback, notice ?? 'Saved.');
+    return true;
+  }
   if (data.startsWith('plugins:')) {
     if (!(await isOwner(store, user.id))) { await toast(callback, 'Only the configured bot owner can manage plugins.', true); return true; }
     const parts = data.split(':');

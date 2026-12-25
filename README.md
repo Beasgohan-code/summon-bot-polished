@@ -252,13 +252,19 @@ commands, the same flows and the same buttons.
   (`/aiapi`), a **Chatbot · Control center** and **Automation · Control
   center** with live buttons, group automation (rename / re-describe / set
   the group photo from chat) and a multi-step post composer.
+- **💬 Secretary** (`/secretary`) — the same private control panel as Fiona:
+  groups on/off, Telegram Business DMs, 10-minute memory, eight reply tones,
+  eight reply languages, typing indicator, reply quoting, two-step quick
+  replies, counters and a test chat. `/secretary on` makes the bot answer
+  your DMs; quick replies are matched case- and whitespace-insensitively.
 
 **Deliberately not reproduced (impossible on Telegram Serverless):** the
 Pillow-rendered PNG sticker export and image post cards (no rasteriser — the
 original file and rich-text cards are used instead), the MTProto music
 voice-chat half, and owner `/eval` (arbitrary code execution).
 
-**Tests:** 114 passing (72 existing + 42 new). **Deploy:** `tgcloud push`
+**Tests:** 178 passing (72 existing + 106 new), including a boot smoke test
+that imports every one of the 54 runtime modules. **Deploy:** `tgcloud push`
 then `tgcloud migrate` — the new plugin tables ship in `tgcloud/schema.js`.
 
 ## Round 7 (v3.5.0 — FINAL): Fiona audit confirmation + Rich UI upgrade

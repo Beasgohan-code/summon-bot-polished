@@ -34,8 +34,8 @@ import {
 import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { heading, table as mdTable, mdEscape } from './rich.js';
 import {
-  handleGroupAutomation, handlePostComposerStep, handleWaifuCommand, handleWordseekGuess,
-  plainCommandName,
+  handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
+  handleSecretaryQuickInput, handleWaifuCommand, handleWordseekGuess, plainCommandName,
 } from './waifuCommands.js';
 
 const PRIVATE = (chat) => chat?.type === 'private';
@@ -498,6 +498,12 @@ export async function handleMessage(message, ctx) {
       }
     }
 
+    // Private-DM secretary: quick replies first, then the opt-in AI answer.
+    if (user && chat?.type === 'private' && text && !text.startsWith('/')) {
+      if (await handleSecretaryQuickInput(message, user)) return;
+      if (await handleSecretaryDm(message, user)) return;
+    }
+
     const cmd = parseCommand(message.text ?? '');
     if (cmd) {
       // Soft anti-spam throttle: drop double-taps / scripted command floods
@@ -534,6 +540,8 @@ export async function handleMessage(message, ctx) {
       if (await handleWordseekGuess(message, user, chat)) return;
       // Group automation ("change group name to …") runs before spawn counting.
       if (await handleGroupAutomation(message, user, chat)) return;
+      // Group chatbot: answer a mention or a reply to the bot.
+      if (await handleGroupChatbot(message, user, chat)) return;
       if (!group.enabled) return;
       const { spawnReady } = await noteGroupMessage(store, group, user.id, t);
       if (spawnReady && !alive) await doSpawnNow(chatId, group);

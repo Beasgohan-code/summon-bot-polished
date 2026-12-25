@@ -9,9 +9,10 @@ import { createRequest, getRequest, deleteRequest } from "../tgcloud/lib/fun.js"
 import { aiSettings, aiSetEndpoint, aiConfigured, dropMemory, memoryAppend, memorySnapshot, setMemoryEnabled, memoryEnabled } from "../tgcloud/lib/ai.js";
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleGroupAutomation,
-  handleWaifuCallback, handleWaifuCommand, handleWordseekCallback, handleWordseekReviewCallback,
+  handleSecretaryDm, handleSecretaryQuickInput, handleWaifuCallback, handleWaifuCommand,
+  handleWordseekCallback, handleWordseekReviewCallback,
 } from "../tgcloud/lib/waifuCommands.js";
-import { automationIntent, setAutomationEnabled, setGroupChatEnabled } from "../tgcloud/lib/ai.js";
+import { automationIntent, setAutomationEnabled, setGroupChatEnabled, setSecretaryQuickReplies } from "../tgcloud/lib/ai.js";
 
 const OWNER_ID = 4242;
 const GROUP_ID = -1001234567890;
@@ -420,5 +421,81 @@ describe("find collectors", () => {
     const owners = await store.cardOwners(42, 10);
     expect(owners).toHaveLength(2);
     expect(owners[0]).toMatchObject({ userId: 7, copies: 1 });
+  });
+});
+
+describe("secretary panel", () => {
+  it("opens the panel in private and lists every switch", async () => {
+    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
+    const sent = JSON.stringify(lastCall('sendRichMessage'));
+    expect(sent).toContain('Secretary');
+    expect(sent).toContain('Personal DMs');
+    expect(sent).toContain('Tone');
+    expect(sent).toContain('Typing');
+  });
+
+  it("keeps the panel private in groups", async () => {
+    await handleWaifuCommand('secretary', '', message('/secretary', { chat: groupChat() }), user(), null);
+    const sent = JSON.stringify(lastCall('sendRichMessage'));
+    expect(sent).toContain('Open your private secretary controls');
+  });
+
+  it("toggles the switches from the panel buttons", async () => {
+    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
+    const panel = JSON.parse(JSON.stringify(lastCall('sendRichMessage')));
+    const markup = panel.reply_markup?.inline_keyboard ?? [];
+    const flat = markup.flat();
+    const toggle = flat.find((b) => String(b.callback_data ?? '').startsWith('sec:'));
+    expect(toggle).toBeTruthy();
+    const token = toggle.callback_data.split(':')[1];
+    const version = toggle.callback_data.split(':')[3];
+
+    await handleWaifuCallback(
+      callback(`sec:${token}:memory:${version}`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `sec:${token}:memory:${version}`,
+    );
+    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:memory:${OWNER_ID}` });
+    expect(row.value).toBe('1');
+  });
+
+  it("stores a quick reply in two steps", async () => {
+    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
+    const panel = JSON.parse(JSON.stringify(lastCall('sendRichMessage')));
+    const flat = (panel.reply_markup?.inline_keyboard ?? []).flat();
+    const quick = flat.find((b) => String(b.callback_data ?? '').includes(':quick:'));
+    expect(quick).toBeTruthy();
+    const token = quick.callback_data.split(':')[1];
+    const version = quick.callback_data.split(':')[3];
+
+    await handleWaifuCallback(
+      callback(`sec:${token}:qadd:${version}`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `sec:${token}:qadd:${version}`,
+    );
+
+    const first = await handleSecretaryQuickInput(
+      message('ping', { chat: privateChat() }), user(),
+    );
+    expect(first).toBe(true);
+
+    const second = await handleSecretaryQuickInput(
+      message('pong', { chat: privateChat() }), user(),
+    );
+    expect(second).toBe(true);
+
+    const stored = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:quick:${OWNER_ID}` });
+    expect(stored.value).toContain('ping');
+    expect(stored.value).toContain('pong');
+  });
+
+  it("answers a private message with the stored quick reply", async () => {
+    await setSecretaryQuickReplies(OWNER_ID, [{ trigger: 'ping', reply: 'pong!' }]);
+    const answered = await handleSecretaryDm(message('ping', { chat: privateChat() }), user());
+    expect(answered).toBe(true);
+    expect(JSON.stringify(lastCall('sendMessage'))).toContain('pong!');
+  });
+
+  it("stays quiet when the secretary is off", async () => {
+    const answered = await handleSecretaryDm(message('hello there', { chat: privateChat() }), user());
+    expect(answered).toBe(false);
   });
 });

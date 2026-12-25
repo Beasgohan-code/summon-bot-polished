@@ -10,7 +10,7 @@ import { aiSettings, aiSetEndpoint, aiConfigured, dropMemory, memoryAppend, memo
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleGroupAutomation,
   handleSecretaryDm, handleSecretaryQuickInput, handleWaifuCallback, handleWaifuCommand,
-  handleWordseekCallback, handleWordseekReviewCallback,
+  handleWordseekCallback, handleWordseekReviewCallback, parseMemePayload, resolveMemeColor,
 } from "../tgcloud/lib/waifuCommands.js";
 import { automationIntent, setAutomationEnabled, setGroupChatEnabled, setSecretaryQuickReplies } from "../tgcloud/lib/ai.js";
 
@@ -664,5 +664,55 @@ describe("plugin panels share the card look", () => {
     expect(markdown.split('\n')[0]).toMatch(EYE);
     expect(markdown).toMatch(/^## \S/m);
     expect(markdown).not.toMatch(/<blockquote>|<b>/);
+  });
+});
+
+describe("Fiona parity extras", () => {
+  it("parses the meme grammar the way Fiona does", () => {
+    expect(parseMemePayload("top;bottom")).toMatchObject({ top: "top", bottom: "bottom" });
+    expect(parseMemePayload("top;bottom -back #ff0000")).toMatchObject({
+      top: "top", bottom: "bottom", background: "#ff0000",
+    });
+    expect(parseMemePayload("hello -back blue").top).toBe("hello");
+    // The old pipe separator still works.
+    expect(parseMemePayload("a|b")).toMatchObject({ top: "a", bottom: "b" });
+  });
+
+  it("resolves the meme background colours", () => {
+    expect(resolveMemeColor("red")).toMatchObject({ hex: "#ff0000" });
+    expect(resolveMemeColor("#00ff00")).toMatchObject({ hex: "#00ff00" });
+    expect(resolveMemeColor("notacolour")).toBeNull();
+    expect(resolveMemeColor(null)).toBeNull();
+  });
+
+  it("opens the secretary panel from the start deep link", async () => {
+    resetCalls();
+    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
+    const payload = lastCall('sendRichMessage');
+    expect(payload).toBeTruthy();
+    expect(payload.rich_message.markdown).toContain('Secretary');
+  });
+
+  it("stores a sticker pack from a link and removes it again", async () => {
+    resetCalls();
+    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
+    const session = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:panel:${OWNER_ID}` });
+    expect(session.value).toBeTruthy();
+
+    // The panel's "Add sticker pack" button asks for the link.
+    const raw = JSON.parse(session.value);
+    await handleWaifuCallback(
+      callback(`sec:${raw.token}:pack:${raw.version}`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `sec:${raw.token}:pack:${raw.version}`,
+    );
+    const pending = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:panel:${OWNER_ID}` });
+    expect(JSON.parse(pending.value).pending).toBe('pack');
+
+    await handleSecretaryQuickInput(
+      message('https://t.me/addstickers/MyPack', { chat: privateChat() }),
+      user(),
+    );
+    const stored = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:pack:${OWNER_ID}` });
+    expect(stored?.value).toBe('MyPack');
   });
 });

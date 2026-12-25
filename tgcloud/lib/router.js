@@ -534,6 +534,11 @@ async function handleCommand(name, args, message, user, group, ctx) {
     case 'start': {
       const u = needUser();
       const payload = args.trim();
+      // Fiona's secretary deep link (https://t.me/<bot>?start=secretary) opens
+      // the personal control panel instead of the home screen.
+      if (isPriv && payload.toLowerCase() === 'secretary') {
+        if (await handleWaifuCommand('secretary', '', message, user, group)) return;
+      }
       if (isPriv && /^-?\d+$/.test(payload)) {
         const referrerId = Number(payload);
         const credited = await recordReferral(store, referrerId, u.id).catch(() => false);

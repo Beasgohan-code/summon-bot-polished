@@ -172,7 +172,7 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/getsticker` `/stickerfile` | Export the original sticker file (WebP / TGS / WebM) |
 | `/getvidsticker` `/getvideo` | Export a video sticker's file |
 | `/q` `/qr` | Quote a replied-to message as a card |
-| `/mmf top \| bottom` | Caption a replied-to photo or sticker |
+| `/mmf top;bottom [-back color]` | Caption a replied-to photo or static sticker (hex colour or colour name) |
 | `/ask <question>` `/chat` | One-shot assistant answer (groups need `/chatbot on`); replies to a message also work |
 | `/agent <question>` | Read-only research mode |
 | `/tginfo [user\|chat\|@username]` | The Telegram identity fields a bot can see |

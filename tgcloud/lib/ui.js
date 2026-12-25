@@ -141,7 +141,7 @@ Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/
 <code>/font</code> <code>/fonts</code> — browse styles · <code>/style &lt;name&gt; &lt;text&gt;</code>
 <b>🏷️ Stickers</b>
 <code>/stickerid</code> <code>/stickerinfo</code> <code>/stinfo</code> · <code>/getsticker</code> <code>/stickerfile</code> <code>/getvidsticker</code> <code>/getvideo</code>
-<code>/q</code> <code>/qr</code> — quote a message · <code>/mmf top | bottom</code> — caption a photo
+<code>/q</code> <code>/qr</code> — quote a message · <code>/mmf top;bottom</code> — caption a photo or static sticker
 <b>🤖 Assistant</b>
 <code>/ask</code> <code>/chat</code> <code>/agent</code> · <code>/tginfo</code> · <code>/aimemory on|off|clear</code> · <code>/secretary</code>
 <code>/chatbot on|off</code> — group toggle · <code>/automation on|off</code> — group edits by request
@@ -448,7 +448,7 @@ export function helpRich(topic = 'home') {
         '`/font` `/fonts` browse Unicode styles · `/style <name> <text>` apply one',
         '`/stickerid` `/stickerinfo` `/stinfo` — sticker metadata and IDs',
         '`/getsticker` `/stickerfile` `/getvidsticker` `/getvideo` — original file export',
-        '`/q` `/qr` quote a message · `/mmf top | bottom` caption a photo',
+        '`/q` `/qr` quote a message · `/mmf top;bottom` caption a photo or static sticker',
       ]),
       section('Assistant', '🤖'),
       bulletList([

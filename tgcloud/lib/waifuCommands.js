@@ -4,7 +4,7 @@
 // `handleWaifuCommand` returns true when it consumed the command.
 import { api } from 'sdk';
 import db from 'sdk/db';
-import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel } from './core.js';
+import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel, isActiveMember } from './core.js';
 import { escapeHtml as esc, btn } from './ui.js';
 import {
   FUN_DIRECT_COMMANDS, FUN_IMAGE_COMMANDS, FUN_REQUEST_COMMANDS, IMAGE_CATEGORIES, ACTION_CATEGORIES,
@@ -99,7 +99,7 @@ export const STICKER_USAGE = `## 🏷️ Sticker tools
 <b>/stickerfile</b> — same export, original container
 <b>/getvideo</b> <b>/getvidsticker</b> — export a video sticker's file
 <b>/q</b> <b>/qr</b> — quote a replied-to message as a card
-<b>/mmf top | bottom</b> — caption a photo or sticker</blockquote>
+<b>/mmf top;bottom [-back color]</b> — caption a photo or static sticker</blockquote>
 <i>Reply to a sticker (or photo) with the command. The serverless runtime has no rasteriser, so exports keep their original WebP/WebM container and quotes are rich-text cards.</i>`;
 
 export const AI_USAGE = `## 🤖 Nyxa assistant
@@ -437,7 +437,14 @@ async function parseTargetArgs(message, tokens) {
   const token = (tokens ?? []).find((t) => t && !t.startsWith('/')) ?? '';
   if (!token) return { target: null };
   const target = /^-?\d+$/.test(token) ? await store.getUser(Number(token)) : await store.getUserByUsername(token);
-  return { target: target ? { id: target.id, firstName: target.firstName } : null };
+  if (!target) return { target: null };
+  // A named target must still be in the chat — Fiona never acts on people
+  // who already left the group.
+  const chatId = message?.chat?.id;
+  if (chatId && message?.chat?.type !== 'private') {
+    if (!(await isActiveMember(chatId, target.id).catch(() => false))) return { target: null };
+  }
+  return { target: { id: target.id, firstName: target.firstName } };
 }
 
 async function funDirectCommand(message, user, chatId, action) {
@@ -659,23 +666,92 @@ async function quoteCommand(message, chatId, action) {
   }));
 }
 
+/** Colour names accepted by Fiona's `/mmf … -back <colour>`. */
+const MEME_BACK_COLORS = {
+  black: { hex: '#000000', chip: '⬛' },
+  white: { hex: '#ffffff', chip: '⬜' },
+  red: { hex: '#ff0000', chip: '🟥' },
+  orange: { hex: '#ff7f00', chip: '🟧' },
+  yellow: { hex: '#ffff00', chip: '🟨' },
+  green: { hex: '#00ff00', chip: '🟩' },
+  blue: { hex: '#0000ff', chip: '🟦' },
+  purple: { hex: '#800080', chip: '🟪' },
+  pink: { hex: '#ffc0cb', chip: '🩷' },
+  cyan: { hex: '#00ffff', chip: '🩵' },
+  magenta: { hex: '#ff00ff', chip: '🩷' },
+  brown: { hex: '#8b4513', chip: '🟫' },
+  gray: { hex: '#808080', chip: '🩶' },
+  grey: { hex: '#808080', chip: '🩶' },
+};
+
+/** Parse Fiona's meme grammar: `top;bottom [-back <colour>]`. */
+export function parseMemePayload(raw) {
+  const text = String(raw ?? '').trim();
+  let background = null;
+  let rest = text;
+  const back = text.match(/\s+-back\s+(#[0-9a-fA-F]{3,8}|[a-zA-Z]{1,20})\s*$/);
+  if (back) {
+    background = back[1];
+    rest = text.slice(0, back.index).trim();
+  }
+  const parts = rest.includes(';') ? rest.split(';') : rest.split('|');
+  const top = String(parts[0] ?? '').trim().slice(0, 160);
+  const bottom = String(parts[1] ?? '').trim().slice(0, 160);
+  return { top, bottom, background, separator: rest.includes(';') ? ';' : '|' };
+}
+
+/** Resolve a colour name or hex into a chip + hex value, or null when invalid. */
+export function resolveMemeColor(value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  const named = MEME_BACK_COLORS[raw.toLowerCase()];
+  if (named) return named;
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) {
+    const chip = MEME_BACK_COLORS[Object.entries(MEME_BACK_COLORS).find(([, v]) => v.hex === raw.toLowerCase())?.[0]]?.chip;
+    return { hex: raw.toLowerCase(), chip: chip ?? '🎨' };
+  }
+  return null;
+}
+
 async function mmfCommand(message, chatId, args) {
   const reply = message?.reply_to_message;
   const photo = reply?.photo?.length ? reply.photo[reply.photo.length - 1]
     : (message?.photo?.length ? message.photo[message.photo.length - 1] : null);
   const sticker = reply?.sticker ?? message?.sticker;
-  const text = String(args ?? '').trim();
-  if (!text) {
-    await say(chatId, '## ⚠️ Meme caption\n<blockquote>Use <code>/mmf &lt;top text&gt; | &lt;bottom text&gt;</code> on a photo or sticker.</blockquote>');
+  const raw = String(args ?? '').trim();
+  if (!raw) {
+    await say(chatId, '## 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
     return;
   }
-  const [top, bottom] = text.split('|').map((part) => part.trim());
-  const caption = `${top ? `<b>${esc(top)}</b>\n` : ''}${bottom ? `<b>${esc(bottom)}</b>` : ''}`;
+  const { top, bottom, background } = parseMemePayload(raw);
+  if (!top && !bottom) {
+    await say(chatId, '## 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
+    return;
+  }
+  let chip = '';
+  if (background) {
+    const color = resolveMemeColor(background);
+    if (!color) {
+      await say(chatId, '## ⚠️ Memify\n<blockquote>That is not a colour. Use a hex value like <code>#ff0000</code> or a name like <code>blue</code>.</blockquote>');
+      return;
+    }
+    chip = color.chip;
+  }
+  if (sticker?.is_video || sticker?.is_animated) {
+    await say(chatId, '## ⚠️ Memify\n<blockquote>Reply to a photo or static sticker. Animated stickers are not supported yet.</blockquote>');
+    return;
+  }
+  if (reply?.has_protected_content) {
+    await say(chatId, '## 🔒 Memify\n<blockquote>Protected media cannot be edited.</blockquote>');
+    return;
+  }
+  const caption = `${top ? `<b>${esc(top)}</b>\n` : ''}${bottom ? `<b>${esc(bottom)}</b>` : ''}`
+    + (chip ? `\n<i>${chip} background ${esc(background)}</i>` : '');
   try {
     if (photo) { await captionPhoto(chatId, photo, caption); return; }
     if (sticker) { await exportStickerFile(chatId, stickerInfo(sticker), { caption }); return; }
   } catch { /* fall through */ }
-  await say(chatId, '## ⚠️ Meme caption\n<blockquote>Reply to a photo or sticker with <code>/mmf top | bottom</code>.</blockquote>');
+  await say(chatId, '## 🎨 Memify\n<blockquote>Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.</blockquote>');
 }
 
 // ----------------------------------------------------------------------- AI
@@ -1152,6 +1228,10 @@ export async function handleGroupAutomation(message, user, chat) {
   const repliedToBot = Boolean(message.reply_to_message?.from?.is_bot);
   if (!mentioned && !repliedToBot) return false;
 
+  // Strict group identity: the bot only acts on people who are really in
+  // the chat right now (Fiona checks the member status first).
+  if (!(await isActiveMember(chat.id, user.id, { strict: true }).catch(() => false))) return false;
+
   const prompt = text.replace(new RegExp(`@${String(botUsername || 'bot')}`, 'gi'), ' ').trim();
   const intent = automationIntent(prompt);
   const enabled = await automationEnabled(chat.id);
@@ -1237,7 +1317,7 @@ async function saveSecretarySession(userId, session) {
  * Fiona's "Secretary" panel. The card lists every switch with its live
  * state, and the buttons are the same set Fiona exposes.
  */
-function secretaryPanelView(settings, session) {
+function secretaryPanelView(settings, session, link = '') {
   const on = (value) => (value ? 'ON' : 'OFF');
   const body = [
     `💬 Groups · <b>${on(settings.group)}</b>`,
@@ -1249,19 +1329,22 @@ function secretaryPanelView(settings, session) {
   ].join('\n');
   const button = (text, action, icon = 'secretary') => btn(text,
     `sec:${session.token}:${action}:${session.version}`, { style: 'primary', icon });
+  const rows = [
+    [button(`Groups ${on(settings.group)}`, 'group'), button(`Personal DM ${on(settings.business)}`, 'business')],
+    [button(`Memory ${on(settings.memory)}`, 'memory'), button('Clear memory', 'clear')],
+    [button('Add sticker pack', 'pack'), button('Remove pack', 'remove')],
+    [button('Tone · ' + settings.tone, 'tones'), button(`Typing ${on(settings.typing)}`, 'typing')],
+    [button(`Reply quote ${on(settings.quote)}`, 'quote'), button('Refresh', 'refresh')],
+    [button('Language', 'languages'), button('Test chat', 'test')],
+    [button('Stats', 'stats'), button('Premium', 'premium')],
+    [button('Quick replies', 'quick')],
+    [button('Setup / privacy', 'info')],
+  ];
+  if (link) rows.push([{ text: '🔗 Open secretary', url: link, style: 'primary' }]);
   return {
-    body: `## 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`,
-    keyboard: {
-      inline_keyboard: [
-        [button(`Groups ${on(settings.group)}`, 'group'), button(`Personal DM ${on(settings.business)}`, 'business')],
-        [button(`Memory ${on(settings.memory)}`, 'memory'), button('Clear memory', 'clear')],
-        [button('Tone · ' + settings.tone, 'tones'), button(`Typing ${on(settings.typing)}`, 'typing')],
-        [button(`Reply quote ${on(settings.quote)}`, 'quote'), button('Refresh', 'refresh')],
-        [button('Language', 'languages'), button('Test chat', 'test')],
-        [button('Stats', 'stats'), button('Quick replies', 'quick')],
-        [button('Setup / privacy', 'info')],
-      ],
-    },
+    body: `## 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`
+      + (link ? `\n<code>${esc(link)}</code>` : ''),
+    keyboard: { inline_keyboard: rows },
   };
 }
 
@@ -1270,13 +1353,13 @@ function secretaryTonesView(settings, session) {
   const names = Object.keys(SECRETARY_TONES);
   const rows = [];
   for (let i = 0; i < names.length; i += 2) {
-    rows.push(names.slice(i, i + 2).map((name) => ({
-      text: `${settings.tone === name ? '✓ ' : ''}${name[0].toUpperCase()}${name.slice(1)}`,
-      callback_data: `sec:${session.token}:t_${name}:${session.version}`,
-      style: settings.tone === name ? 'success' : 'primary',
-    })));
+    rows.push(names.slice(i, i + 2).map((name) => btn(
+      `${settings.tone === name ? '✓ ' : ''}${name[0].toUpperCase()}${name.slice(1)}`,
+      `sec:${session.token}:t_${name}:${session.version}`,
+      { style: settings.tone === name ? 'success' : 'primary', icon: 'secretary' },
+    )));
   }
-  rows.push([{ text: '‹ Back', callback_data: `sec:${session.token}:back:${session.version}`, style: 'primary' }]);
+  rows.push([btn('‹ Back', `sec:${session.token}:back:${session.version}`, { style: 'primary', icon: 'secretary' })]);
   return {
     body: '## 🎭 Secretary · Tone\n<blockquote>Choose how personal DM replies sound.</blockquote>',
     keyboard: { inline_keyboard: rows },
@@ -1288,13 +1371,13 @@ function secretaryLanguagesView(settings, session) {
   const keys = Object.keys(SECRETARY_LANGUAGES);
   const rows = [];
   for (let i = 0; i < keys.length; i += 2) {
-    rows.push(keys.slice(i, i + 2).map((key) => ({
-      text: `${settings.language === key ? '✓ ' : ''}${SECRETARY_LANGUAGES[key]}`,
-      callback_data: `sec:${session.token}:l_${key}:${session.version}`,
-      style: settings.language === key ? 'success' : 'primary',
-    })));
+    rows.push(keys.slice(i, i + 2).map((key) => btn(
+      `${settings.language === key ? '✓ ' : ''}${SECRETARY_LANGUAGES[key]}`,
+      `sec:${session.token}:l_${key}:${session.version}`,
+      { style: settings.language === key ? 'success' : 'primary', icon: 'secretary' },
+    )));
   }
-  rows.push([{ text: '‹ Back', callback_data: `sec:${session.token}:back:${session.version}`, style: 'primary' }]);
+  rows.push([btn('‹ Back', `sec:${session.token}:back:${session.version}`, { style: 'primary', icon: 'secretary' })]);
   return {
     body: '## 🌐 Secretary · Language\n<blockquote>Choose a reply language for personal DMs.</blockquote>',
     keyboard: { inline_keyboard: rows },
@@ -1302,12 +1385,17 @@ function secretaryLanguagesView(settings, session) {
 }
 
 /** Quick-reply list. */
-function secretaryQuickView(quick, session) {
+function secretaryQuickView(quick, session, confirm = false) {
+  const button = (text, action, icon = 'secretary') => btn(text,
+    `sec:${session.token}:${action}:${session.version}`, { style: 'primary', icon });
+  if (confirm) {
+    return {
+      body: '## ⚠️ Quick replies\n<blockquote>Remove all quick replies?</blockquote>',
+      keyboard: { inline_keyboard: [[button('Yes, remove all', 'qconfirm'), button('Cancel', 'quick')]] },
+    };
+  }
   const listed = quick.map((item, index) => `<b>${index + 1}.</b> <code>${esc(item.trigger)}</code>`).join('\n')
     || 'No quick replies yet.';
-  const button = (text, action) => ({
-    text, callback_data: `sec:${session.token}:${action}:${session.version}`, style: 'primary',
-  });
   const rows = [[button('Add / replace', 'qadd'), button('Remove all', 'qclear')]];
   for (let i = 0; i < quick.length; i += 2) {
     rows.push(quick.slice(i, i + 2).map((item, offset) => button(`Remove ${i + offset + 1}`, `qd${i + offset}`)));
@@ -1335,6 +1423,9 @@ export async function handleGroupChatbot(message, user, chat) {
   const mentioned = Boolean(botUsername) && text.toLowerCase().includes(`@${String(botUsername).toLowerCase()}`);
   const repliedToBot = Boolean(message.reply_to_message?.from?.is_bot);
   if (!mentioned && !repliedToBot) return false;
+
+  // Strict group identity: only current members get an answer from the bot.
+  if (!(await isActiveMember(chatId, user.id, { strict: true }).catch(() => false))) return false;
 
   const prompt = botUsername
     ? text.replace(new RegExp(`@${String(botUsername).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi'), ' ').trim()
@@ -1427,8 +1518,22 @@ export async function handleSecretaryQuickInput(message, user) {
   const text = String(message.text ?? '').trim();
   if (!text) return false;
   const session = await loadSecretarySession(user.id).catch(() => null);
-  if (!session || session.pending !== 'quick') return false;
+  if (!session || (session.pending !== 'quick' && session.pending !== 'pack')) return false;
   const chatId = message.chat.id;
+
+  // Sticker pack link — the secretary uses the pack for personal DM replies.
+  if (session.pending === 'pack') {
+    const match = text.match(/(?:t\.me\/addstickers\/|addstickers\/)([A-Za-z0-9_]{1,64})/i);
+    const name = match?.[1] ?? (/^[A-Za-z0-9_]{1,64}$/.test(text) ? text : '');
+    if (!name) {
+      await say(chatId, '## 🧩 Sticker pack\n<blockquote>Send a <code>https://t.me/addstickers/…</code> link, or the pack name on its own.</blockquote>').catch(() => undefined);
+      return true;
+    }
+    await setSecretarySetting(user.id, 'pack', name);
+    await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: null });
+    await say(chatId, `## ✅ Sticker pack\n<blockquote><b>${esc(name)}</b> is now used for personal DM replies.</blockquote>`).catch(() => undefined);
+    return true;
+  }
 
   if (session.quickStep === 'reply') {
     if (text.length > 800) {
@@ -1486,7 +1591,7 @@ async function secretaryCommand(message, user, chat, args) {
     };
     await saveSecretarySession(user.id, session);
     const settings = await secretarySettings(user.id);
-    const view = secretaryPanelView(settings, session);
+    const view = secretaryPanelView(settings, session, await secretaryDeepLink().catch(() => ''));
     await sendCard(chatId, view.body, view.keyboard);
     return;
   }
@@ -1877,7 +1982,8 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     if (chatId !== user.id) { await toast(callback, 'This panel is private.', true); return true; }
 
     const settings = await secretarySettings(user.id);
-    let view = secretaryPanelView(settings, session);
+    const deepLink = await secretaryDeepLink().catch(() => '');
+    let view = secretaryPanelView(settings, session, deepLink);
     let notice = null;
 
     if (action === 'group') {
@@ -1916,6 +2022,18 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       const stats = await secretaryStats(user.id);
       await toast(callback, `Replies held: ${stats.replies} · quick replies: ${stats.quickReplies}.`, true);
       return true;
+    } else if (action === 'premium') {
+      await toast(callback, 'Use /pinfo to view your tier or /buypremium for Nyxa Premium. Secretary controls do not require a separate plan.', true);
+      return true;
+    } else if (action === 'pack') {
+      await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: 'pack' });
+      await sendCard(chatId, '## 🧩 Sticker pack\n<blockquote>Send your <code>https://t.me/addstickers/…</code> link in this chat. The pack is used for personal DM replies.\nSend <code>/secretary</code> to cancel.</blockquote>');
+      await toast(callback, 'Send me the sticker pack link.');
+      return true;
+    } else if (action === 'remove') {
+      if (!settings.pack) { await toast(callback, 'No sticker pack is set.', true); return true; }
+      await setSecretarySetting(user.id, 'pack', '');
+      notice = '✅ Sticker pack removed.';
     } else if (action === 'test') {
       const result = await askAI({
         prompt: 'Say hello in one short sentence.',
@@ -1932,13 +2050,15 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     } else if (action === 'quick') {
       view = secretaryQuickView(await secretaryQuickReplies(user.id), session);
     } else if (action === 'back') {
-      view = secretaryPanelView(settings, session);
+      view = secretaryPanelView(settings, session, deepLink);
     } else if (action === 'qadd') {
       await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: 'quick' });
       await sendCard(chatId, '## ⚡ Quick replies\n<blockquote>Send the trigger text you want to answer instantly. The next message you send is stored as the trigger.</blockquote>');
       await toast(callback, 'Send me the trigger text.');
       return true;
     } else if (action === 'qclear') {
+      view = secretaryQuickView(await secretaryQuickReplies(user.id), session, true);
+    } else if (action === 'qconfirm') {
       await setSecretaryQuickReplies(user.id, []);
       notice = '✅ Quick replies removed.';
     } else if (action.startsWith('qd')) {
@@ -1965,9 +2085,10 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     }
 
     const fresh = await secretarySettings(user.id);
-    const finalView = (action === 'tones' || action === 'languages' || action === 'quick' || action === 'back')
+    const finalView = (action === 'tones' || action === 'languages' || action === 'quick'
+      || action === 'back' || action === 'qclear')
       ? view
-      : secretaryPanelView(fresh, session);
+      : secretaryPanelView(fresh, session, await secretaryDeepLink().catch(() => ''));
     await renderSecretaryView(callback, chatId, finalView);
     await toast(callback, notice ?? 'Saved.');
     return true;

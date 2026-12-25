@@ -319,6 +319,23 @@ export async function resolveTarget(message, args) {
   return null;
 }
 
+/**
+ * Group identity check — Fiona only ever acts on people who are really in
+ * the chat. `strict` requires an active member status; the lenient mode only
+ * rejects people who already left.
+ */
+export async function isActiveMember(chatId, userId, { strict = false } = {}) {
+  if (!chatId || !userId) return false;
+  try {
+    const member = await api.getChatMember({ chat_id: chatId, user_id: userId });
+    const status = String(member?.status ?? '').toLowerCase();
+    if (strict) {
+      return ['member', 'restricted', 'administrator', 'owner', 'creator'].includes(status);
+    }
+    return !['left', 'kicked', 'banned'].includes(status);
+  } catch { return false; }
+}
+
 export async function isChatAdmin(chatId, userId) {
   if (!chatId || !userId) return false;
   if (await isOwner(store, userId)) return true;

@@ -4,7 +4,7 @@
 // `handleWaifuCommand` returns true when it consumed the command.
 import { api } from 'sdk';
 import db from 'sdk/db';
-import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel, isActiveMember } from './core.js';
+import { store, say, sendRich, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel, isActiveMember } from './core.js';
 import { escapeHtml as esc, btn } from './ui.js';
 import { cardHeading, eyebrow, mdEscape, note, section, statTable, table } from './rich.js';
 import {
@@ -814,7 +814,7 @@ async function aiAskCommand(message, user, chat, args, mode) {
     await memoryAppend(user.id, { role: 'user', content: prompt }).catch(() => undefined);
     await memoryAppend(user.id, { role: 'assistant', content: result.answer }).catch(() => undefined);
   }
-  await sendTextSafe(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
+  await say(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
 }
 
 async function aiMemoryCommand(chatId, user, args) {
@@ -1470,7 +1470,7 @@ export async function handleGroupChatbot(message, user, chat) {
     await say(chatId, `${eyebrow('assistant')}\n## ⚠️ Chatbot\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
     return true;
   }
-  await sendTextSafe(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+  await say(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
   return true;
 }
 
@@ -1682,7 +1682,7 @@ async function secretaryCommand(message, user, chat, args) {
       await say(chatId, `${eyebrow('secretary')}\n## ⚠️ AI secretary\n<blockquote>${esc(result.error)}</blockquote>`);
       return;
     }
-    await sendTextSafe(user_.id, `${eyebrow('secretary')}\n## 🤖 AI secretary\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+    await say(user_.id, `${eyebrow('secretary')}\n## 🤖 AI secretary\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
     await say(chatId, '## 🤖 AI secretary\n<blockquote>Your message was sent.</blockquote>');
     return;
   }
@@ -2072,7 +2072,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
         system: secretarySystemPrompt(settings),
       });
       if (!result.ok) { await toast(callback, result.error, true); return true; }
-      await sendTextSafe(user.id, `${eyebrow('secretary')}\n## 💬 Secretary test\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+      await say(user.id, `${eyebrow('secretary')}\n## 💬 Secretary test\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
       await toast(callback, 'Test sent.');
       return true;
     } else if (action === 'tones') {

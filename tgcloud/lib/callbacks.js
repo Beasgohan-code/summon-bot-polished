@@ -11,6 +11,7 @@ import {
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
+import { favoriteResultRich } from './ui.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -199,6 +200,23 @@ export async function handleCallback(callback, ctx) {
       return;
     }
 
+    if (data.startsWith('fav:')) {
+      if (!user) return;
+      const [, action, idRaw] = data.split(':');
+      if (action === 'no') {
+        await showPanel(callback, chatId, favoriteResultRich('unchanged'), undefined);
+        await toast(callback, 'Action canceled.');
+        return;
+      }
+      const cardId = Number.parseInt(idRaw ?? '', 10);
+      const result = Number.isInteger(cardId) ? await setFavorite(store, user, cardId) : { status: 'not_owned' };
+      if (result.status !== 'ok') { await toast(callback, "That card isn't yours.", true); return; }
+      const card = await store.getCard(cardId);
+      const character = card ? await store.getCharacter(card.characterId) : null;
+      await showPanel(callback, chatId, favoriteResultRich('updated', character?.name ?? 'Unknown'), undefined);
+      await toast(callback, 'Character added to favorites.');
+      return;
+    }
     if (data.startsWith('sets:')) {
       const [, viewRaw, pageRaw] = data.split(':');
       const view = ['progress', 'completed', 'all'].includes(viewRaw) ? viewRaw : 'progress';

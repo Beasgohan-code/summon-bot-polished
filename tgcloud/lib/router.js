@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { HELP_HOME, backKeyboard, btn, characterInfoRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
+import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, table as mdTable } from './rich.js';
 import {
@@ -757,7 +757,10 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         const tier = tierOf(u.premiumTier, u.premiumUntil, now());
         await say(chatId, `📅 <b>Weekly payout claimed!</b> +${formatCoins(result.amount)}🪙${tier ? ' (👑 premium boosted)' : ''}\nBalance ${formatCoins(result.balance)} · Come back next week!`, walletKeyboard());
       } else {
-        await say(chatId, '📅 Weekly already claimed — next payout lands Monday (UTC).');
+        // Days until the next Monday (UTC), never below one.
+        const day = new Date(now() * 1000).getUTCDay();
+        const daysLeft = Math.max(1, ((8 - day) % 7) || 7);
+        await sendRich(chatId, weeklyClaimedRich(daysLeft));
       }
       return;
     }
@@ -773,7 +776,10 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       }
       const result = await exchangeStars(store, u, Math.floor(stars));
       if (result.status === 'ok') {
-        await say(chatId, `💱 Exchanged <b>${Math.floor(stars)}⭐</b> → <b>+${formatCoins(result.coins)}🪙</b> · Balance ${formatCoins(result.balance)}`, walletKeyboard());
+        const starsLeft = await getStars(store, u.id);
+        await sendRich(chatId, exchangeCompleteRich({
+          stars: Math.floor(stars), coins: result.coins, starsLeft, coinsLeft: result.balance,
+        }), walletKeyboard());
       } else if (result.status === 'min') {
         await say(chatId, `💱 Minimum exchange is ${EXCHANGE_MIN_STARS}⭐ (1⭐ = ${formatCoins(EXCHANGE_RATE)}🪙).`);
       } else {
@@ -915,12 +921,13 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const target = (await resolveTarget(message, '')) ?? u;
       const pinned = await pinnedOf(store, target.id);
       if (pinned.length === 0) { await say(chatId, `📌 ${target.id === u.id ? 'You have' : mention(target) + ' has'} no pinned characters yet.`); return; }
-      const lines = [`<blockquote><b>📌 ${esc(target.firstName || 'Collector')}'s pinned (${pinned.length}/${PIN_CAP})</b></blockquote>`];
+      const entries = [];
       for (const cid of pinned) {
         const ch = await store.getCharacter(cid);
-        if (ch) lines.push(`${ch.art} <b>${esc(ch.name)}</b> · ${rarityLabel(ch.rarity)} · ${esc(ch.series)}`);
+        if (ch) entries.push({ art: ch.art, name: ch.name, rarity: ch.rarity, series: ch.series });
       }
-      await say(chatId, lines.join('\n'));
+      const title = target.id === u.id ? 'Your pinned characters' : `${target.firstName || 'Collector'}'s pinned characters`;
+      await sendRich(chatId, pinnedRich(title, entries, PIN_CAP));
       return;
     }
     case 'wlang': case 'wlanguage': case 'wsetlang': {
@@ -1331,8 +1338,11 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       if (arg === 'clear' || arg === 'none') { await setFavorite(store, u, null); await say(chatId, 'Favourite cleared.'); return; }
       const id = Number(arg.split(/\s+/)[0]);
       if (!Number.isInteger(id)) { await say(chatId, 'Usage: <code>/fav &lt;card id&gt;</code>'); return; }
-      const result = await setFavorite(store, u, id);
-      await say(chatId, result.status === 'ok' ? '❤️ Favourite set.' : "❌ That card isn't yours.");
+      // Fiona asks before featuring a character: confirm with her card and buttons.
+      const card = await store.getCard(id);
+      if (!card || card.userId !== u.id) { await say(chatId, "❌ That card isn't yours."); return; }
+      const character = await store.getCharacter(card.characterId);
+      await sendRich(chatId, favoriteConfirmRich(character?.name ?? 'Unknown'), favoriteConfirmKeyboard(id));
       return;
     }
     case 'hmode': {
@@ -1384,7 +1394,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         await afterCatch(u, result.character, result.card);
         await bumpGroupScores(chatId, u.id);
       } else if (result.status === 'miss') {
-        await say(chatId, '❌ Not that one — keep chatting or use the Hint button.');
+        await sendRich(chatId, incorrectGuessRich());
       } else {
         await say(chatId, 'No character is alive right now. Chat to spawn one!');
       }
@@ -1446,9 +1456,12 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         });
         await sendCharacterPhoto(chatId, result.character, text, null);
       } else if (result.status === 'quota') {
-        await say(chatId, `🎁 Daily quota reached (${result.quota}/day${result.premium ? ' 👑' : ''}). Next free claim in <b>${formatDuration(result.waitSeconds)}</b>.`);
+        await sendRich(chatId, claimQuotaRich({
+          waitText: formatDuration(result.waitSeconds), usedToday: result.usedToday,
+          quota: result.quota, premium: Boolean(result.premium),
+        }));
       } else {
-        await say(chatId, 'No characters available for claiming right now.');
+        await sendRich(chatId, claimEmptyRich());
       }
       return;
     }
@@ -1635,7 +1648,24 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       await say(chatId, panel.text, panel.keyboard);
       return;
     }
-    case 'mybids': case 'myauctions': {
+    case 'mybids': {
+      // Fiona's "Your bids": only live auctions you are bidding on.
+      const u = needUser();
+      const bidding = (await store.auctionsByBidder(u.id)).filter((x) => x.status === 'open').slice(0, 10);
+      if (!bidding.length) { await say(chatId, '📭 You have not bid on any live auctions.'); return; }
+      const entries = [];
+      for (const a of bidding) {
+        const card = await store.getCard(a.cardId);
+        const character = card ? await store.getCharacter(card.characterId) : null;
+        entries.push({
+          id: a.id, name: character?.name ?? '?', currentBid: a.currentBid,
+          leading: a.bidderId === u.id, left: Math.max(0, (a.endsAt ?? 0) - now()),
+        });
+      }
+      await sendRich(chatId, yourBidsRich(entries));
+      return;
+    }
+    case 'myauctions': {
       const u = needUser();
       const [mine, bidding] = await Promise.all([
         store.auctionsBySeller(u.id), store.auctionsByBidder(u.id),
@@ -1782,13 +1812,9 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const u = needUser();
       if (!args.trim()) {
         const ids = await store.wishlistOf(u.id);
-        if (ids.length === 0) { await say(chatId, '⭐ Wishlist empty — <code>/wish &lt;character name&gt;</code> to track one. You\'ll be told when you catch it.'); return; }
-        const lines = ['⭐ <b>Your wishlist</b>'];
-        for (const id of ids) {
-          const c = await store.getCharacter(id);
-          if (c) lines.push(`• ${c.art} ${esc(c.name)} · ${rarityLabel(c.rarity)}`);
-        }
-        await say(chatId, lines.join('\n'));
+        const entries = [];
+        for (const id of ids) entries.push(await store.getCharacter(id));
+        await sendRich(chatId, wishlistRich(ids.length ? entries.map((c) => c ? { name: c.name, series: c.series, id: c.id } : null) : [], WISHLIST_CAP));
         return;
       }
       const character = await findCharacterByGuess(store, args);
@@ -1799,7 +1825,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         return;
       }
       await store.addWishlist(u.id, character.id);
-      await say(chatId, `⭐ Added <b>${esc(character.name)}</b> to your wishlist.`);
+      await sendRich(chatId, wishlistAddedRich(character.name, WISHLIST_CAP));
       return;
     }
     case 'unwish': case 'unwishlist': {

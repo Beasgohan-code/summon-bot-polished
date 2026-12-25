@@ -1,0 +1,98 @@
+// @ts-nocheck — parity guard against the Fiona reference. Every command Fiona
+// registers must reach a real handler, and the cards ported from her must keep
+// her titles and button shapes.
+import { beforeEach, describe, expect, it } from "vitest";
+import db from "./stubs/sdk-db.js";
+import { calls, resetCalls } from "./stubs/sdk.js";
+import { handleMessage } from "../tgcloud/lib/router.js";
+import {
+  auctionSettledRich, claimEmptyRich, claimQuotaRich, exchangeCompleteRich, favoriteConfirmKeyboard,
+  favoriteConfirmRich, favoriteResultRich, incorrectGuessRich, pinnedRich, weeklyClaimedRich,
+  wishlistAddedRich, wishlistRich, yourBidsRich,
+} from "../tgcloud/lib/ui.js";
+
+const OWNER_ID = 4242;
+// Commands Fiona registers only inside groups (filters.group); silence in DM is her behaviour too.
+const GROUP_ONLY = new Set(["changetime", "ctime"]);
+const FIONA = ["TopGroups","ach","achievements","add","addblocklistgc","addchar","agent","aiapi","aimemory","allowclaim","ask","auction","auction_list","auctioncancel","auctionhistory","auctionlist","auctionlog","auctions","auctionstats","auctionsummary","automation","backtransfer","backup","backupstatus","badges","bal","balance","bid","bio","biobonus","blocklist","blocklistgc","bomb","bonk","buypremium","cancel_auction","cancelauction","cgen","chance","chancelist","changetime","chat","chatbot","check","checkspawn","claim","claimlist","claimweights","collect","collection","collectionvalue","colvalue","couple","ctime","ctop","cuddle","daily","dailygift","deletechar","doctor","eval","exch","exchange","fav","find","findani","font","fonts","gdelete","getsticker","getvideo","getvidsticker","gift","give","givemoney","grab","groups","guess","gupdate","gupload","harem","haremvalue","hclaim","highfive","hint","hmode","hpin","hshop","hshopmenu","hstats","hug","hunpin","hunt","inv","inventory","jackpot","kickk","kill","kiss","leaderboard","list","listbackups","market","maxupdate","me","mmf","musiccontrol","mybids","mycouple","myscore","new","new4","new5","new6","owner","panel","pat","pay","pincharacter","pinfo","ping","pinlist","pinnedcharacters","plugin","plugins","poke","post","prefixcontrol","premium","profile","protecc","q","qr","rank","rarities","rarity","rdelete","redeem","refer","referral","removeall","removeblocklist","removeblocklistgc","rmmoney","saddsudo","search","secretary","seditsudo","sell","sellall","server","setclaim","setlist","sets","sh","shop","sips","skipticket","slap","spawn","spin","sremovesudo","st","startbackup","steal","stickerfile","stickerid","stickerinfo","stinfo","streak","style","suggestword","summon","tginfo","top","total","trade","transfer","trback","u","unpincharacter","unpremium","untransfer","unwish","update","upload","waifu","waifubcast","waifubroadcast","waifusudolist","wave","weekly","wish","wishlist","wlang","wlanguage","wordend","wordseek","wsetlang"];
+
+beforeEach(async () => {
+  await db.reset();
+  resetCalls();
+  await db.run('INSERT INTO meta (key, value) VALUES (:key, :value)', { ':key': 'owner_id', ':value': String(OWNER_ID) });
+});
+
+describe("Fiona command coverage", () => {
+  it("every Fiona command reaches a handler and gets a reply", async () => {
+    const unknown = [];
+    const silent = [];
+    for (const name of FIONA) {
+      if (GROUP_ONLY.has(name)) continue;
+      resetCalls();
+      const message = { message_id: 1, date: Math.floor(Date.now() / 1000), chat: { id: OWNER_ID, type: 'private' },
+        from: { id: OWNER_ID, first_name: 'Ada', username: 'ada' }, text: `/${name}` };
+      await handleMessage(message, { update: { update_id: Math.floor(Math.random() * 1e9) } });
+      const sent = calls.filter((c) => /send|edit|answer|delete|pin/i.test(c.method));
+      const text = sent.map((c) => String(c.payload?.text ?? c.payload?.caption ?? '')).join(' | ');
+      if (!sent.length) silent.push(name);
+      else if (/Unknown command/.test(text)) unknown.push(name);
+    }
+    expect(unknown).toEqual([]);
+    expect(silent).toEqual([]);
+  });
+});
+
+describe("ported Fiona cards keep her titles and shapes", () => {
+  const one = (md) => md.match(/^#{1,6} /gm)?.length ?? 0;
+
+  it("favourite confirmation uses her prompt and Add / Cancel buttons", () => {
+    expect(favoriteConfirmRich("Aoi")).toContain("#### 💖 Set favorite");
+    expect(favoriteConfirmRich("Aoi")).toContain("Make **Aoi** your featured character?");
+    const kb = favoriteConfirmKeyboard(9).inline_keyboard[0];
+    expect(kb.map((b) => b.text)).toEqual(["Add favorite", "Cancel"]);
+    expect(kb[0].callback_data).toBe("fav:yes:9");
+    expect(kb[1].callback_data).toBe("fav:no");
+    expect(favoriteResultRich("updated", "Aoi")).toContain("Favorite updated");
+    expect(favoriteResultRich("unchanged")).toContain("Favorite unchanged");
+  });
+
+  it("claim notices keep Fiona's titles and copy", () => {
+    expect(claimQuotaRich({ waitText: "2h", usedToday: 3, quota: 3, premium: false }))
+      .toContain("#### ⏳ Claim already collected");
+    expect(claimQuotaRich({ waitText: "2h", usedToday: 3, quota: 3, premium: false }))
+      .toContain("Free quota used (3/3)");
+    expect(claimQuotaRich({ waitText: "2h", usedToday: 3, quota: 3, premium: true }))
+      .not.toContain("Free quota used");
+    expect(claimEmptyRich()).toContain("#### 🚫 No claim available");
+  });
+
+  it("wishlist cards use her list and add confirmation", () => {
+    expect(wishlistRich([], 20)).toContain("Your wishlist is empty");
+    const md = wishlistRich([{ id: 3, name: "Aoi", series: "Anime" }], 20);
+    expect(md).toContain("#### 💖 Characters to catch");
+    expect(md).toContain("1/20 saved");
+    expect(wishlistAddedRich("Aoi", 20)).toContain("#### 💖 Added to wishlist");
+  });
+
+  it("auction, weekly, exchange, pin and guess cards open as one card", () => {
+    const samples = [
+      auctionSettledRich("won", { code: "a1", name: "Aoi", price: 500 }),
+      auctionSettledRich("sold", { code: "a1", name: "Aoi", price: 500 }),
+      auctionSettledRich("closed", { code: "a1", name: "Aoi" }),
+      yourBidsRich([{ id: "a1", name: "Aoi", currentBid: 500, leading: true, left: 60 }]),
+      weeklyClaimedRich(3),
+      exchangeCompleteRich({ stars: 100, coins: 5000, starsLeft: 20, coinsLeft: 9000 }),
+      pinnedRich("Your pinned characters", [{ art: "🌸", name: "Aoi", rarity: "common", series: "Anime" }], 10),
+      incorrectGuessRich(),
+    ];
+    for (const md of samples) expect(one(md)).toBe(1);
+    expect(samples[0]).toContain("#### 🏆 Auction won");
+    expect(samples[1]).toContain("#### 🏆 Auction sold");
+    expect(samples[2]).toContain("#### 📭 Auction closed");
+    expect(samples[3]).toContain("👑 = leading");
+    expect(samples[4]).toContain("#### 🎁 Weekly reward claimed");
+    expect(samples[5]).toContain("#### 💱 Exchange complete");
+    expect(samples[6]).toContain("1/10 pinned");
+    expect(samples[7]).toContain("#### ❌ INCORRECT GUESS");
+  });
+});

@@ -3,20 +3,22 @@
 // stale FSM states / processed updates. Telegram Serverless has no timers,
 // so schedules (not setTimeout) are the correct primitive.
 import { settleDueAuctions } from '../lib/services.js';
-import { store, sendTextSafe } from '../lib/core.js';
-import { formatCoins } from '../lib/game.js';
-import { esc } from '../lib/ui.js';
+import { store, sendRich } from '../lib/core.js';
+import { auctionSettledRich } from '../lib/ui.js';
 import db, { sql } from 'sdk/db';
 
 export default async function () {
   const nowSec = Math.floor(Date.now() / 1000);
   const settled = await settleDueAuctions(store, nowSec);
   for (const s of settled) {
+    const name = s.characterName;
     if (s.winnerId) {
-      await sendTextSafe(s.winnerId, `🔨 You won auction #${s.auctionId} for <b>${esc(s.characterName)}</b> — ${formatCoins(s.price)}🪙. Card delivered to your /collection!`).catch(() => undefined);
-      await sendTextSafe(s.sellerId, `🔨 Auction #${s.auctionId} settled: <b>${esc(s.characterName)}</b> sold for ${formatCoins(s.price)}🪙. Coins credited!`).catch(() => undefined);
+      const body = auctionSettledRich('won', { code: s.auctionId, name, price: s.price });
+      await sendRich(s.winnerId, body).catch(() => undefined);
+      const seller = auctionSettledRich('sold', { code: s.auctionId, name, price: s.price });
+      await sendRich(s.sellerId, seller).catch(() => undefined);
     } else {
-      await sendTextSafe(s.sellerId, `🔨 Auction #${s.auctionId} ended with no bids — <b>${esc(s.characterName)}</b> back in your /collection.`).catch(() => undefined);
+      await sendRich(s.sellerId, auctionSettledRich('closed', { code: s.auctionId, name })).catch(() => undefined);
     }
   }
   await store.purgeStaleStates(nowSec).catch(() => undefined);

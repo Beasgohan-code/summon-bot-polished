@@ -833,6 +833,144 @@ export function setsRich(progress, { view = 'progress', page = 0, pages = 1, all
   return [cardHeading('Collection Sets', '🏅'), ...lines].join('\n');
 }
 
+/**
+ * Fiona's "Set favorite" confirmation: the featured-character prompt with
+ * Add favorite / Cancel buttons. Used by /fav <card id>.
+ */
+export function favoriteConfirmRich(characterName) {
+  return [
+    cardHeading('Set favorite', '💖'),
+    `Make **${mdEscape(characterName)}** your featured character?`,
+  ].join('\n');
+}
+
+export function favoriteConfirmKeyboard(cardId) {
+  return { inline_keyboard: [[
+    btn('Add favorite', `fav:yes:${cardId}`, { style: 'success', icon: 'HEART' }),
+    btn('Cancel', 'fav:no', { style: 'danger', icon: 'CLOSE' }),
+  ]] };
+}
+
+/** Result card after the featured-character choice. */
+export function favoriteResultRich(kind, characterName = '') {
+  if (kind === 'updated') {
+    return [cardHeading('Favorite updated', '💖'),
+      `**${mdEscape(characterName)}** is now featured on your profile.`].join('\n');
+  }
+  return [cardHeading('Favorite unchanged', 'ℹ️'),
+    'You can try again any time with /fav.'].join('\n');
+}
+
+/**
+ * Fiona's daily-claim notices: the "already collected" countdown card and
+ * the "no claim available" card.
+ */
+export function claimQuotaRich({ waitText, usedToday, quota, premium }) {
+  const lines = [
+    cardHeading('Claim already collected', '⏳'),
+    `Your next daily claim unlocks in \`${waitText}\`.`,
+  ];
+  if (!premium) lines.push(`*Free quota used (${usedToday}/${quota}). 👑 Premium members claim more per day — /pinfo.*`);
+  return lines.join('\n');
+}
+
+export function claimEmptyRich() {
+  return [
+    cardHeading('No claim available', '🚫'),
+    'There are no eligible characters right now. Please try again later.',
+  ].join('\n');
+}
+
+/**
+ * Fiona's wishlist cards: the empty list, the numbered list ("Characters to
+ * catch") and the add confirmation ("Added to wishlist").
+ */
+export function wishlistRich(entries, cap) {
+  if (!entries.length) {
+    return [cardHeading('Your wishlist', '💖'),
+      quote('Your wishlist is empty. Use `/wish <character name>` to add a character.')].join('\n');
+  }
+  const lines = entries.map((e, i) => (
+    e ? `${i + 1}. **${mdEscape(e.name)}** · ${mdEscape(e.series || 'Unknown series')} · \`#${e.id}\``
+      : `${i + 1}. *Character no longer in catalog*`
+  ));
+  lines.push('', `${entries.length}/${cap} saved · use \`/unwish <character name>\` to remove one`);
+  return [cardHeading('Characters to catch', '💖'), quote(lines.join('\n'))].join('\n');
+}
+
+export function wishlistAddedRich(name, cap) {
+  return [cardHeading('Added to wishlist', '💖'),
+    quote(`💖 **${mdEscape(name)}** is on your wishlist. You can save up to ${cap} characters.`)].join('\n');
+}
+
+/**
+ * Fiona's auction settlement cards. "sold" is the seller's copy and "won"
+ * the winner's; both share her body. "closed" covers auctions that ended
+ * without a bid or were cancelled.
+ */
+export function auctionSettledRich(kind, { code, name, price = 0, cancelled = false }) {
+  if (kind === 'closed') {
+    return [cardHeading('Auction closed', '📭'),
+      quote(`📭 **Auction #${code} ${cancelled ? 'cancelled' : 'ended with no bids'}.**\n\n🎴 **${mdEscape(name)}** returned to the seller.`)].join('\n');
+  }
+  const heading = kind === 'won' ? 'Auction won' : 'Auction sold';
+  return [cardHeading(heading, '🏆'),
+    quote([
+      `🏆 **Auction #${code} sold!**`,
+      '',
+      `🎴 **${mdEscape(name)}**`,
+      `💰 Final bid: \`${formatCoins(price)}\` 🪙`,
+      "📦 Character moved to the winner's collection.",
+      '👤 Seller paid automatically.',
+    ].join('\n'))].join('\n');
+}
+
+/**
+ * Fiona's "Your bids" card: each live auction you bid on, marked 👑 when
+ * you lead and 👀 when outbid, with her legend underneath.
+ */
+export function yourBidsRich(entries) {
+  const lines = entries.map((e) => (
+    `${e.leading ? '👑' : '👀'} \`#${e.id}\` · **${mdEscape(e.name)}**\n`
+    + `   Current \`${formatCoins(e.currentBid)}\` 🪙 · ⏳ ${formatDuration(e.left)}`
+  ));
+  return [cardHeading('Your bids', '🧾'),
+    quote(`${lines.join('\n\n')}\n\n👑 = leading · 👀 = outbid`)].join('\n');
+}
+
+/** Fiona's weekly-reward card when this week's payout is already taken. */
+export function weeklyClaimedRich(daysLeft) {
+  return [cardHeading('Weekly reward claimed', '🎁'),
+    quote(`Your next reward is available in **${daysLeft} days**.`)].join('\n');
+}
+
+/** Fiona's exchange receipt: stars spent, coins earned and what is left. */
+export function exchangeCompleteRich({ stars, coins, starsLeft, coinsLeft }) {
+  return [cardHeading('Exchange complete', '💱'),
+    quote([
+      '💱 **Exchange complete!**',
+      '',
+      `⭐ **-${Number(stars).toLocaleString('en-US')} Stars**`,
+      `💰 **+${Number(coins).toLocaleString('en-US')} Coins**`,
+      '',
+      `⭐ Stars left: \`${Number(starsLeft).toLocaleString('en-US')}\``,
+      `💰 Coins: \`${Number(coinsLeft).toLocaleString('en-US')}\``,
+    ].join('\n'))].join('\n');
+}
+
+/** Fiona's pinned-characters card: one line per pin and the pin count. */
+export function pinnedRich(title, entries, cap) {
+  const lines = entries.map((e) => `${e.art} **${mdEscape(e.name)}** · ${rarityLabel(e.rarity)} · ${mdEscape(e.series || '')}`);
+  lines.push('', `${entries.length}/${cap} pinned`);
+  return [cardHeading(title, '📌'), quote(lines.join('\n'))].join('\n');
+}
+
+/** Fiona's wrong-guess card, shown when a named guess misses the live character. */
+export function incorrectGuessRich() {
+  return [cardHeading('INCORRECT GUESS', '❌'),
+    quote('❌ **Incorrect Guess!** That wasn\'t the right name, senpai.\nTry again and claim this character!')].join('\n');
+}
+
 /** Fiona's quiet, fixed-width set bar. */
 export function setBar(owned, total) {
   const filled = total > 0 ? Math.min(8, Math.max(0, Math.round((owned * 8) / total))) : 0;

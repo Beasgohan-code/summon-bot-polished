@@ -2405,7 +2405,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
       if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
       const [key, id] = args.trim().split(/\s+/);
       if (!key || !id) {
-        await say(chatId, 'Usage: <code>/setemoji &lt;key&gt; &lt;custom_emoji_id&gt;</code>\nKeys: crown, gem, cards, wallet, hammer, dice, gift, star.\nGet an id: forward a premium emoji from your own pack to a raw-data bot and copy custom_emoji_id. Your account must have Telegram Premium for the bot to display them.');
+        await say(chatId, 'Usage: <code>/setemoji &lt;key&gt; &lt;custom_emoji_id&gt;</code>\nKeys: crown, gem, cards, wallet, hammer, dice, gift, star, wordseek, fun, font, sticker, ai, secretary, plugin, doctor.\nGet an id: forward a premium emoji from your own pack to a raw-data bot and copy custom_emoji_id. Your account must have Telegram Premium for the bot to display them.');
         return;
       }
       const ok = await setEmojiId(store, key, id);

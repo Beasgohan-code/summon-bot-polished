@@ -31,7 +31,7 @@ export function rarityLabel(key) {
   return rarity ? `${rarity.emoji} ${rarity.label}` : key;
 }
 
-function btn(text, data, opts = {}) {
+export function btn(text, data, opts = {}) {
   const b = { text, callback_data: data };
   if (opts.style) b.style = opts.style;
   if (opts.icon) {

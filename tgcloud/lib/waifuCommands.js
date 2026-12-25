@@ -5,7 +5,7 @@
 import { api } from 'sdk';
 import db from 'sdk/db';
 import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel } from './core.js';
-import { escapeHtml as esc } from './ui.js';
+import { escapeHtml as esc, btn } from './ui.js';
 import {
   FUN_DIRECT_COMMANDS, FUN_IMAGE_COMMANDS, FUN_REQUEST_COMMANDS, IMAGE_CATEGORIES, ACTION_CATEGORIES,
   DIRECT_ACTIONS, REQUESTED_ACTIONS, REACTION_IMAGES, REQUEST_TTL_SECONDS,
@@ -128,8 +128,8 @@ async function sendCard(chatId, markdown, keyboard) {
 function wordseekKeyboard(game) {
   return {
     inline_keyboard: [[
-      { text: '💡 Hint · −5', callback_data: `wordseek:hint:${game.token}:${game.hints.length}`, style: 'primary' },
-      { text: '❓ How to play', callback_data: 'wordseek:rules', style: 'primary' },
+      btn('💡 Hint · −5', `wordseek:hint:${game.token}:${game.hints.length}`, { style: 'primary', icon: 'dice' }),
+      btn('❓ How to play', 'wordseek:rules', { style: 'primary', icon: 'wordseek' }),
     ]],
   };
 }
@@ -257,8 +257,8 @@ async function wordseekCommand(message, user, chat, args, commandName) {
     const lines = pending.map((p) => `<code>${esc(p.word)}</code> · ${p.length} letters · by <code>${p.suggestedBy}</code>`);
     const keyboard = {
       inline_keyboard: pending.map((p) => [
-        { text: `✅ ${p.word}`, callback_data: `wordseek:suggestion:approve:${p.word}`, style: 'success' },
-        { text: '❌', callback_data: `wordseek:suggestion:reject:${p.word}`, style: 'danger' },
+        btn(`✅ ${p.word}`, `wordseek:suggestion:approve:${p.word}`, { style: 'success', icon: 'wordseek' }),
+        btn('❌', `wordseek:suggestion:reject:${p.word}`, { style: 'danger' }),
       ]),
     };
     await sendCard(chatId, `## 📝 Pending WordSeek suggestion\n<blockquote>${lines.join('\n')}</blockquote>`, keyboard);
@@ -471,10 +471,10 @@ async function funDirectCommand(message, user, chatId, action) {
 function requestKeyboard(token) {
   return { inline_keyboard: [
     [
-      { text: '✅ Accept', callback_data: `fun:${token}:accept`, style: 'success' },
-      { text: '❌ Pass', callback_data: `fun:${token}:decline`, style: 'danger' },
+      btn('✅ Accept', `fun:${token}:accept`, { style: 'success', icon: 'fun' }),
+      btn('❌ Pass', `fun:${token}:decline`, { style: 'danger' }),
     ],
-    [{ text: '↩️ Withdraw invitation', callback_data: `fun:${token}:cancel`, style: 'danger' }],
+    [btn('↩️ Withdraw invitation', `fun:${token}:cancel`, { style: 'danger' })],
   ] };
 }
 
@@ -538,14 +538,14 @@ function fontKeyboard(token, page = 0) {
   const slice = styles.slice(page * FONT_PAGE_SIZE, (page + 1) * FONT_PAGE_SIZE);
   const rows = [];
   for (let i = 0; i < slice.length; i += 3) {
-    rows.push(slice.slice(i, i + 3).map((style) => ({ text: STYLE_LABELS[style], callback_data: `font:${token}:${style}` })));
+    rows.push(slice.slice(i, i + 3).map((style) => btn(STYLE_LABELS[style], `font:${token}:${style}`, { icon: 'font' })));
   }
   const nav = [];
-  if (page) nav.push({ text: '‹ Previous', callback_data: `font:${token}:previous` });
-  nav.push({ text: `${page + 1} / ${pages}`, callback_data: `font:${token}:info` });
-  if (page + 1 < pages) nav.push({ text: 'Next ›', callback_data: `font:${token}:next` });
+  if (page) nav.push(btn('‹ Previous', `font:${token}:previous`, { icon: 'font' }));
+  nav.push(btn(`${page + 1} / ${pages}`, `font:${token}:info`, { icon: 'font' }));
+  if (page + 1 < pages) nav.push(btn('Next ›', `font:${token}:next`, { icon: 'font' }));
   rows.push(nav);
-  rows.push([{ text: 'Close', callback_data: `font:${token}:close` }]);
+  rows.push([btn('Close', `font:${token}:close`, { style: 'danger' })]);
   return { inline_keyboard: rows };
 }
 
@@ -780,15 +780,12 @@ async function aiAutomationCommand(message, user, chat, args) {
 /** Fiona's "Chatbot · Control center" panel, rebuilt for the tgcloud runtime. */
 function aiControlPanel(view, snapshot, token, revision, configured = false) {
   const state = (flag) => (flag ? '🟢 <b>ON</b>' : '⚪ <b>OFF</b>');
-  const btn = (label, panel, action, style = 'primary') => ({
-    text: label,
-    callback_data: `aictrl:${token}:${panel}:${action}:${revision}`,
-    style,
-  });
+  const control = (label, panel, action, style = 'primary', icon = 'ai') => btn(label,
+    `aictrl:${token}:${panel}:${action}:${revision}`, { style, icon });
   if (!snapshot) {
     return {
       body: '## ⚠️ Settings unavailable\n<blockquote>I couldn\'t read this group\'s settings. No status or change can be confirmed.</blockquote>\n<i>Try Refresh or use the commands again later.</i>',
-      keyboard: { inline_keyboard: [[btn('🔄 Refresh', view, 'refresh')]] },
+      keyboard: { inline_keyboard: [[control('🔄 Refresh', view, 'refresh')]] },
     };
   }
   const { chatOn, automationOn } = snapshot;
@@ -811,9 +808,9 @@ function aiControlPanel(view, snapshot, token, revision, configured = false) {
       body: `## 🤖 Chatbot · Control center\n<blockquote>${body}</blockquote>`,
       keyboard: {
         inline_keyboard: [
-          [btn(chatOn ? '⚡ Turn off' : '✅ Turn on', view, chatOn ? 'off' : 'on', chatOn ? 'danger' : 'success'),
-            btn('🔄 Refresh', view, 'refresh')],
-          [btn('⚙️ Automation settings ›', 'automation', 'view')],
+          [control(chatOn ? '⚡ Turn off' : '✅ Turn on', view, chatOn ? 'off' : 'on', chatOn ? 'danger' : 'success'),
+            control('🔄 Refresh', view, 'refresh')],
+          [control('⚙️ Automation settings ›', 'automation', 'view')],
         ],
       },
     };
@@ -841,9 +838,9 @@ function aiControlPanel(view, snapshot, token, revision, configured = false) {
     body: `## ⚡ Automation · Control center\n<blockquote>${body}</blockquote>`,
     keyboard: {
       inline_keyboard: [
-        [btn(automationOn ? '⚡ Turn off' : '✅ Turn on', view, automationOn ? 'off' : 'on', automationOn ? 'danger' : 'success'),
-          btn('🔄 Refresh', view, 'refresh')],
-        [btn('‹ Chatbot settings', 'chatbot', 'view')],
+        [control(automationOn ? '⚡ Turn off' : '✅ Turn on', view, automationOn ? 'off' : 'on', automationOn ? 'danger' : 'success'),
+          control('🔄 Refresh', view, 'refresh')],
+        [control('‹ Chatbot settings', 'chatbot', 'view')],
       ],
     },
   };
@@ -927,15 +924,14 @@ const POST_STEPS = ['text', 'ai', 'image', 'buttons', 'target'];
 
 /** Fiona's draft controls. */
 function postKeyboard(token) {
-  const btn = (text, action, style = 'primary') => ({
-    text, callback_data: `post:${token}:${action}`, style,
-  });
+  const control = (text, action, style = 'primary') => btn(text,
+    `post:${token}:${action}`, { style, icon: 'ai' });
   return {
     inline_keyboard: [
-      [btn('✏️ Edit text', 'text'), btn('🤖 AI write', 'ai'), btn('🖼️ Image', 'image')],
-      [btn('🔘 Buttons', 'buttons'), btn('📝 Draft status', 'status'), btn('↩️ Back', 'back')],
-      [btn('👀 Preview', 'preview', 'success'), btn('📍 Destination', 'target')],
-      [btn('🚀 Publish', 'publish', 'success'), btn('🗑️ Cancel', 'cancel', 'danger')],
+      [control('✏️ Edit text', 'text'), control('🤖 AI write', 'ai'), control('🖼️ Image', 'image')],
+      [control('🔘 Buttons', 'buttons'), control('📝 Draft status', 'status'), control('↩️ Back', 'back')],
+      [control('👀 Preview', 'preview', 'success'), control('📍 Destination', 'target')],
+      [control('🚀 Publish', 'publish', 'success'), control('🗑️ Cancel', 'cancel', 'danger')],
     ],
   };
 }
@@ -1251,9 +1247,8 @@ function secretaryPanelView(settings, session) {
     `⌨️ Typing · <b>${on(settings.typing)}</b>   ↩️ Quote · <b>${on(settings.quote)}</b>`,
     `🧩 Stickers · <b>${esc(settings.pack || 'None')}</b>`,
   ].join('\n');
-  const button = (text, action) => ({
-    text, callback_data: `sec:${session.token}:${action}:${session.version}`, style: 'primary',
-  });
+  const button = (text, action, icon = 'secretary') => btn(text,
+    `sec:${session.token}:${action}:${session.version}`, { style: 'primary', icon });
   return {
     body: `## 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`,
     keyboard: {
@@ -1588,12 +1583,12 @@ function prefixControlPanel(on) {
     keyboard: {
       inline_keyboard: [
         [
-          { text: on ? '✓ On' : 'Turn on', callback_data: 'prefix:on', style: 'success' },
-          { text: on ? 'Turn off' : '✓ Off', callback_data: 'prefix:off', style: 'danger' },
+          btn(on ? '✓ On' : 'Turn on', 'prefix:on', { style: 'success' }),
+          btn(on ? 'Turn off' : '✓ Off', 'prefix:off', { style: 'danger' }),
         ],
         [
-          { text: '🔄 Refresh', callback_data: 'prefix:refresh', style: 'primary' },
-          { text: '🏠 Owner tools', callback_data: 'nav:home', style: 'primary' },
+          btn('🔄 Refresh', 'prefix:refresh', { style: 'primary' }),
+          btn('🏠 Owner tools', 'nav:home', { style: 'primary' }),
         ],
       ],
     },
@@ -1635,23 +1630,21 @@ function pluginListView(items, page, notice) {
   const noticeText = notice ? `${notice}\n\n` : '';
   const body = `${noticeText}<b>${active}/${items.length} healthy</b> · built-in manifests · page <code>${current + 1}/${pages}</code>\n\n${table}\n\n<b>⚡ Owner CLI shortcuts</b>\n<code>/plugins start|stop|reload &lt;name&gt;</code> · <code>/plugins info &lt;name&gt;</code>`;
   const keyboardRows = slice.map((item) => [
-    {
-      text: `${item.emoji} ${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`,
-      callback_data: `plugins:toggle:${item.key}:${current}:list`,
-      style: item.enabled ? 'success' : 'danger',
-    },
-    { text: 'ℹ️ Info', callback_data: `plugins:info:${item.key}:${current}`, style: 'primary' },
+    btn(`${item.emoji} ${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`,
+      `plugins:toggle:${item.key}:${current}:list`,
+      { style: item.enabled ? 'success' : 'danger', icon: 'plugin' }),
+    btn('ℹ️ Info', `plugins:info:${item.key}:${current}`, { style: 'primary', icon: 'plugin' }),
   ]);
   if (pages > 1) {
     keyboardRows.push([
-      { text: '‹ Previous', callback_data: `plugins:list:${Math.max(0, current - 1)}` },
-      { text: `${current + 1}/${pages}`, callback_data: `plugins:list:${current}` },
-      { text: 'Next ›', callback_data: `plugins:list:${Math.min(pages - 1, current + 1)}` },
+      btn('‹ Previous', `plugins:list:${Math.max(0, current - 1)}`, { icon: 'plugin' }),
+      btn(`${current + 1}/${pages}`, `plugins:list:${current}`, { icon: 'plugin' }),
+      btn('Next ›', `plugins:list:${Math.min(pages - 1, current + 1)}`, { icon: 'plugin' }),
     ]);
   }
   keyboardRows.push([
-    { text: '🔄 Refresh', callback_data: `plugins:list:${current}`, style: 'primary' },
-    { text: '✖ Close', callback_data: 'plugins:close', style: 'danger' },
+    btn('🔄 Refresh', `plugins:list:${current}`, { style: 'primary', icon: 'plugin' }),
+    btn('✖ Close', 'plugins:close', { style: 'danger' }),
   ]);
   return {
     body: `## 🧩 Plugin Manager\n<blockquote>${body}</blockquote>`,
@@ -1669,16 +1662,14 @@ function pluginInfoView(plugin, page, notice) {
   const keyboard = {
     inline_keyboard: [
       [
-        {
-          text: plugin.enabled ? '⏹ Disable' : '▶️ Enable',
-          callback_data: `plugins:toggle:${plugin.key}:${page}:info`,
-          style: plugin.enabled ? 'danger' : 'success',
-        },
-        { text: '🔄 Reload', callback_data: `plugins:reload:${plugin.key}:${page}:info`, style: 'primary' },
+        btn(plugin.enabled ? '⏹ Disable' : '▶️ Enable',
+          `plugins:toggle:${plugin.key}:${page}:info`,
+          { style: plugin.enabled ? 'danger' : 'success', icon: 'plugin' }),
+        btn('🔄 Reload', `plugins:reload:${plugin.key}:${page}:info`, { style: 'primary', icon: 'plugin' }),
       ],
       [
-        { text: '⬅️ All plugins', callback_data: `plugins:list:${page}`, style: 'primary' },
-        { text: '✖ Close', callback_data: 'plugins:close', style: 'danger' },
+        btn('⬅️ All plugins', `plugins:list:${page}`, { style: 'primary', icon: 'plugin' }),
+        btn('✖ Close', 'plugins:close', { style: 'danger' }),
       ],
     ],
   };

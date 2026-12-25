@@ -22,7 +22,10 @@ export async function getBotUsername() {
 }
 export const now = () => nowSec();
 const HTML_OPTS = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-const EMOJI_KEYS = ['crown', 'gem', 'cards', 'wallet', 'hammer', 'dice', 'gift', 'star'];
+const EMOJI_KEYS = [
+  'crown', 'gem', 'cards', 'wallet', 'hammer', 'dice', 'gift', 'star',
+  'wordseek', 'fun', 'font', 'sticker', 'ai', 'secretary', 'plugin', 'doctor',
+];
 
 /** Load premium-emoji ids once per run so keyboards can use them as icons. */
 export async function loadIcons() {

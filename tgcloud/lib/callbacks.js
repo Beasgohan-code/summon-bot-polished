@@ -11,7 +11,7 @@ import {
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
-import { favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich } from './ui.js';
+import { favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
@@ -465,6 +465,7 @@ export async function handleCallback(callback, ctx) {
       const accept = m[1] === 'accept';
       const result = await respondTrade(store, Number(m[2]), user.id, accept, t);
       if (result.status === 'ok') {
+        if (!accept) await showPanel(callback, chatId, tradeCancelledRich(), undefined);
         await toast(callback, accept ? 'Trade accepted 🔁' : 'Trade rejected.', true);
       } else {
         await toast(callback, `Can't respond (${result.status}).`, true);
@@ -594,7 +595,8 @@ export async function handleCallback(callback, ctx) {
       if (!user || !chatId) return;
       await store.deleteState(user.id, chatId);
       const { count, total } = await sellAllDuplicates(store, user);
-      await toast(callback, count ? `Sold ${count} duplicates · +${formatCoins(total)}🪙` : 'No duplicates to sell.', count === 0);
+      if (count) await sendRich(chatId, duplicateSaleRich({ count, total }));
+      await toast(callback, count ? `Sold ${count} duplicates` : 'No duplicates to sell.', count === 0);
       return;
     }
     if (data.startsWith('own:')) {

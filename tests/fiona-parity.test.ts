@@ -96,3 +96,17 @@ describe("ported Fiona cards keep her titles and shapes", () => {
     expect(samples[7]).toContain("#### ❌ INCORRECT GUESS");
   });
 });
+
+describe("sell, collection value, trade and wishlist cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const { duplicateSaleRich, sellReviewRich, collectionValueRich, tradeOfferRich, tradeCancelledRich, wishlistAlertRich } = await import("../tgcloud/lib/ui.js");
+    expect(duplicateSaleRich({ count: 2, total: 500 })).toContain("#### 🪙 Duplicate sale complete");
+    expect(sellReviewRich({ count: 2, total: 500 })).toContain("#### 🛡️ Review duplicate sale");
+    expect(collectionValueRich({ value: 900, cards: 4 })).toContain("#### 🧾 Collection value");
+    const offer = tradeOfferRich({ from: "[Ada](tg://user?id=1)", gives: "Aoi", receives: "Bo", to: "[Bo](tg://user?id=2)" });
+    expect(offer).toContain("#### 🔁 Character trade offer");
+    expect(offer).toContain("tg://user?id=1");
+    expect(tradeCancelledRich()).toContain("#### ❌ Trade cancelled");
+    expect(wishlistAlertRich("Aoi")).toContain("#### 💖 Wishlist alert");
+  });
+});

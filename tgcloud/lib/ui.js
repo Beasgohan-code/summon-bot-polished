@@ -1008,6 +1008,40 @@ export function settingPromptRich(setting) {
   ].join('\n');
 }
 
+/** Fiona's sell-all receipt once the duplicate sale has gone through. */
+export function duplicateSaleRich({ count, total }) {
+  return [cardHeading('Duplicate sale complete', '🪙'),
+    quote(`💸 Sold **${count}** duplicate(s) for **+${formatCoins(total)}🪙**.\nOne copy of every sold character remains in your collection.`)].join('\n');
+}
+
+/** Fiona's review card before a sell-all: the total and the protected last copies. */
+export function sellReviewRich({ count, total }) {
+  return [cardHeading('Review duplicate sale', '🛡️'),
+    quote(`Sell **${count}** duplicate(s) at 10% rarity value for **+${formatCoins(total)}🪙**?\nYour last copy of every character is protected.\nTap **Yes** or reply \`yes\` within 60 seconds.`)].join('\n');
+}
+
+/** Fiona's collection-value card. */
+export function collectionValueRich({ value, cards }) {
+  return [cardHeading('Collection value', '🧾'),
+    quote(`💎 Spare-copy value: **${formatCoins(value)}🪙**\n🎴 ${cards} card(s)\nThat is what \`/sellall\` pays for your spare copies (10% each). Last copies stay in your album: trade uniques on \`/marketlist\` or auctions.`)].join('\n');
+}
+
+/** Fiona's trade offer card; the Accept / Reject buttons come from the caller. */
+export function tradeOfferRich({ from, gives, receives, to }) {
+  return [cardHeading('Character trade offer', '🔁'),
+    quote(`🔁 **Trade offer** from ${from}\n${from} gives **${mdEscape(gives)}** ↔ ${to} gives **${mdEscape(receives)}**\n${to} — accept or reject within 24 hours. Both cards are locked meanwhile.`)].join('\n');
+}
+
+export function tradeCancelledRich() {
+  return [cardHeading('Trade cancelled', '❌'), 'This offer has been closed.'].join('\n');
+}
+
+/** Fiona's wishlist alert, sent to a collector when a wished character is caught. */
+export function wishlistAlertRich(name) {
+  return [cardHeading('Wishlist alert', '💖'),
+    quote(`⭐ You caught **${mdEscape(name)}** from your wishlist!`)].join('\n');
+}
+
 /** Fiona's quiet, fixed-width set bar. */
 export function setBar(owned, total) {
   const filled = total > 0 ? Math.min(8, Math.max(0, Math.round((owned * 8) / total))) : 0;

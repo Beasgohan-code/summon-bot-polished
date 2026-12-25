@@ -104,7 +104,7 @@ export function gearRich({ items, premium }) {
 
 /** /inv — gear inventory. */
 export function inventoryRich({ rows, premium }) {
-  const lines = [cardHeading('Inventory', '🎒')];
+  const lines = [cardHeading('YOUR INVENTORY', '🎒')];
   if (!rows.length) {
     lines.push(quote('Empty — gear up in `/market`.'));
   } else {

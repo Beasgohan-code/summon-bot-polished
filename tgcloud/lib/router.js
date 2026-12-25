@@ -7,11 +7,11 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { settingsRich, settingsKeyboard } from './ui.js';
+import { settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
-import { cardHeading, heading, table as mdTable } from './rich.js';
+import { cardHeading, heading, mdEscape, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
   handleSecretaryQuickInput, handleWaifuCommand, handleWordseekGuess, plainCommandName,
@@ -164,7 +164,7 @@ async function afterCatch(user, character, card) {
   const wish = await store.wishlistOf(user.id);
   if (wish.includes(character.id)) {
     await store.removeWishlist(user.id, character.id);
-    await sendTextSafe(user.id, `⭐ You caught <b>${esc(character.name)}</b> from your wishlist!`).catch(() => undefined);
+    await sendRich(user.id, wishlistAlertRich(character.name)).catch(() => undefined);
   }
   // Fiona gear effects on catch: lucky ticket (+coins & an extra copy),
   // xp boost (double catch coins). Magnet pays out on the next /daily.
@@ -311,7 +311,8 @@ async function processFsm(message, user, chatId) {
     await clear();
     if (text.trim().toLowerCase() !== 'yes') { await say(chatId, 'Cancelled — nothing sold.'); return true; }
     const { count, total } = await sellAllDuplicates(store, user);
-    await say(chatId, count ? `💸 Sold ${count} duplicate(s) for <b>+${formatCoins(total)}🪙</b>.` : 'No duplicates to sell.');
+    if (count) await sendRich(chatId, duplicateSaleRich({ count, total }));
+    else await say(chatId, 'No duplicates to sell.');
     return true;
   }
   if (state.action.startsWith('gift:')) {
@@ -765,7 +766,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const u = needUser();
       const value = await collectionValue(store, u.id);
       const cards = await store.cardsByUser(u.id);
-      await say(chatId, `💎 Spare-copy value: <b>${formatCoins(value)}🪙</b>\n🎴 ${cards.length} card(s) · that's what /sellall pays for your spare copies (10% each). Last copies stay valuable in your album — trade uniques on /marketlist or auctions instead of selling them.`);
+      await sendRich(chatId, collectionValueRich({ value, cards: cards.length }));
       return;
     }
 
@@ -1619,7 +1620,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const preview = await sellAllPreview(store, u);
       if (preview.count === 0) { await say(chatId, '🎴 No duplicate copies to sell — every character is down to a single copy.'); return; }
       await store.setState({ userId: u.id, chatId, action: 'sellall_confirm', data: '', expiresAt: now() + 60 });
-      await say(chatId, `⚠️ Sell <b>${preview.count} duplicate(s)</b> at 10% rarity value for <b>+${formatCoins(preview.total)}🪙</b>?\nKeeps 1 copy of each character. Tap below or reply <code>yes</code> within 60s.`, {
+      await sendRich(chatId, sellReviewRich({ count: preview.count, total: preview.total }), {
         inline_keyboard: [[{ text: '💸 Yes, sell all duplicates', callback_data: 'sellall:confirm', style: 'danger' }]],
       });
       return;
@@ -1817,8 +1818,8 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       if (result.status === 'ok') {
         const mine = await store.getCharacter((await store.getCard(Number(parts[0])))?.characterId ?? 0);
         const theirs = await store.getCharacter((await store.getCard(Number(parts[2])))?.characterId ?? 0);
-        const text = `🔁 <b>Trade offer</b> from ${mention(u)}\n${mention(u)} gives <b>${esc(mine?.name ?? '?')}</b> ↔ ${mention(target)} gives <b>${esc(theirs?.name ?? '?')}</b>\n<i>${mention(target)} — accept or reject within 24h. Both cards are locked meanwhile.</i>`;
-        await say(chatId, text, { inline_keyboard: [[
+        const text = tradeOfferRich({ from: `[${mdEscape(u.firstName || 'Collector')}](tg://user?id=${u.id})`, gives: mine?.name ?? '?', receives: theirs?.name ?? '?', to: `[${mdEscape(target.firstName || 'Collector')}](tg://user?id=${target.id})` });
+        await sendRich(chatId, text, { inline_keyboard: [[
           { text: '✅ Accept trade', callback_data: `trade:accept:${result.trade.id}`, style: 'success' },
           { text: '❌ Reject', callback_data: `trade:reject:${result.trade.id}`, style: 'danger' },
         ]] });

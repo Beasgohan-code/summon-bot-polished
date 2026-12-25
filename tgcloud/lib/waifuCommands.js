@@ -6,6 +6,7 @@ import { api } from 'sdk';
 import db from 'sdk/db';
 import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel, isActiveMember } from './core.js';
 import { escapeHtml as esc, btn } from './ui.js';
+import { cardHeading, eyebrow, mdEscape, note, section, statTable, table } from './rich.js';
 import {
   FUN_DIRECT_COMMANDS, FUN_IMAGE_COMMANDS, FUN_REQUEST_COMMANDS, IMAGE_CATEGORIES, ACTION_CATEGORIES,
   DIRECT_ACTIONS, REQUESTED_ACTIONS, REACTION_IMAGES, REQUEST_TTL_SECONDS,
@@ -68,7 +69,7 @@ export const PLUGINS = [
   },
 ];
 
-const WORDSEEK_USAGE = `## 🔍 WordSeek
+const WORDSEEK_USAGE = `${eyebrow('wordseek')}\n## 🔍 WordSeek
 <blockquote><b>ᴛʜᴇ ᴜʟᴛɪᴍᴀᴛᴇ ᴡᴏʀᴅ ɢᴜᴇssɪɴɢ ᴄʜᴀʟʟᴇɴɢᴇ</b></blockquote>
 🎮 <b>ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ</b>
 • <code>/new</code> or <code>/new5</code> for five letters; <code>/new4</code> or <code>/new6</code> for other lengths.
@@ -82,7 +83,7 @@ const WORDSEEK_USAGE = `## 🔍 WordSeek
 <code>/suggestword &lt;word&gt;</code> — suggest a 4–6 letter word for owner review
 <i>Owner: /wordseek suggestions in private to review the queue.</i>`;
 
-export const FUN_USAGE = `## 🎉 Fun &amp; social
+export const FUN_USAGE = `${eyebrow('fun & social')}\n## 🎉 Fun &amp; social
 <blockquote><b>Reactions</b> · reply to a member or use <code>/&lt;command&gt; @username</code></blockquote>
 🤗 <code>/hug</code> 💞 <code>/kiss</code> 🥰 <code>/cuddle</code> — consent-first invitations
 🤗 <code>/pat</code> 🙌 <code>/highfive</code> 👋 <code>/slap</code> 🔨 <code>/bonk</code> 🦵 <code>/kickk</code> 👉 <code>/poke</code> 👋 <code>/wave</code>
@@ -92,7 +93,7 @@ export const FUN_USAGE = `## 🎉 Fun &amp; social
 <blockquote><b>Anime images</b> · SFW</blockquote>
 <code>/waifus</code> <code>/neko</code> <code>/shinobu</code> <code>/megumin</code> <code>/bully</code> <code>/cry</code> <code>/awoo</code> <code>/lick</code> <code>/smug</code> <code>/yeet</code> <code>/blush</code> <code>/smile</code> <code>/handhold</code> <code>/nom</code> <code>/bite</code> <code>/glomp</code> <code>/happy</code> <code>/wink</code> <code>/dance</code> <code>/cringe</code>`;
 
-export const STICKER_USAGE = `## 🏷️ Sticker tools
+export const STICKER_USAGE = `${eyebrow('sticker tools')}\n## 🏷️ Sticker tools
 <blockquote><b>/stickerid</b> — a sticker's Telegram file IDs
 <b>/stickerinfo</b> <b>/stinfo</b> — format, dimensions, emoji, pack, IDs
 <b>/getsticker</b> — export the original static/animated/video sticker file
@@ -102,7 +103,7 @@ export const STICKER_USAGE = `## 🏷️ Sticker tools
 <b>/mmf top;bottom [-back color]</b> — caption a photo or static sticker</blockquote>
 <i>Reply to a sticker (or photo) with the command. The serverless runtime has no rasteriser, so exports keep their original WebP/WebM container and quotes are rich-text cards.</i>`;
 
-export const AI_USAGE = `## 🤖 Nyxa assistant
+export const AI_USAGE = `${eyebrow('assistant')}\n## 🤖 Nyxa assistant
 <blockquote><b>/ask &lt;question&gt;</b> · <b>/chat</b> — one-shot answer (groups need <code>/chatbot on</code>)
 <b>/agent &lt;question&gt;</b> — read-only research mode
 <b>/tginfo</b> — show the Telegram identity fields a bot can see
@@ -152,31 +153,49 @@ function gameCard(game, footer = null) {
   const rows = visible.map((guess, idx) => {
     const number = game.guesses.length - visible.length + idx + 1;
     const marks = wordseekFeedback(guess, game.word).map((m) => colors[m]).join('');
-    return `<code>${String(number).padStart(2, '0')}</code>  <code>${marks}</code>  <code>${esc(guess.toUpperCase())}</code>`;
+    return `\`${String(number).padStart(2, '0')}\`  \`${marks}\`  \`${mdEscape(guess.toUpperCase())}\``;
   });
-  const board = rows.length ? rows.join('\n') : '<i>Your board is empty — send a word to begin.</i>';
-  let body = `<blockquote><b>${game.length}-letter mode</b>  ·  Level <b>${game.level}</b>  ·  ${statusLabel}\n<b>Guesses</b>  ${game.guesses.length}/${WORDSEEK_MAX_GUESSES}  ·  <b>Remaining</b>  ${remaining}</blockquote>\n<b>Known letters</b>  <code>${slots}</code>\n\n<b>Guess board</b>\n${board}`;
-  if (game.guesses.length > visible.length) body += `\n<i>Showing the latest ${visible.length} guesses.</i>`;
-  body += '\n\n<code>🟩</code> Right spot  ·  <code>🟨</code> Wrong spot  ·  <code>🟥</code> Not used';
+  const board = rows.length ? rows.join('\n') : '_Your board is empty — send a word to begin._';
+  const lines = [
+    eyebrow('wordseek'),
+    cardHeading('WordSeek', '🔍'),
+    statTable([
+      ['🔤 Mode', `${game.length}-letter`],
+      ['🎚 Level', String(game.level)],
+      ['📊 Status', statusLabel],
+      ['🎯 Guesses', `${game.guesses.length}/${WORDSEEK_MAX_GUESSES}`],
+      ['⏳ Remaining', String(remaining)],
+    ]),
+    section('Known letters', '🔤'),
+    `\`${slots}\``,
+    section('Guess board', '📋'),
+    board,
+  ];
+  if (game.guesses.length > visible.length) lines.push(`_Showing the latest ${visible.length} guesses._`);
+  lines.push(note('🟩 right spot · 🟨 wrong spot · 🟥 not used'));
   if (game.hints.length) {
-    const hints = [...game.hints].sort((a, b) => a - b).map((i) => `#${i + 1} <b>${esc(game.word[i].toUpperCase())}</b>`).join(' · ');
-    body += `\n\n💡 <b>Clues</b>  ${hints} <i>(−5 points each)</i>`;
+    const hints = [...game.hints].sort((a, b) => a - b)
+      .map((i) => `#${i + 1} **${mdEscape(game.word[i].toUpperCase())}**`).join(' · ');
+    lines.push(note(`💡 **Clues** · ${hints} _(−5 points each)_`));
   }
   if (game.status === 'active') {
-    body += `\n\n<b>Next solve</b>  <code>${wordseekPoints(game.guesses.length + 1, game.hints.length)}</code> points`;
+    lines.push(note(`🎯 **Next solve** · ${wordseekPoints(game.guesses.length + 1, game.hints.length)} points`));
   }
-  if (footer) body += `\n\n${footer}`;
-  else if (game.status === 'active') body += '\n<i>Send a word to guess · /hint for a clue</i>';
-  return `## 🔍 WordSeek\n${body}`;
+  if (footer) lines.push(note(footer));
+  else if (game.status === 'active') lines.push(note('Send a word to guess · /hint for a clue'));
+  return lines.join('\n');
 }
 
 function scoresCard(scores, title) {
   if (!scores.length) {
-    return `## 🏆 ${title}\n<blockquote>No scores yet. Start a puzzle and solve it to claim the first place!</blockquote>`;
+    return [eyebrow('leaderboard'), cardHeading(title, '🏆'), note('No scores yet. Start a puzzle and solve it to claim the first place!')].join('\n');
   }
-  const rows = scores.map((score, i) => `| <code>#${i + 1}</code> | <b>${esc(score.name)}</b> | <code>${score.points}</code> |`);
-  const table = ['| Rank | Player | Points |', '| --- | --- | --- |', ...rows].join('\n');
-  return `## 🏆 ${title}\n**Top players**\n${table}`;
+  const rows = scores.map((score, i) => [`#${i + 1}`, mdEscape(score.name), String(score.points)]);
+  return [
+    eyebrow('leaderboard'),
+    cardHeading(title, '🏆'),
+    table(['#', 'Player', 'Points'], rows),
+  ].join('\n');
 }
 
 async function revealHint(chatId, game) {
@@ -186,7 +205,7 @@ async function revealHint(chatId, game) {
   game.hints.push(index);
   game.lastActivity = now();
   await wordseekStore.putGame(game);
-  await sendCard(chatId, gameCard(game, `💡 <b>Hint:</b> Position <code>${index + 1}</code> is <code>${game.word[index].toUpperCase()}</code> · −5 points.`), wordseekKeyboard(game));
+  await sendCard(chatId, gameCard(game, `💡 **Hint** · position ${index + 1} is **${mdEscape(game.word[index].toUpperCase())}** · −5 points.`), wordseekKeyboard(game));
   return index;
 }
 
@@ -206,7 +225,7 @@ async function startWordseek(chatId, length) {
   await wordseekStore.putGame(game);
   await wordseekStore.setProgress(chatId, { wins: Number(progress.wins) || 0, lastPlayed: t });
   await wordseekStore.addHistory(chatId, answer, t).catch(() => undefined);
-  await sendCard(chatId, gameCard(game, 'Send a single word as your guess. Use <code>/hint</code> for a clue.'), wordseekKeyboard(game));
+  await sendCard(chatId, gameCard(game, 'Send a single word as your guess. Use `/hint` for a clue.'), wordseekKeyboard(game));
 }
 
 async function wordseekCommand(message, user, chat, args, commandName) {
@@ -296,11 +315,24 @@ async function wordseekCommand(message, user, chat, args, commandName) {
     const stats = await wordseekStore.userStats({ chatId, userId: user.id, length });
     const label = length ? `${length}-letter ` : '';
     if (action === 'stats') {
-      if (!stats.solves) { await say(chatId, '## 📊 Your WordSeek stats\n<blockquote>No solved puzzles yet. Solve one to start your stats!</blockquote>'); return; }
-      await say(chatId, `## 📊 Your WordSeek stats\n<blockquote><b>${label}puzzles solved:</b> <code>${stats.solves}</code>\n<b>Total points:</b> <code>${stats.points}</code>\n<b>Average:</b> <code>${stats.average.toFixed(1)}</code> points per solve\n<b>Best solve:</b> <code>${stats.best}</code> points</blockquote>`);
+      if (!stats.solves) { await say(chatId, [eyebrow('your stats'), cardHeading('Your WordSeek stats', '📊'), note('No solved puzzles yet. Solve one to start your stats!')].join('\n')); return; }
+      await say(chatId, [
+        eyebrow('your stats'),
+        cardHeading('Your WordSeek stats', '📊'),
+        statTable([
+          [`${label}Puzzles solved`, String(stats.solves)],
+          ['Total points', String(stats.points)],
+          ['Average', `${stats.average.toFixed(1)} points per solve`],
+          ['Best solve', `${stats.best} points`],
+        ]),
+      ].join('\n'));
       return;
     }
-    await say(chatId, `## 🏆 Your WordSeek score\n<blockquote><b>${label}all-time score:</b> <code>${stats.points}</code></blockquote>`);
+    await say(chatId, [
+      eyebrow('your score'),
+      cardHeading('Your WordSeek score', '🏆'),
+      note(`**${label}all-time score** · ${stats.points}`),
+    ].join('\n'));
     return;
   }
 
@@ -316,7 +348,7 @@ async function wordseekCommand(message, user, chat, args, commandName) {
     if (!game) { await say(chatId, '## 🔍 WordSeek\n<blockquote>There is no active WordSeek puzzle in this group.</blockquote>'); return; }
     game.status = 'ended';
     await wordseekStore.deleteGame(chatId);
-    await say(chatId, gameCard(game, `Puzzle ended. The word was <b>${game.word.toUpperCase()}</b>.`));
+    await say(chatId, gameCard(game, `Puzzle ended. The word was **${mdEscape(game.word.toUpperCase())}**.`));
     return;
   }
   if (!['start', '4', '5', '6', 'new', 'new4', 'new5', 'new6'].includes(action)) {
@@ -369,14 +401,14 @@ export async function handleWordseekGuess(message, user, chat) {
     const progress = await wordseekStore.getProgress(chatId);
     await wordseekStore.setProgress(chatId, { wins: Number(progress.wins || 0) + 1, lastPlayed: t });
     await wordseekStore.recordScore({ chatId, userId: user.id, name, points, length: game.length, ts: t });
-    await sendCard(chatId, gameCard(game, `<b>${esc(name)}</b> found <b>${game.word.toUpperCase()}</b> in ${game.guesses.length} guess${game.guesses.length === 1 ? '' : 'es'} and earned <b>${points} points</b>. The next puzzle advances the group's difficulty after 3 and 7 solves.`));
+    await sendCard(chatId, gameCard(game, `**${mdEscape(name)}** found **${mdEscape(game.word.toUpperCase())}** in ${game.guesses.length} guess${game.guesses.length === 1 ? '' : 'es'} and earned **${points} points**. The next puzzle advances the group's difficulty after 3 and 7 solves.`));
     return true;
   }
   await wordseekStore.putGame(game);
   if (game.guesses.length >= WORDSEEK_MAX_GUESSES) {
     game.status = 'ended';
     await wordseekStore.deleteGame(chatId);
-    await sendCard(chatId, gameCard(game, `No guesses left. The word was <b>${game.word.toUpperCase()}</b>. Start again with <code>/wordseek</code>.`));
+    await sendCard(chatId, gameCard(game, `No guesses left. The word was **${mdEscape(game.word.toUpperCase())}**. Start again with \`/wordseek\`.`));
     return true;
   }
   await sendCard(chatId, gameCard(game), wordseekKeyboard(game));
@@ -560,12 +592,12 @@ function fontPreview(text, style) {
   let styled = esc(text);
   try { styled = esc(applyStyle(text, style)); } catch { /* keep plain */ }
   const label = esc(STYLE_LABELS[style] ?? style);
-  return `## 🔤 Font Styler\n<blockquote><b>${label}</b>\n<code>${styled}</code>\n<i>Tap a style to preview it; tap the text to copy. Buttons expire after 30 minutes.</i></blockquote>`;
+  return [eyebrow('font styler'), `## 🔤 Font Styler`, `<blockquote><b>${label}</b>\n<code>${styled}</code>\n<i>Tap a style to preview it; tap the text to copy. Buttons expire after 30 minutes.</i></blockquote>`].join('\n');
 }
 
 function fontUsage() {
   const names = fontStyleNames().map((name) => `<code>${esc(name)}</code>`).join(', ');
-  return `## 🔤 Font Styler\n<blockquote>Use <code>/font &lt;text&gt;</code> (or reply to text with <code>/font</code>) to browse styles. Available names for <code>/style</code>: ${names}.</blockquote>`;
+  return [eyebrow('font styler'), `## 🔤 Font Styler`, `<blockquote>Use <code>/font &lt;text&gt;</code> (or reply to text with <code>/font</code>) to browse styles. Available names for <code>/style</code>: ${names}.</blockquote>`].join('\n');
 }
 
 async function fontCommand(message, user, chatId, args, styleName) {
@@ -576,13 +608,13 @@ async function fontCommand(message, user, chatId, args, styleName) {
     : (tokens.slice(1).join(' ').trim() || replyText);
   if (!text) { await say(chatId, fontUsage()); return; }
   if (text.length > FONT_MAX_TEXT_LENGTH) {
-    await say(chatId, `## ⚠️ Font Styler\n<blockquote>Please keep text to ${FONT_MAX_TEXT_LENGTH} characters or fewer.</blockquote>`);
+    await say(chatId, [eyebrow('font styler'), `## ⚠️ Font Styler`, `<blockquote>Please keep text to ${FONT_MAX_TEXT_LENGTH} characters or fewer.</blockquote>`].join('\n'));
     return;
   }
   if (styleName) {
     const key = STYLE_ALIASES[styleName.toLowerCase()] ?? styleName.toLowerCase();
     if (!STYLE_LABELS[key]) { await say(chatId, fontUsage()); return; }
-    await say(chatId, `## 🔤 Font Styler\n<blockquote><b>${esc(STYLE_LABELS[key])}</b>\n<code>${esc(applyStyle(text, key))}</code></blockquote>`);
+    await say(chatId, [eyebrow('font styler'), `## 🔤 Font Styler`, `<blockquote><b>${esc(STYLE_LABELS[key])}</b>\n<code>${esc(applyStyle(text, key))}</code></blockquote>`].join('\n'));
     return;
   }
   const token = newToken().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
@@ -881,7 +913,7 @@ function aiControlPanel(view, snapshot, token, revision, configured = false) {
       'Group history isn\'t stored; your current message and requested tool results may be sent to the AI provider.',
     ].join('\n');
     return {
-      body: `## 🤖 Chatbot · Control center\n<blockquote>${body}</blockquote>`,
+      body: `${eyebrow('control centre')}\n## 🤖 Chatbot · Control center\n<blockquote>${body}</blockquote>`,
       keyboard: {
         inline_keyboard: [
           [control(chatOn ? '⚡ Turn off' : '✅ Turn on', view, chatOn ? 'off' : 'on', chatOn ? 'danger' : 'success'),
@@ -911,7 +943,7 @@ function aiControlPanel(view, snapshot, token, revision, configured = false) {
     '<i>Authorized requests run immediately. Both settings and the right Telegram permissions are required.</i>',
   ].join('\n');
   return {
-    body: `## ⚡ Automation · Control center\n<blockquote>${body}</blockquote>`,
+    body: `${eyebrow('control centre')}\n## ⚡ Automation · Control center\n<blockquote>${body}</blockquote>`,
     keyboard: {
       inline_keyboard: [
         [control(automationOn ? '⚡ Turn off' : '✅ Turn on', view, automationOn ? 'off' : 'on', automationOn ? 'danger' : 'success'),
@@ -1032,7 +1064,7 @@ function postPreviewCard(session) {
   }
   if (session.target) rows.push(`<b>Target</b> · ${esc(session.target.title)} (<code>${session.target.id}</code>)`);
   if (!rows.length) rows.push('<i>Nothing drafted yet.</i>');
-  return `## 📝 Post composer\n<blockquote>${rows.join('\n\n')}</blockquote>\n<i>Nothing has been published yet.</i>`;
+  return `${eyebrow('post composer')}\n## 📝 Post composer\n<blockquote>${rows.join('\n\n')}</blockquote>\n<i>Nothing has been published yet.</i>`;
 }
 
 function postStatusCard(session) {
@@ -1042,7 +1074,7 @@ function postStatusCard(session) {
     .map((row, rowIndex) => row.map((b) => `${rowIndex + 1}. ${esc(b.label)} · ${esc(b.kind)} · ${esc(b.color)}`).join('\n'))
     .join('\n');
   const target = session.target ? `${esc(session.target.title)} (<code>${session.target.id}</code>)` : 'Not selected';
-  return `## 📝 Draft status\n<blockquote><b>Text:</b> ${units.toLocaleString('en-US')} / ${limit.toLocaleString('en-US')} characters\n<b>Photo:</b> ${session.photo ? 'Added' : 'None'}\n<b>Destination:</b> ${target}\n<b>Buttons:</b> ${(session.buttons ?? []).reduce((sum, row) => sum + row.length, 0)}\n${labels || 'None'}\n\nUse Preview to see the actual post and buttons.</blockquote>`;
+  return `${eyebrow('post composer')}\n## 📝 Draft status\n<blockquote><b>Text:</b> ${units.toLocaleString('en-US')} / ${limit.toLocaleString('en-US')} characters\n<b>Photo:</b> ${session.photo ? 'Added' : 'None'}\n<b>Destination:</b> ${target}\n<b>Buttons:</b> ${(session.buttons ?? []).reduce((sum, row) => sum + row.length, 0)}\n${labels || 'None'}\n\nUse Preview to see the actual post and buttons.</blockquote>`;
 }
 
 function postStepPrompt(step) {
@@ -1342,7 +1374,7 @@ function secretaryPanelView(settings, session, link = '') {
   ];
   if (link) rows.push([{ text: '🔗 Open secretary', url: link, style: 'primary' }]);
   return {
-    body: `## 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`
+    body: `${eyebrow('secretary')}\n## 💬 Secretary\n<blockquote>${body}</blockquote>\n<i>DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; memory lasts 10 minutes. Connection status is not checked here.</i>`
       + (link ? `\n<code>${esc(link)}</code>` : ''),
     keyboard: { inline_keyboard: rows },
   };
@@ -1361,7 +1393,7 @@ function secretaryTonesView(settings, session) {
   }
   rows.push([btn('‹ Back', `sec:${session.token}:back:${session.version}`, { style: 'primary', icon: 'secretary' })]);
   return {
-    body: '## 🎭 Secretary · Tone\n<blockquote>Choose how personal DM replies sound.</blockquote>',
+    body: `${eyebrow('secretary')}\n## 🎭 Secretary · Tone\n<blockquote>Choose how personal DM replies sound.</blockquote>`,
     keyboard: { inline_keyboard: rows },
   };
 }
@@ -1379,7 +1411,7 @@ function secretaryLanguagesView(settings, session) {
   }
   rows.push([btn('‹ Back', `sec:${session.token}:back:${session.version}`, { style: 'primary', icon: 'secretary' })]);
   return {
-    body: '## 🌐 Secretary · Language\n<blockquote>Choose a reply language for personal DMs.</blockquote>',
+    body: `${eyebrow('secretary')}\n## 🌐 Secretary · Language\n<blockquote>Choose a reply language for personal DMs.</blockquote>`,
     keyboard: { inline_keyboard: rows },
   };
 }
@@ -1390,7 +1422,7 @@ function secretaryQuickView(quick, session, confirm = false) {
     `sec:${session.token}:${action}:${session.version}`, { style: 'primary', icon });
   if (confirm) {
     return {
-      body: '## ⚠️ Quick replies\n<blockquote>Remove all quick replies?</blockquote>',
+      body: `${eyebrow('secretary')}\n## ⚠️ Quick replies\n<blockquote>Remove all quick replies?</blockquote>`,
       keyboard: { inline_keyboard: [[button('Yes, remove all', 'qconfirm'), button('Cancel', 'quick')]] },
     };
   }
@@ -1402,7 +1434,7 @@ function secretaryQuickView(quick, session, confirm = false) {
   }
   rows.push([button('‹ Back', 'back')]);
   return {
-    body: `## ⚡ Quick replies\n<blockquote>${listed}</blockquote>\n<i>Exact text match; case and extra spaces ignored. Up to 10.</i>`,
+    body: `${eyebrow('secretary')}\n## ⚡ Quick replies\n<blockquote>${listed}</blockquote>\n<i>Exact text match; case and extra spaces ignored. Up to 10.</i>`,
     keyboard: { inline_keyboard: rows },
   };
 }
@@ -1685,7 +1717,7 @@ function prefixControlPanel(on) {
     'When off, use a prefix such as <code>/play song</code>. Your choice is saved across restarts.',
   ].join('\n');
   return {
-    body: `## ⌨️ Command prefixes\n<blockquote>${body}</blockquote>`,
+    body: `${eyebrow('owner tools')}\n## ⌨️ Command prefixes\n<blockquote>${body}</blockquote>`,
     keyboard: {
       inline_keyboard: [
         [
@@ -1753,7 +1785,7 @@ function pluginListView(items, page, notice) {
     btn('✖ Close', 'plugins:close', { style: 'danger' }),
   ]);
   return {
-    body: `## 🧩 Plugin Manager\n<blockquote>${body}</blockquote>`,
+    body: `${eyebrow('owner tools')}\n## 🧩 Plugin Manager\n<blockquote>${body}</blockquote>`,
     keyboard: { inline_keyboard: keyboardRows },
   };
 }
@@ -1780,7 +1812,7 @@ function pluginInfoView(plugin, page, notice) {
     ],
   };
   return {
-    body: `## 🧩 Plugin · ${esc(plugin.name)}\n<blockquote>${body}</blockquote>`,
+    body: `${eyebrow('owner tools')}\n## 🧩 Plugin · ${esc(plugin.name)}\n<blockquote>${body}</blockquote>`,
     keyboard,
   };
 }
@@ -1895,7 +1927,7 @@ export async function handleWaifuCommand(name, args, message, user, group) {
       level === 'warn' ? `⚠️ ${text}` : `✅ ${text}`
     ));
     lines.push('Read-only local preflight only. It does not verify credentials, network, or scan for leaked secrets.');
-    await say(chatId, `## 🩺 Deployment check\n<blockquote>${lines.join('\n')}</blockquote>`);
+    await say(chatId, `${eyebrow('doctor')}\n## 🩺 Deployment check\n<blockquote>${lines.join('\n')}</blockquote>`);
     return true;
   }
 

@@ -162,13 +162,21 @@ export function htmlToRich(html) {
     .trim();
 }
 
+/**
+ * True when the string already is a rich markdown card — a heading line of
+ * its own, optionally preceded by the spaced-out eyebrow.
+ */
+export function isRichCard(text) {
+  return /^#{1,6} [^\s#]/m.test(String(text ?? ''));
+}
+
 export async function say(chatId, text, replyMarkup) {
-  // Panels built with lib/rich.js start with a markdown heading; classic HTML
-  // panels carry panel markup. Both go out as rich messages so every command
+  // Panels built with lib/rich.js are markdown cards; classic HTML panels
+  // carry panel markup. Both go out as rich messages so every command
   // surface shares the Nyxa card look; one-line replies stay plain text.
   const raw = String(text ?? '');
-  if (/^#{2,3} /.test(raw)) return sendRich(chatId, raw, replyMarkup);
   if (isHtmlPanel(raw)) return sendRich(chatId, htmlToRich(raw), replyMarkup);
+  if (isRichCard(raw)) return sendRich(chatId, raw, replyMarkup);
   return sendTextSafe(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
 }
 

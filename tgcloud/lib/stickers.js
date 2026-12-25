@@ -4,6 +4,7 @@
 // runtime, so static stickers go out as their original WebP and video stickers
 // as their original WebM instead of PNG/MP4).
 import { api, InputFile } from 'sdk';
+import { eyebrow } from './rich.js';
 
 export function stickerFromMessage(message) {
   const sticker = message?.reply_to_message?.sticker ?? message?.sticker;
@@ -53,7 +54,7 @@ export function stickerInfoCard(info) {
     `<b>file_id</b> · <code>${info.fileId}</code>`,
     `<b>file_unique_id</b> · <code>${info.fileUniqueId}</code>`,
   ].join('\n');
-  return `## 🏷️ Sticker info\n<blockquote>${body}</blockquote>\n<blockquote expandable>${ids}</blockquote>`;
+  return [eyebrow('sticker tools'), `## 🏷️ Sticker info`, `<blockquote>${body}</blockquote>`, `<blockquote expandable>${ids}</blockquote>`].join('\n');
 }
 
 /** "Open sticker pack" button, mirroring Fiona's pack markup. */
@@ -64,7 +65,7 @@ export function stickerPackKeyboard(info) {
 }
 
 export function stickerIdCard(info) {
-  return `## 🏷️ Sticker IDs\n<blockquote><b>file_id</b> · <code>${info.fileId}</code>\n<b>file_unique_id</b> · <code>${info.fileUniqueId}</code>\n<b>Pack</b> · ${info.setName || '—'}</blockquote>`;
+  return [eyebrow('sticker tools'), `## 🏷️ Sticker IDs`, `<blockquote><b>file_id</b> · <code>${info.fileId}</code>\n<b>file_unique_id</b> · <code>${info.fileUniqueId}</code>\n<b>Pack</b> · ${info.setName || '—'}</blockquote>`].join('\n');
 }
 
 function extensionFor(info) {

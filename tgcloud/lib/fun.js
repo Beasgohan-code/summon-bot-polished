@@ -3,6 +3,7 @@
 // the playful couple-of-the-day cards.
 import { fetch } from 'sdk';
 import db, { sql } from 'sdk/db';
+import { eyebrow } from './rich.js';
 
 export const REQUESTED_ACTIONS = {
   hug: { emoji: '🤗', requestText: 'give you a hug', acceptedText: 'accepted the hug' },
@@ -59,9 +60,12 @@ export function escapeHtml(value) {
   ));
 }
 
-/** Nyxa showcase panel: `## ✨ Title` + blockquote body (markdown lane). */
-export function showcasePanel(title, body, emoji = '✨') {
-  const head = `## ${emoji ? `${emoji} ` : ''}${title}`;
+/**
+ * Nyxa showcase panel: the spaced eyebrow, a `## ✨ Title` heading and the
+ * body — the same opening every other card in the bot uses.
+ */
+export function showcasePanel(title, body, emoji = '✨', eyebrowText = 'social') {
+  const head = [eyebrow(eyebrowText), `## ${emoji ? `${emoji} ` : ''}${title}`].join('\n');
   return body ? `${head}\n${body}` : head;
 }
 

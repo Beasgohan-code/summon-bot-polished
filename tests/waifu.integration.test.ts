@@ -621,3 +621,41 @@ describe("rich panel edits", () => {
     expect(calls.some((c) => c.method === 'editMessageRichMessage')).toBe(false);
   });
 });
+
+describe("plugin panels share the card look", () => {
+  const EYE = /^[A-Z][A-Z0-9 &·—-]*$/;
+
+  it("opens the WordSeek board like every other card", async () => {
+    resetCalls();
+    await handleWaifuCommand('wordseek', '', message('/wordseek'), user(), null);
+    const payload = lastCall('sendRichMessage');
+    expect(payload).toBeTruthy();
+    const markdown = payload.rich_message.markdown;
+    expect(markdown.split('\n')[0]).toMatch(EYE);        // eyebrow
+    expect(markdown).toMatch(/^## \S/m);                // card heading
+    expect(markdown).not.toMatch(/<b>|<i>|<code>|<blockquote>/);
+  });
+
+  it("opens the fun invitation card like every other card", async () => {
+    resetCalls();
+    const chat = groupChat();
+    const target = message('/hug', { chat, reply: { from: { id: 2, first_name: 'Bo' } } });
+    await handleWaifuCommand('hug', '', target, user(), null);
+    const payload = lastCall('sendRichMessage');
+    expect(payload).toBeTruthy();
+    const markdown = payload.rich_message.markdown;
+    expect(markdown.split('\n')[0]).toMatch(EYE);
+    expect(markdown).toMatch(/^## \S/m);
+  });
+
+  it("opens the secretary panel like every other card", async () => {
+    resetCalls();
+    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
+    const payload = lastCall('sendRichMessage');
+    expect(payload).toBeTruthy();
+    const markdown = payload.rich_message.markdown;
+    expect(markdown.split('\n')[0]).toMatch(EYE);
+    expect(markdown).toMatch(/^## \S/m);
+    expect(markdown).not.toMatch(/<blockquote>|<b>/);
+  });
+});

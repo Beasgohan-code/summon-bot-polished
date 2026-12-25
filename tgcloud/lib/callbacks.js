@@ -19,6 +19,9 @@ import {
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderMarketPanel, renderOwnerPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername } from './core.js';
+import {
+  handleFontCallback, handleFunCallback, handleWaifuCallback, handleWordseekCallback, handleWordseekReviewCallback,
+} from './waifuCommands.js';
 
 export async function handleCallback(callback, ctx) {
   const chat = callback.message?.chat;
@@ -31,6 +34,26 @@ export async function handleCallback(callback, ctx) {
   const t = now();
 
   try {
+    // Fiona / Waifu plugin buttons: font previews, social invitations,
+    // WordSeek boards and suggestion review, plugin + prefix switches.
+    if (data.startsWith('font:')) {
+      if (!user) return;
+      if (await handleFontCallback(callback, chatId, user, data)) return;
+    }
+    if (data.startsWith('fun:')) {
+      if (!user) return;
+      if (await handleFunCallback(callback, chatId, user, data)) return;
+    }
+    if (data.startsWith('wordseek:')) {
+      if (!user) return;
+      if (await handleWordseekCallback(callback, chatId, user, data)) return;
+      if (await handleWordseekReviewCallback(callback, chatId, user, data)) return;
+    }
+    if (data.startsWith('plugins:') || data.startsWith('prefix:') || data.startsWith('post:')) {
+      if (!user) return;
+      if (await handleWaifuCallback(callback, chatId, user, data)) return;
+    }
+
     if (data.startsWith('nav:')) {
       if (!user) return;
       const page = data.slice(4);

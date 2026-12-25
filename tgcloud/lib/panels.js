@@ -1,6 +1,6 @@
 // Panel renderers shared by message commands and callback navigation.
 import {
-  ACHIEVEMENTS, MARKET_ITEM, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
+  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
 } from './game.js';
 import {
   buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
@@ -113,6 +113,26 @@ export async function renderAuctionsPanel() {
   ] };
   return { text: auctionsRich(rows), keyboard: kb };
 }
+/** Aggregate counters shown on the owner dashboard. */
+async function ownerStats() {
+  const t = now();
+  const [users, premium, groups, characters, cards, auctions] = await Promise.all([
+    store.countUsers(),
+    store.premiumCount(t),
+    store.listGroups(),
+    store.countCharacters(),
+    store.countCards(),
+    store.listOpenAuctions(100),
+  ]);
+  const eventMult = Number((await store.metaGet('event_mult').catch(() => null)) ?? '1') || 1;
+  const backupOn = (await store.metaGet('backup_enabled').catch(() => null)) !== '0';
+  const backupLast = Number((await store.metaGet('backup_lastrun').catch(() => null)) ?? '0') || 0;
+  return {
+    users, premium, groups: groups.length, characters, cards,
+    openAuctions: auctions.length, eventMult, backupOn, backupLast,
+  };
+}
+
 export async function renderOwnerPanel() {
   const s = await ownerStats();
   const text = `<blockquote><b>🕹️ Owner panel — Summon Bot</b></blockquote>`

@@ -81,7 +81,8 @@ export function helpKeyboard(topic = 'home', lang) {
   const mark = (k) => (topic === k ? '• ' : '');
   return { inline_keyboard: [
     [btn(`${mark('play')}🎴 Play`, 'help:play'), btn(`${mark('trade')}💰 Economy`, 'help:trade')],
-    [btn(`${mark('staff')}🛡️ Staff`, 'help:staff'), btn('🏠 Home', 'nav:home')],
+    [btn(`${mark('waifu')}🎉 Waifu`, 'help:waifu'), btn(`${mark('staff')}🛡️ Staff`, 'help:staff')],
+    [btn('🏠 Home', 'nav:home')],
   ] };
 }
 
@@ -130,6 +131,23 @@ export const HELP_TOPICS = {
 Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/export</code> <code>/addsudo</code> · <code>/setemoji</code>
 <code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
 <code>/backup</code> <code>/backupstatus</code> <code>/listbackups</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
+  waifu: `<blockquote><b>🎉 Waifu plugin suite</b></blockquote>
+<blockquote expandable><b>🔍 WordSeek</b>
+<code>/wordseek</code> <code>/new</code> <code>/new4</code> <code>/new5</code> <code>/new6</code> — start a puzzle
+<code>/hint</code> — reveal one letter (−5 points) · <code>/wordend</code> — end the puzzle
+<code>/leaderboard [today|week|month|year|all]</code> · <code>/myscore</code> · <code>/suggestword &lt;word&gt;</code>
+<b>🎉 Fun</b>
+<code>/hug</code> <code>/kiss</code> <code>/cuddle</code> — consent-first invitations · <code>/couple</code> <code>/mycouple</code>
+<code>/pat</code> <code>/highfive</code> <code>/slap</code> <code>/bonk</code> <code>/kickk</code> <code>/poke</code> <code>/wave</code>
+<code>/waifus</code> <code>/neko</code> <code>/awoo</code> <code>/bully</code> <code>/cry</code> <code>/blush</code> <code>/bite</code> <code>/glomp</code> <code>/handhold</code> <code>/happy</code> <code>/wink</code> <code>/dance</code> <code>/cringe</code> <code>/smug</code> <code>/yeet</code> <code>/nom</code> <code>/lick</code> <code>/smile</code> <code>/shinobu</code> <code>/megumin</code>
+<b>🔤 Fonts</b>
+<code>/font</code> <code>/fonts</code> — browse styles · <code>/style &lt;name&gt; &lt;text&gt;</code>
+<b>🏷️ Stickers</b>
+<code>/stickerid</code> <code>/stickerinfo</code> <code>/stinfo</code> · <code>/getsticker</code> <code>/stickerfile</code> <code>/getvidsticker</code> <code>/getvideo</code>
+<code>/q</code> <code>/qr</code> — quote a message · <code>/mmf top | bottom</code> — caption a photo
+<b>🤖 Assistant</b>
+<code>/ask</code> <code>/chat</code> <code>/agent</code> · <code>/tginfo</code> · <code>/aimemory on|off|clear</code> · <code>/secretary</code>
+<code>/chatbot on|off</code> — group toggle · Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefixcontrol</code></blockquote>`,
 };
 
 export function collectionKeyboard(page, pages, filter) {
@@ -176,7 +194,7 @@ export function questKeyboard(user, now) {
   void now;
   const state = (done, claimed) => (claimed ? '✅ Claimed' : done ? '🎁 Claim' : '▫️');
   return { inline_keyboard: [
-    [btn(`${state(user.questCatch >= 1, user.questCatchClaimed)} Catch", 'quest:catch'),
+    [btn(`${state(user.questCatch >= 1, user.questCatchClaimed)} Catch`, 'quest:catch'),
      btn(`${state(user.questMsgs >= QUESTS.msgs.goal, user.questMsgsClaimed)} Messages`, 'quest:msgs')],
     [btn('📅 Daily claim', 'nav:daily'), btn('🏠 Home', 'nav:home')],
   ] };
@@ -406,6 +424,39 @@ export function helpRich(topic = 'home') {
         '`/marketlist` player listings · `/auction` `/bid` `/mybids` `/cancelauction`',
         '`/gift` `/pay` `/trade` `/redeem` · `/bomb` `/steal` `/skipticket` gear warfare',
         '`/premium` — Silver/Gold/Diamond with Telegram Stars',
+      ]),
+    ].join('\n');
+  }
+  if (topic === 'waifu') {
+    return [
+      eyebrow('command guide'),
+      cardHeading('Waifu plugin suite', '🎉'),
+      section('WordSeek', '🔍'),
+      bulletList([
+        '`/wordseek` `/new` `/new4` `/new5` `/new6` — start a 4/5/6-letter puzzle',
+        '`/hint` reveal one letter (−5 points) · `/wordend` end the puzzle',
+        '`/leaderboard [today|week|month|year|all]` · `/myscore` · `/suggestword <word>`',
+      ]),
+      section('Fun & social', '🎉'),
+      bulletList([
+        '`/hug` `/kiss` `/cuddle` — consent-first invitations with accept/pass buttons',
+        '`/couple` today\'s pair · `/mycouple` your daily partner',
+        '`/pat` `/highfive` `/slap` `/bonk` `/kickk` `/poke` `/wave` — reply to a member',
+        '`/waifus` `/neko` `/awoo` `/bully` `/cry` `/blush` `/bite` `/glomp` `/handhold` `/happy` `/wink` `/dance` `/cringe` `/smug` `/yeet` `/nom` `/lick` `/smile` `/shinobu` `/megumin`',
+      ]),
+      section('Fonts & stickers', '🔤'),
+      bulletList([
+        '`/font` `/fonts` browse Unicode styles · `/style <name> <text>` apply one',
+        '`/stickerid` `/stickerinfo` `/stinfo` — sticker metadata and IDs',
+        '`/getsticker` `/stickerfile` `/getvidsticker` `/getvideo` — original file export',
+        '`/q` `/qr` quote a message · `/mmf top | bottom` caption a photo',
+      ]),
+      section('Assistant', '🤖'),
+      bulletList([
+        '`/ask` `/chat` one-shot answers · `/agent` read-only research mode',
+        '`/tginfo` Telegram identity card · `/aimemory on|off|clear` private memory',
+        '`/secretary` personal controls · `/chatbot on|off` group toggle',
+        'Owner: `/aiapi` provider setup · `/post` post wizard · `/plugins` plugin switches · `/prefixcontrol`',
       ]),
     ].join('\n');
   }

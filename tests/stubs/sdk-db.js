@@ -1,0 +1,123 @@
+// Stub for the `sdk/db` submodule backed by a real in-memory SQLite database.
+// It lets the ported WordSeek / fun / AI SQL run for real inside unit tests,
+// so query shapes (named params, upserts, aggregations) are actually verified
+// instead of being mocked away.
+import { createRequire } from 'node:module';
+
+// `node:sqlite` is loaded through createRequire so the test bundler never
+// tries to resolve it as a browser/edge module.
+const require = createRequire(import.meta.url);
+const { DatabaseSync } = require('node:sqlite');
+
+const DDL = [
+  `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS users (
+     id INTEGER PRIMARY KEY, tg_id INTEGER, username TEXT, first_name TEXT, lang TEXT,
+     balance INTEGER DEFAULT 0, claims INTEGER DEFAULT 0, premium_until INTEGER DEFAULT 0,
+     banned INTEGER DEFAULT 0, stars INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS groups (
+     chat_id INTEGER PRIMARY KEY, title TEXT, spawn_every INTEGER DEFAULT 0, msg_count INTEGER DEFAULT 0,
+     enabled INTEGER DEFAULT 0, welcome TEXT, warn_limit INTEGER DEFAULT 0, spawn_seconds INTEGER DEFAULT 0,
+     locked INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS group_members (
+     chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL, username TEXT, first_name TEXT,
+     last_seen INTEGER DEFAULT 0, PRIMARY KEY (chat_id, user_id))`,
+  `CREATE TABLE IF NOT EXISTS characters (
+     id INTEGER PRIMARY KEY, name TEXT, name_key TEXT, series TEXT, rarity TEXT, photo TEXT,
+     catch_count INTEGER DEFAULT 0, art TEXT)`,
+  `CREATE TABLE IF NOT EXISTS cards (
+     id INTEGER PRIMARY KEY, user_id INTEGER, character_id INTEGER, source TEXT,
+     locked INTEGER DEFAULT 0, obtained_at INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS auctions (
+     id INTEGER PRIMARY KEY, seller_id INTEGER, card_id INTEGER, start_price INTEGER,
+     current_bid INTEGER, bidder_id INTEGER, ends_at INTEGER, status TEXT)`,
+  `CREATE TABLE IF NOT EXISTS wordseek_games (
+     chat_id INTEGER PRIMARY KEY, word TEXT NOT NULL, token TEXT NOT NULL, length INTEGER NOT NULL,
+     level INTEGER NOT NULL DEFAULT 1, guesses TEXT NOT NULL DEFAULT '[]', hints TEXT NOT NULL DEFAULT '[]',
+     status TEXT NOT NULL DEFAULT 'active', started_at INTEGER NOT NULL DEFAULT 0,
+     last_activity INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS wordseek_scores (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+     name TEXT NOT NULL DEFAULT '', points INTEGER NOT NULL, length INTEGER NOT NULL, ts INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS wordseek_history (
+     chat_id INTEGER PRIMARY KEY, words TEXT NOT NULL DEFAULT '[]', updated_at INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS wordseek_suggestions (
+     word TEXT PRIMARY KEY, length INTEGER NOT NULL, suggested_by INTEGER NOT NULL,
+     status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER DEFAULT 0,
+     reviewed_by INTEGER DEFAULT 0, reviewed_at INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS fun_requests (
+     token TEXT PRIMARY KEY, chat_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
+     sender_name TEXT NOT NULL DEFAULT '', target_id INTEGER NOT NULL, target_name TEXT NOT NULL DEFAULT '',
+     action TEXT NOT NULL, emoji TEXT NOT NULL DEFAULT '', request_text TEXT NOT NULL DEFAULT '',
+     accepted_text TEXT NOT NULL DEFAULT '', message_id INTEGER NOT NULL DEFAULT 0,
+     expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ai_memory (
+     user_id INTEGER PRIMARY KEY, messages TEXT NOT NULL DEFAULT '[]', updated_at INTEGER DEFAULT 0)`,
+];
+
+const sqlite = new DatabaseSync(':memory:');
+for (const stmt of DDL) sqlite.exec(stmt);
+
+export function sql(strings, ...values) {
+  let text = '';
+  const params = {};
+  values.forEach((value, index) => {
+    const chunk = strings[index];
+    text += chunk;
+    const name = `p${index}`;
+    params[name] = value;
+    text += `:${name}`;
+  });
+  text += strings[strings.length - 1] ?? '';
+  return { __sql: true, text, params };
+}
+
+function normalize(query, params) {
+  if (query && typeof query === 'object' && query.__sql) {
+    const merged = { ...query.params };
+    for (const [key, value] of Object.entries(params ?? {})) merged[String(key).replace(/^:/, '')] = value;
+    return { text: query.text, params: merged };
+  }
+  const merged = {};
+  for (const [key, value] of Object.entries(params ?? {})) merged[String(key).replace(/^:/, '')] = value;
+  return { text: String(query), params: merged };
+}
+
+function run(statement, params = {}) {
+  const result = Object.keys(params).length ? statement.run(params) : statement.run();
+  return {
+    rowsAffected: Number(result.changes ?? 0),
+    lastInsertRowid: Number(result.lastInsertRowid ?? 0),
+    rows: [],
+  };
+}
+
+const db = {
+  async get(query, params) {
+    const { text, params: bound } = normalize(query, params);
+    const rows = sqlite.prepare(text).all(bound);
+    return rows.length ? { ...rows[0] } : null;
+  },
+  async all(query, params) {
+    const { text, params: bound } = normalize(query, params);
+    return sqlite.prepare(text).all(bound).map((row) => ({ ...row }));
+  },
+  async run(query, params) {
+    const { text, params: bound } = normalize(query, params);
+    return run(sqlite.prepare(text), bound);
+  },
+  async values(query, params) {
+    const { text, params: bound } = normalize(query, params);
+    return sqlite.prepare(text).all(bound).map((row) => Object.values(row));
+  },
+  /** Test helper: wipe every table between cases. */
+  async reset() {
+    for (const table of ['meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions',
+      'wordseek_games', 'wordseek_scores', 'wordseek_history', 'wordseek_suggestions',
+      'fun_requests', 'ai_memory']) {
+      sqlite.exec(`DELETE FROM ${table}`);
+    }
+  },
+};
+
+export default db;

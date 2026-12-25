@@ -10,7 +10,8 @@
     "status": "tgcloud status",
     "diff": "tgcloud diff",
     "webhook": "tgcloud webhook sync",
-    "test": "vitest run",
+    "test": "NODE_OPTIONS=--experimental-sqlite vitest run",
+    "test:unit": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {},

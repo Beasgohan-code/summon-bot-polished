@@ -25,7 +25,7 @@ import {
 } from './services.js';
 import {
   HELP_HOME, HELP_TOPICS, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText,
-  helpKeyboard, helpRich, homeKeyboard, homeRich, mention, ownerKeyboard, pinfoRich,
+  helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, ownerKeyboard, pinfoRich,
   premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard,
   questsRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard,
   spawnCaption, spawnKeyboard, topRich, tourKeyboard, tourRich, tourText, walletKeyboard,
@@ -33,6 +33,7 @@ import {
 } from './ui.js';
 import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { heading, table as mdTable, mdEscape } from './rich.js';
+import { handleWaifuCommand, handleWordseekGuess, plainCommandName } from './waifuCommands.js';
 
 const PRIVATE = (chat) => chat?.type === 'private';
 
@@ -91,6 +92,52 @@ export const BOT_COMMANDS = [
   { command: 'ctop', description: '🏆 Top catchers in this group' },
   { command: 'topgroups', description: '🏆 Top groups leaderboard' },
   { command: 'auctionstats', description: '📊 Your auction profit stats' },
+  { command: 'wordseek', description: '🔍 WordSeek — group word puzzle' },
+  { command: 'new', description: '🔍 Start a WordSeek puzzle' },
+  { command: 'hint', description: '🔍 Reveal a WordSeek letter (−5 pts)' },
+  { command: 'leaderboard', description: '🏆 WordSeek scores' },
+  { command: 'myscore', description: '🏆 Your WordSeek score' },
+  { command: 'suggestword', description: '📝 Suggest a WordSeek word' },
+  { command: 'couple', description: '💞 Couple of the day' },
+  { command: 'mycouple', description: '💞 Your daily partner' },
+  { command: 'hug', description: '🤗 Send a hug invitation' },
+  { command: 'pat', description: '🤗 Pat a group member' },
+  { command: 'wave', description: '👋 Wave at a group member' },
+  { command: 'font', description: '🔤 Preview Unicode font styles' },
+  { command: 'style', description: '🔤 Apply a font style' },
+  { command: 'stickerinfo', description: '🏷️ Sticker details and IDs' },
+  { command: 'getsticker', description: '🏷️ Export a sticker file' },
+  { command: 'q', description: '💬 Quote a message' },
+  { command: 'mmf', description: '✍️ Caption a photo or sticker' },
+  { command: 'ask', description: '🤖 Ask the assistant' },
+  { command: 'tginfo', description: '🪪 Telegram identity info' },
+  { command: 'aimemory', description: '🧠 Assistant memory controls' },
+  { command: 'chatbot', description: '🤖 Toggle group assistant replies' },
+  { command: 'plugins', description: '🧩 Waifu plugin switches (owner)' },
+  { command: 'plugin', description: '🧩 Waifu plugin switches (owner)' },
+  { command: 'kiss', description: '💞 Send a kiss invitation' },
+  { command: 'cuddle', description: '🥰 Send a cuddle invitation' },
+  { command: 'highfive', description: '🙌 High-five a group member' },
+  { command: 'slap', description: '👋 Playfully slap a group member' },
+  { command: 'bonk', description: '🔨 Bonk a group member' },
+  { command: 'kickk', description: '🦵 Kick a group member' },
+  { command: 'poke', description: '👉 Poke a group member' },
+  { command: 'wordend', description: '🔍 End the WordSeek puzzle' },
+  { command: 'new4', description: '🔍 New 4-letter puzzle' },
+  { command: 'new5', description: '🔍 New 5-letter puzzle' },
+  { command: 'new6', description: '🔍 New 6-letter puzzle' },
+  { command: 'fonts', description: '🔤 Preview Unicode font styles' },
+  { command: 'stinfo', description: '🏷️ Sticker details' },
+  { command: 'stickerid', description: '🏷️ Sticker file IDs' },
+  { command: 'stickerfile', description: '🏷️ Export the original sticker file' },
+  { command: 'qr', description: '💬 Quote a message (with context)' },
+  { command: 'getvidsticker', description: '🏷️ Export a video sticker' },
+  { command: 'chat', description: '🤖 Chat with the assistant' },
+  { command: 'agent', description: '🤖 Read-only research mode' },
+  { command: 'secretary', description: '🤖 Personal assistant controls' },
+  { command: 'aiapi', description: '🤖 Assistant provider setup (owner)' },
+  { command: 'doctor', description: '🩺 Runtime diagnostics' },
+  { command: 'prefixcontrol', description: '⌨️ Prefix-free commands (owner)' },
 ];
 
 // ------------------------------------------------------------------ helpers
@@ -365,6 +412,15 @@ const COMMAND_CANDIDATES = [
   'rarities', 'rarity', 'checkspawn', 'claimlist', 'chances', 'warns', 'unwarn', 'pin',
   'purge', 'lock', 'unlock', 'mute', 'unmute', 'kick', 'ban', 'unban', 'setwelcome',
   'tagall', 'owner', 'panel', 'backup', 'export', 'blocklist', 'synccommands',
+  // Waifu plugins
+  'wordseek', 'new', 'new4', 'new5', 'new6', 'hint', 'wordend', 'leaderboard', 'myscore',
+  'suggestword', 'couple', 'mycouple', 'hug', 'kiss', 'cuddle', 'pat', 'highfive', 'slap',
+  'bonk', 'kickk', 'poke', 'wave', 'waifus', 'neko', 'shinobu', 'megumin', 'bully', 'cry',
+  'awoo', 'lick', 'smug', 'yeet', 'blush', 'smile', 'handhold', 'nom', 'bite', 'glomp',
+  'happy', 'wink', 'dance', 'cringe', 'font', 'fonts', 'style', 'stickerid', 'stickerinfo',
+  'stinfo', 'getsticker', 'stickerfile', 'getvidsticker', 'getvideo', 'q', 'qr', 'mmf',
+  'ask', 'chat', 'agent', 'tginfo', 'aimemory', 'secretary', 'chatbot', 'automation',
+  'aiapi', 'post', 'doctor', 'plugins', 'plugin', 'prefixcontrol', 'eval', 'musiccontrol',
 ];
 
 function suggestCommand(name) {
@@ -426,6 +482,16 @@ export async function handleMessage(message, ctx) {
       if (await processFsm(message, user, chatId)) return;
     }
 
+    // Prefix-free commands (owner toggle): "balance" without the slash.
+    if (user && chat?.type === 'private' && text && !text.startsWith('/')) {
+      const plain = await plainCommandName(text).catch(() => null);
+      if (plain) {
+        const rest = text.trim().slice(plain.length).trim();
+        await handleCommand(plain, rest, message, user, group, ctx);
+        return;
+      }
+    }
+
     const cmd = parseCommand(message.text ?? '');
     if (cmd) {
       // Soft anti-spam throttle: drop double-taps / scripted command floods
@@ -458,6 +524,8 @@ export async function handleMessage(message, ctx) {
           }
         }
       }
+      // WordSeek puzzles swallow matching-length dictionary words first.
+      if (await handleWordseekGuess(message, user, chat)) return;
       if (!group.enabled) return;
       const { spawnReady } = await noteGroupMessage(store, group, user.id, t);
       if (spawnReady && !alive) await doSpawnNow(chatId, group);
@@ -476,6 +544,9 @@ async function handleCommand(name, args, message, user, group, ctx) {
   const isPriv = PRIVATE(chat);
   const from = message.from;
   const needUser = () => { if (!user) throw new Error('no user'); return user; };
+
+  // Fiona / Waifu plugin commands (WordSeek, fun, fonts, stickers, AI, owner).
+  if (await handleWaifuCommand(name, args, message, user, group)) return;
 
   switch (name) {
     // ------------------------------------------------------------ home
@@ -515,7 +586,7 @@ async function handleCommand(name, args, message, user, group, ctx) {
     }
     case 'help': case 'menu': case 'commands': {
       const topicArg = args.trim().toLowerCase().split(/\s+/)[0];
-      const topic = ['play', 'trade', 'staff'].includes(topicArg) ? topicArg : 'home';
+      const topic = ['play', 'trade', 'staff', 'waifu'].includes(topicArg) ? topicArg : 'home';
       await sendRich(chatId, helpRich(topic), helpKeyboard(topic === 'home' ? 'home' : topic, from?.language_code))
         .catch(async () => { await say(chatId, HELP_HOME, helpKeyboard('home', from?.language_code)); });
       return;

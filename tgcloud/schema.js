@@ -215,3 +215,76 @@ export const userStates = table('user_states', {
 }, (t) => ({
   pk: primaryKey({ columns: [t.userId, t.chatId] }),
 }));
+
+// ---------------------------------------------------------------- Waifu plugins
+// Ports of Fiona / Waifu's bundled feature plugins (WordSeek, fun reactions,
+// social invitations, sticker tools, AI assistant memory).
+
+export const wordseekGames = table('wordseek_games', {
+  chatId: integer('chat_id').primaryKey(),
+  word: text('word').notNull(),
+  token: text('token').notNull(),
+  length: integer('length').notNull(),
+  level: integer('level').notNull().default(1),
+  guesses: text('guesses').notNull().default('[]'),
+  hints: text('hints').notNull().default('[]'),
+  status: text('status').notNull().default('active'),
+  startedAt: integer('started_at').notNull().default(0),
+  lastActivity: integer('last_activity').notNull().default(0),
+}, (t) => ({
+  idxStatus: index('idx_wordseek_status').on(t.status, t.last_activity),
+}));
+
+export const wordseekScores = table('wordseek_scores', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  chatId: integer('chat_id').notNull(),
+  userId: integer('user_id').notNull(),
+  name: text('name').notNull().default(''),
+  points: integer('points').notNull(),
+  length: integer('length').notNull(),
+  ts: integer('ts').notNull(),
+}, (t) => ({
+  idxChat: index('idx_wordseek_scores_chat').on(t.chatId, t.ts),
+  idxUser: index('idx_wordseek_scores_user').on(t.chatId, t.userId),
+}));
+
+export const wordseekHistory = table('wordseek_history', {
+  chatId: integer('chat_id').primaryKey(),
+  words: text('words').notNull().default('[]'),
+  updatedAt: integer('updated_at').notNull().default(0),
+});
+
+export const wordseekSuggestions = table('wordseek_suggestions', {
+  word: text('word').primaryKey(),
+  length: integer('length').notNull(),
+  suggestedBy: integer('suggested_by').notNull(),
+  status: text('status').notNull().default('pending'),
+  createdAt: integer('created_at').notNull().default(0),
+  reviewedBy: integer('reviewed_by').notNull().default(0),
+  reviewedAt: integer('reviewed_at').notNull().default(0),
+}, (t) => ({
+  idxStatus: index('idx_wordseek_sugg_status').on(t.status, t.created_at),
+}));
+
+export const funRequests = table('fun_requests', {
+  token: text('token').primaryKey(),
+  chatId: integer('chat_id').notNull(),
+  senderId: integer('sender_id').notNull(),
+  senderName: text('sender_name').notNull().default(''),
+  targetId: integer('target_id').notNull(),
+  targetName: text('target_name').notNull().default(''),
+  action: text('action').notNull(),
+  emoji: text('emoji').notNull().default(''),
+  requestText: text('request_text').notNull().default(''),
+  acceptedText: text('accepted_text').notNull().default(''),
+  messageId: integer('message_id').notNull().default(0),
+  expiresAt: integer('expires_at').notNull(),
+}, (t) => ({
+  idxExpires: index('idx_fun_requests_expires').on(t.expiresAt),
+}));
+
+export const aiMemory = table('ai_memory', {
+  userId: integer('user_id').primaryKey(),
+  messages: text('messages').notNull().default('[]'),
+  updatedAt: integer('updated_at').notNull().default(0),
+});

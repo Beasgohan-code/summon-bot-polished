@@ -6,6 +6,7 @@ import { settleDueAuctions } from '../lib/services.js';
 import { store, sendTextSafe } from '../lib/core.js';
 import { formatCoins } from '../lib/game.js';
 import { esc } from '../lib/ui.js';
+import db, { sql } from 'sdk/db';
 
 export default async function () {
   const nowSec = Math.floor(Date.now() / 1000);
@@ -19,5 +20,9 @@ export default async function () {
     }
   }
   await store.purgeStaleStates(nowSec).catch(() => undefined);
+  // Waifu plugin hygiene: drop expired social invitations and abandoned
+  // WordSeek boards so a stale puzzle can't swallow a later group message.
+  await db.run(sql`DELETE FROM fun_requests WHERE expires_at <= ${nowSec}`).catch(() => undefined);
+  await db.run(sql`DELETE FROM wordseek_games WHERE status != 'active' OR last_activity <= ${nowSec - 3600}`).catch(() => undefined);
   return { settled: settled.length };
 }

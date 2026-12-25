@@ -8,6 +8,7 @@ import { nowSec } from './game.js';
 import { getLogChannelId, getOwnerId, isOwner } from './config.js';
 import { disableEmoji, emojiId, isEmojiError, stripCustomEmoji } from './emoji.js';
 import { setIcons } from './ui.js';
+import { eyebrow } from './rich.js';
 
 export { store };
 
@@ -141,14 +142,17 @@ function richInline(html) {
  */
 export function htmlToRich(html) {
   let out = String(html ?? '');
+  // A card that already carries a heading keeps it: only a panel without one
+  // may take its title from a lone bold line inside a blockquote.
+  const hasHeading = /^#{1,6} /m.test(out);
   // Blockquotes first: their bodies need the `> ` prefix, and a lone bold
   // line inside one is the card title.
   out = out.replace(/<blockquote([^>]*)>([\s\S]*?)<\/blockquote>/g, (_match, attrs, inner) => {
     const lines = richInline(String(inner).trim()).split('\n');
     let title = '';
-    // A plain blockquote may open the card; an expandable one is a nested
-    // detail, so it stays a callout and never becomes a second heading.
-    if (!/expandable/i.test(String(attrs)) && lines[0] && BOLD_ONLY.test(lines[0])) {
+    // A blockquote that is nothing but a bold line is the card title; any
+    // longer quote is a callout and never becomes a second heading.
+    if (!hasHeading && !/expandable/i.test(String(attrs)) && lines.length === 1 && BOLD_ONLY.test(lines[0])) {
       title = lines.shift();
     }
     const body = lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
@@ -163,6 +167,35 @@ export function htmlToRich(html) {
     .replace(BOLD_ONLY_GM, '### $1')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/**
+ * The eyebrow label for a card, derived from its title: the emoji and the
+ * punctuation go, the words stay. `🔍 WordSeek` becomes `wordseek`.
+ */
+function eyebrowLabel(title) {
+  return String(title ?? '')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}]/gu, '')
+    .replace(/[·•·—–:;,|/\\()\[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Give a card the shared opening: the spaced-out eyebrow above the heading.
+ * A card that already carries one is left alone.
+ */
+export function ensureEyebrow(markdown) {
+  const text = String(markdown ?? '');
+  if (!text) return text;
+  // Already has the eyebrow line?
+  if (/^[A-Z][A-Z0-9 &·—-]*\n#{1,6} /.test(text)) return text;
+  const m = text.match(/^#{1,3} ([^\n]+)\n/);
+  if (!m) return text;
+  const label = eyebrowLabel(m[1]);
+  if (!label) return text;
+  return `${eyebrow(label)}\n${text}`;
 }
 
 /**
@@ -190,7 +223,8 @@ export async function say(chatId, text, replyMarkup) {
 export async function sendRich(chatId, markdown, replyMarkup) {
   // Classic HTML panels are converted first — the rich endpoint speaks
   // markdown, so raw HTML would be shown to the user as literal tags.
-  const body = isHtmlPanel(markdown) ? htmlToRich(markdown) : String(markdown);
+  // Every card then gets the shared opening: eyebrow + heading.
+  const body = ensureEyebrow(isHtmlPanel(markdown) ? htmlToRich(markdown) : String(markdown));
   try {
     return await api.sendRichMessage({
       chat_id: chatId,

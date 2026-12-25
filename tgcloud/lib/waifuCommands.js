@@ -1766,7 +1766,16 @@ function pluginListView(items, page, notice) {
     ? ['| Plugin | Ver | State | Commands |', '| --- | --- | --- | --- |', ...rows].join('\n')
     : 'No bundled plugins were found.';
   const noticeText = notice ? `${notice}\n\n` : '';
-  const body = `${noticeText}<b>${active}/${items.length} healthy</b> · built-in manifests · page <code>${current + 1}/${pages}</code>\n\n${table}\n\n<b>⚡ Owner CLI shortcuts</b>\n<code>/plugins start|stop|reload &lt;name&gt;</code> · <code>/plugins info &lt;name&gt;</code>`;
+  // The table sits outside the quote: a markdown table inside a blockquote
+  // is not a table for the rich renderer.
+  const body = [
+    noticeText + `<b>${active}/${items.length} healthy</b> · built-in manifests · page <code>${current + 1}/${pages}</code>`,
+    '',
+    table,
+    '',
+    '<b>⚡ Owner CLI shortcuts</b>',
+    '<code>/plugins start|stop|reload &lt;name&gt;</code> · <code>/plugins info &lt;name&gt;</code>',
+  ].join('\n');
   const keyboardRows = slice.map((item) => [
     btn(`${item.emoji} ${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`,
       `plugins:toggle:${item.key}:${current}:list`,
@@ -1785,7 +1794,7 @@ function pluginListView(items, page, notice) {
     btn('✖ Close', 'plugins:close', { style: 'danger' }),
   ]);
   return {
-    body: `${eyebrow('owner tools')}\n## 🧩 Plugin Manager\n<blockquote>${body}</blockquote>`,
+    body: `${eyebrow('owner tools')}\n## 🧩 Plugin Manager\n${body}`,
     keyboard: { inline_keyboard: keyboardRows },
   };
 }

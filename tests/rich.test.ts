@@ -35,6 +35,13 @@ describe("classic HTML panels become rich cards", () => {
     expect(htmlToRich("<blockquote><b>Sticker tools</b></blockquote>")).toBe("## Sticker tools");
   });
 
+  it("never gives a card a second heading", () => {
+    const out = htmlToRich(
+      "## 🔍 WordSeek\n<blockquote><b>The ultimate word guessing challenge</b></blockquote>\n<b>How to play</b>\n• Send a word",
+    );
+    expect(out).toBe("## 🔍 WordSeek\n> **The ultimate word guessing challenge**\n\n### How to play\n- Send a word");
+  });
+
   it("keeps an expandable blockquote a callout, never a second heading", () => {
     const out = htmlToRich(
       "<blockquote><b>Sticker info</b></blockquote>\n<blockquote expandable><b>Quick start</b>\n• Send <code>100</code></blockquote>",

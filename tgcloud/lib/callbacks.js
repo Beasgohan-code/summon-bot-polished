@@ -20,7 +20,8 @@ import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderMarketPanel, renderOwnerPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername } from './core.js';
 import {
-  handleFontCallback, handleFunCallback, handleWaifuCallback, handleWordseekCallback, handleWordseekReviewCallback,
+  handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
+  handleWordseekCallback, handleWordseekReviewCallback,
 } from './waifuCommands.js';
 
 export async function handleCallback(callback, ctx) {
@@ -48,6 +49,10 @@ export async function handleCallback(callback, ctx) {
       if (!user) return;
       if (await handleWordseekCallback(callback, chatId, user, data)) return;
       if (await handleWordseekReviewCallback(callback, chatId, user, data)) return;
+    }
+    if (data.startsWith('aictrl:')) {
+      if (!user || !chatId) return;
+      if (await handleAiControlCallback(callback, chatId, user, data)) return;
     }
     if (data.startsWith('plugins:') || data.startsWith('prefix:') || data.startsWith('post:')) {
       if (!user) return;

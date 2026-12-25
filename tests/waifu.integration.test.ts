@@ -8,9 +8,10 @@ import { wordseekStore } from "../tgcloud/lib/wordseek.js";
 import { createRequest, getRequest, deleteRequest } from "../tgcloud/lib/fun.js";
 import { aiSettings, aiSetEndpoint, aiConfigured, dropMemory, memoryAppend, memorySnapshot, setMemoryEnabled, memoryEnabled } from "../tgcloud/lib/ai.js";
 import {
-  handleFontCallback, handleFunCallback, handleWaifuCallback, handleWaifuCommand,
-  handleWordseekCallback, handleWordseekReviewCallback,
+  handleAiControlCallback, handleFontCallback, handleFunCallback, handleGroupAutomation,
+  handleWaifuCallback, handleWaifuCommand, handleWordseekCallback, handleWordseekReviewCallback,
 } from "../tgcloud/lib/waifuCommands.js";
+import { automationIntent, setAutomationEnabled, setGroupChatEnabled } from "../tgcloud/lib/ai.js";
 
 const OWNER_ID = 4242;
 const GROUP_ID = -1001234567890;
@@ -242,9 +243,9 @@ describe("waifu command layer", () => {
   it("lets the owner toggle plugins and prefix-free commands", async () => {
     await handleWaifuCommand('plugins', '', message('/plugins', { chat: privateChat() }), user(), null);
     const sent = lastCall('sendRichMessage');
-    expect(JSON.stringify(sent)).toContain('Waifu plugins');
+    expect(JSON.stringify(sent)).toContain('Plugin Manager');
 
-    await handleWaifuCallback(callback('plugins:toggle:fun', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:toggle:fun');
+    await handleWaifuCallback(callback('plugins:toggle:fun:0', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:toggle:fun:0');
     const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fun' });
     expect(row.value).toBe('0');
   });
@@ -273,5 +274,118 @@ describe("waifu command layer", () => {
     );
     const after = await wordseekStore.activeGame(GROUP_ID, Math.floor(Date.now() / 1000));
     expect(after.hints.length).toBe(1);
+  });
+});
+
+describe("group automation", () => {
+  it("parses only explicit group-info requests", () => {
+    expect(automationIntent("change group name to Friends")).toEqual({ kind: 'title', value: 'Friends' });
+    expect(automationIntent("set the group description to Welcome everyone"))
+      .toEqual({ kind: 'description', value: 'Welcome everyone' });
+    expect(automationIntent("set group photo")).toEqual({ kind: 'photo', value: null });
+    expect(automationIntent("what is in this photo?")).toBeNull();
+    expect(automationIntent("hello there")).toBeNull();
+  });
+
+  it("renames the group for an authorised admin", async () => {
+    await setGroupChatEnabled(GROUP_ID, true);
+    await setAutomationEnabled(GROUP_ID, true);
+    const msg = message('change group name to Friends', {
+      from: { id: OWNER_ID, first_name: 'Ada', username: 'owner_user', is_bot: false },
+    });
+    // The bot username is unknown in tests, so the mention check is satisfied
+    // by replying to the bot instead.
+    msg.reply_to_message = { message_id: 3, from: { id: 1, is_bot: true }, chat: { id: GROUP_ID } };
+    const handled = await handleGroupAutomation(msg, { id: OWNER_ID, first_name: 'Ada' }, groupChat());
+    expect(handled).toBe(true);
+    const call = lastCall('setChatTitle');
+    expect(call).toBeTruthy();
+    expect(call.title).toBe('Friends');
+  });
+
+  it("refuses an unauthorised request", async () => {
+    await setGroupChatEnabled(GROUP_ID, true);
+    await setAutomationEnabled(GROUP_ID, true);
+    const msg = message('change group name to Nope', {
+      from: { id: 777, first_name: 'Zed', is_bot: false },
+    });
+    msg.reply_to_message = { message_id: 3, from: { id: 1, is_bot: true }, chat: { id: GROUP_ID } };
+    await handleGroupAutomation(msg, { id: 777, first_name: 'Zed' }, groupChat());
+    expect(lastCall('setChatTitle')).toBeFalsy();
+  });
+});
+
+describe("chatbot control centre", () => {
+  it("shows the control panel and toggles the chatbot from a button", async () => {
+    await aiSetEndpoint({ url: 'https://example.com/v1/chat/completions', key: 'sk-test', model: 'gpt-test' });
+    await handleWaifuCommand('chatbot', '', message('/chatbot'), user(), null);
+    const sent = lastCall('sendRichMessage');
+    expect(JSON.stringify(sent)).toContain('Control center');
+
+    await handleAiControlCallback(
+      callback('aictrl:abcdef123456:chatbot:on:0', { chatId: GROUP_ID }),
+      GROUP_ID, user(), 'aictrl:abcdef123456:chatbot:on:0',
+    );
+    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:chat:${GROUP_ID}` });
+    expect(row?.value).toBe('1');
+  });
+});
+
+describe("post composer", () => {
+  it("walks through the draft steps and keeps the preview", async () => {
+    await handleWaifuCommand('post', 'Hello world', message('/post Hello world', { chat: privateChat() }), user(), null);
+    const state = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
+      ':u': OWNER_ID, ':c': OWNER_ID,
+    });
+    expect(state).toBeTruthy();
+    expect(JSON.parse(state.data).text).toBe('Hello world');
+
+    const { handlePostComposerStep } = await import('../tgcloud/lib/waifuCommands.js');
+    await handlePostComposerStep(message('remove', { chat: privateChat() }), user(), privateChat());
+    const after = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
+      ':u': OWNER_ID, ':c': OWNER_ID,
+    });
+    expect(JSON.parse(after.data).step).toBe('buttons');
+
+    await handlePostComposerStep(message('Open | Close', { chat: privateChat() }), user(), privateChat());
+    const withButtons = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
+      ':u': OWNER_ID, ':c': OWNER_ID,
+    });
+    expect(JSON.parse(withButtons.data).buttons).toEqual(['Open', 'Close']);
+    expect(JSON.parse(withButtons.data).step).toBe('target');
+
+    await handlePostComposerStep(message('@summonbot', { chat: privateChat() }), user(), privateChat());
+    const done = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
+      ':u': OWNER_ID, ':c': OWNER_ID,
+    });
+    expect(done).toBeNull();
+    expect(JSON.stringify(lastCall('sendRichMessage'))).toContain('Draft saved');
+  });
+});
+
+describe("secretary", () => {
+  it("turns the personal secretary on and off", async () => {
+    await aiSetEndpoint({ url: 'https://example.com/v1/chat/completions', key: 'sk-test', model: 'gpt-test' });
+    await handleWaifuCommand('secretary', 'on', message('/secretary on', { chat: privateChat() }), user(), null);
+    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:secretary:${OWNER_ID}` });
+    expect(row?.value).toBe('1');
+    expect(JSON.stringify(lastCall('sendRichMessage'))).toContain('Your secretary');
+
+    await handleWaifuCommand('secretary', 'off', message('/secretary off', { chat: privateChat() }), user(), null);
+    const off = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:secretary:${OWNER_ID}` });
+    expect(off).toBeNull();
+  });
+
+  it("keeps the business memory switch separate", async () => {
+    await handleWaifuCommand('secretary', 'business memory on', message('/secretary business memory on', { chat: privateChat() }), user(), null);
+    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:secretary:businessmem:${OWNER_ID}` });
+    expect(row?.value).toBe('1');
+  });
+});
+
+describe("deployment doctor", () => {
+  it("reports the local preflight", async () => {
+    await handleWaifuCommand('doctor', '', message('/doctor', { chat: privateChat() }), user(), null);
+    expect(JSON.stringify(lastCall('sendRichMessage'))).toContain('Deployment check');
   });
 });

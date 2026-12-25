@@ -159,10 +159,18 @@ compiled counterparts for the tgcloud runtime (regenerate with
 `npx tsc src/game.ts src/services.ts src/seed.ts src/store/types.ts src/i18n.ts --outDir tgcloud/lib --module ESNext --target ES2022 --moduleResolution bundler --skipLibCheck` and fix the `./store/types.js` → `./types.js` import).
 
 ```bash
-npm test          # vitest — game rules + services + rich UI builders (72 tests)
+npm test          # vitest — game rules + services + rich UI + Waifu plugins (114 tests)
 npx tsc --noEmit  # typecheck the TS engine
 npx tgcloud status
+node scripts/audit-imports.mjs   # cross-module import/export audit
 ```
+
+The Waifu plugin suites are covered by two new vitest files: `tests/waifu.test.ts`
+(pure mechanics — font glyph tables compared byte-for-byte against Fiona's
+`unit/font_styles.py`, WordSeek scoring/feedback, couple maths) and
+`tests/waifu.integration.test.ts`, which runs the ported SQL against a real
+in-memory SQLite database via a `sdk/db` stub, so the schemas, upserts and
+aggregations are exercised for real.
 
 ## Platform limits to know
 
@@ -174,6 +182,14 @@ npx tgcloud status
 - BotFather owns the webhook: use `tgcloud webhook sync` after adding handlers.
 
 ## History
+
+v3.7.0 — **Fiona / Waifu plugin suite ported in full.** The whole Waifu
+feature set now runs on the tgcloud runtime: WordSeek puzzles, the consent-first
+fun & social reactions and couple cards, the 34-style Unicode font styler, the
+sticker tools, and the AI assistant (with group automation, a chatbot control
+centre and a post composer). Every one of the **218 command tokens** in Fiona's
+`waifu/` tree is now covered — verified mechanically, zero missing. See
+[Round 8](#round-8-v370-fiona--waifu-plugin-suite) below.
 
 v3.6.0 — Nyxa UI pass: Mini App restyled in the Fiona / Waifu palette
 (deep plum, lavender accent, Playfair Display + DM Sans, glass bars, rarity
@@ -204,6 +220,46 @@ v3.0.0 — rewritten for Telegram's official Serverless (`tgcloud`); renamed to
 **Summon Bot**; rich messages; premium emoji with fallback; jackpot, set
 bonuses, album value, referrals. The previous Cloudflare Workers build
 (grammY + D1) was replaced — Telegram Serverless is the target platform.
+
+## Round 8 (v3.7.0): Fiona / Waifu plugin suite
+
+The original bot's Waifu side is not one file but a set of plugins — `fun`,
+`wordseek`, `stickers`, `chatbot`, the font styler and the owner plugin
+manager. They are now ported onto the tgcloud runtime, keeping the same
+commands, the same flows and the same buttons.
+
+- **🔍 WordSeek** (`tgcloud/lib/wordseek.js`) — 4/5/6-letter puzzles, the
+  same answer banks and level curve (easy → medium after 3 solves → hard
+  after 7), duplicate-safe 🟩🟨🟥 feedback, 30-guess cap, `max(1, 30 −
+  guesses − 5×hints)` scoring, per-group difficulty progression, leaderboards
+  (today/week/month/year/all, chat or global, optional length filter) and a
+  suggestion queue the owner reviews in private.
+- **🎉 Fun & social** (`tgcloud/lib/fun.js`) — consent-first `/hug` `/kiss`
+  `/cuddle` invitations with Accept / Pass / Withdraw buttons (only the
+  recipient can answer), the seven reaction commands, the 20 SFW image
+  categories, and the couple-of-the-day cards. Pair picks are seeded with
+  SHA-256 exactly like Fiona, so the same chat and day always produce the
+  same couple and the same 50–100 compatibility score.
+- **🔤 Font styler** (`tgcloud/lib/fonts.js`) — all 34 styles with the same
+  glyph tables (verified byte-for-byte against `unit/font_styles.py`),
+  aliases, 9-per-page picker, 30-minute preview lifetime, owner-only preview.
+- **🏷️ Sticker tools** (`tgcloud/lib/stickers.js`) — ID and info cards with an
+  **Open sticker pack** button, original-file export (WebP/TGS/WebM — the
+  serverless runtime has no rasteriser, so PNG conversion is the one thing
+  that cannot be reproduced), quote cards and meme captions.
+- **🤖 Assistant** (`tgcloud/lib/ai.js`) — `/ask` `/chat` `/agent`, optional
+  private memory, the Telegram identity card, the owner-configured provider
+  (`/aiapi`), a **Chatbot · Control center** and **Automation · Control
+  center** with live buttons, group automation (rename / re-describe / set
+  the group photo from chat) and a multi-step post composer.
+
+**Deliberately not reproduced (impossible on Telegram Serverless):** the
+Pillow-rendered PNG sticker export and image post cards (no rasteriser — the
+original file and rich-text cards are used instead), the MTProto music
+voice-chat half, and owner `/eval` (arbitrary code execution).
+
+**Tests:** 114 passing (72 existing + 42 new). **Deploy:** `tgcloud push`
+then `tgcloud migrate` — the new plugin tables ship in `tgcloud/schema.js`.
 
 ## Round 7 (v3.5.0 — FINAL): Fiona audit confirmation + Rich UI upgrade
 

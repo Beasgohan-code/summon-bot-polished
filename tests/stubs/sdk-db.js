@@ -51,6 +51,13 @@ const DDL = [
      action TEXT NOT NULL, emoji TEXT NOT NULL DEFAULT '', request_text TEXT NOT NULL DEFAULT '',
      accepted_text TEXT NOT NULL DEFAULT '', message_id INTEGER NOT NULL DEFAULT 0,
      expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS user_states (
+     user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, action TEXT NOT NULL DEFAULT '',
+     data TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (user_id, chat_id))`,
+  `CREATE TABLE IF NOT EXISTS sudos (
+     user_id INTEGER PRIMARY KEY, moderate INTEGER DEFAULT 0, spawn_flag INTEGER DEFAULT 0,
+     chars INTEGER DEFAULT 0, economy INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS ai_memory (
      user_id INTEGER PRIMARY KEY, messages TEXT NOT NULL DEFAULT '[]', updated_at INTEGER DEFAULT 0)`,
 ];
@@ -112,7 +119,7 @@ const db = {
   },
   /** Test helper: wipe every table between cases. */
   async reset() {
-    for (const table of ['meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions',
+    for (const table of ['meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions', 'sudos', 'user_states',
       'wordseek_games', 'wordseek_scores', 'wordseek_history', 'wordseek_suggestions',
       'fun_requests', 'ai_memory']) {
       sqlite.exec(`DELETE FROM ${table}`);

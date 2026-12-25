@@ -85,6 +85,77 @@ export async function setGroupChatEnabled(chatId, enabled) {
   else await db.run(sql`DELETE FROM meta WHERE key = ${`ai:chat:${chatId}`}`);
 }
 
+/** Group automation: natural-language group title / description / photo edits. */
+export async function automationEnabled(chatId) {
+  return (await metaGet(`ai:automation:${chatId}`)) === '1';
+}
+export async function setAutomationEnabled(chatId, enabled) {
+  if (enabled) await metaSet(`ai:automation:${chatId}`, '1');
+  else await db.run(sql`DELETE FROM meta WHERE key = ${`ai:automation:${chatId}`}`);
+}
+
+/** Read both group switches together so a read failure is never shown as "off". */
+export async function groupSettingsSnapshot(chatId) {
+  try {
+    const [chatOn, automationOn] = await Promise.all([
+      groupChatEnabled(chatId),
+      automationEnabled(chatId),
+    ]);
+    return { chatOn, automationOn };
+  } catch {
+    return null;
+  }
+}
+
+const TITLE_RE = /^(?:(?:please|can you|could you)\s+)?(?:change|set|update|rename)\s+(?:(?:the|this|our)\s+)?(?:group|gc|chat)(?:'s)?\s+(name|title|description|bio|caption)\s+(?:to|as)\s+(.+?)\s*$/i;
+const PHOTO_RE = /^(?:(?:please|can you|could you)\s+)?(?:change|set|update)\s+(?:(?:the|this|our)\s+)?(?:group|gc|chat)(?:'s)?\s+(?:photo|picture|pic|image)(?:\s+(?:to\s+)?(?:this|this photo|this picture|this image))?\s*[.!]?$/i;
+
+/**
+ * Accept only explicit requests; the new value always comes from the user.
+ * Returns { kind: 'title'|'description'|'photo', value } or null.
+ */
+export function automationIntent(prompt) {
+  const text = s(prompt).trim();
+  const match = TITLE_RE.exec(text);
+  if (match) {
+    const kind = ['name', 'title'].includes(match[1].toLowerCase()) ? 'title' : 'description';
+    let value = match[2].trim();
+    const quoted = /^([\"'])(.*)\1[.!]?$/s.exec(value);
+    if (quoted) value = quoted[2].trim();
+    return { kind, value };
+  }
+  if (PHOTO_RE.test(text)) return { kind: 'photo', value: null };
+  return null;
+}
+
+// ----------------------------------------------------------------- secretary
+/** Personal assistant opt-in (per user). */
+export async function secretaryEnabled(userId) {
+  return (await metaGet(`ai:secretary:${userId}`)) === '1';
+}
+export async function setSecretaryEnabled(userId, enabled) {
+  if (enabled) await metaSet(`ai:secretary:${userId}`, '1');
+  else await db.run(sql`DELETE FROM meta WHERE key = ${`ai:secretary:${userId}`}`);
+}
+
+/** Telegram Business (personal DM) opt-in. */
+export async function businessSecretaryEnabled(userId) {
+  return (await metaGet(`ai:secretary:business:${userId}`)) === '1';
+}
+export async function setBusinessSecretaryEnabled(userId, enabled) {
+  if (enabled) await metaSet(`ai:secretary:business:${userId}`, '1');
+  else await db.run(sql`DELETE FROM meta WHERE key = ${`ai:secretary:business:${userId}`}`);
+}
+
+/** Short-lived business memory toggle. */
+export async function businessMemoryEnabled(userId) {
+  return (await metaGet(`ai:secretary:businessmem:${userId}`)) === '1';
+}
+export async function setBusinessMemoryEnabled(userId, enabled) {
+  if (enabled) await metaSet(`ai:secretary:businessmem:${userId}`, '1');
+  else await db.run(sql`DELETE FROM meta WHERE key = ${`ai:secretary:businessmem:${userId}`}`);
+}
+
 // ------------------------------------------------------------------- request
 function endpoint(url) {
   const base = s(url).trim().replace(/\/+$/, '');

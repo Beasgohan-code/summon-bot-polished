@@ -3,6 +3,7 @@
 // couple cards, the Unicode font styler, sticker tools and the AI assistant.
 // `handleWaifuCommand` returns true when it consumed the command.
 import { api } from 'sdk';
+import db from 'sdk/db';
 import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername } from './core.js';
 import { escapeHtml as esc } from './ui.js';
 import {
@@ -21,12 +22,15 @@ import {
   wordseekStore,
 } from './wordseek.js';
 import {
-  captionPhoto, exportStickerFile, quoteCard, stickerFromMessage, stickerIdCard, stickerInfo, stickerInfoCard,
+  captionPhoto, exportStickerFile, quoteCard, stickerFromMessage, stickerIdCard, stickerInfo,
+  stickerInfoCard, stickerPackKeyboard,
 } from './stickers.js';
 import {
-  aiConfigured, aiModel, aiSetEndpoint, aiSettings, askAI, dropMemory, groupChatEnabled,
-  lookupChat, memoryAppend, memoryEnabled, memorySnapshot, researchAsk, setGroupChatEnabled,
-  setMemoryEnabled, tginfoCard,
+  aiConfigured, aiModel, aiSetEndpoint, aiSettings, askAI, automationEnabled, automationIntent,
+  businessMemoryEnabled, businessSecretaryEnabled, dropMemory, groupChatEnabled,
+  groupSettingsSnapshot, lookupChat, memoryAppend, memoryEnabled, memorySnapshot, researchAsk,
+  secretaryEnabled, setAutomationEnabled, setBusinessMemoryEnabled, setBusinessSecretaryEnabled,
+  setGroupChatEnabled, setMemoryEnabled, setSecretaryEnabled, tginfoCard,
 } from './ai.js';
 
 export const PLUGINS = [
@@ -563,6 +567,11 @@ export async function handleFontCallback(callback, chatId, user, data) {
   if (style === 'info') { await toast(callback, 'Choose a font or browse the pages.'); return true; }
   if (style === 'close') {
     await store.metaSet(`font:${token}`, '').catch(() => undefined);
+    const msg = callback?.message;
+    if (msg?.chat?.id && msg?.message_id) {
+      await api.editMessageReplyMarkup({ chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } })
+        .catch(() => undefined);
+    }
     await toast(callback, 'Preview closed.');
     return true;
   }
@@ -586,12 +595,21 @@ export async function handleFontCallback(callback, chatId, user, data) {
 async function stickerCommand(message, chatId, action) {
   const sticker = stickerFromMessage(message);
   if (!sticker) {
-    await say(chatId, `## 🏷️ Sticker tools\n<blockquote>Reply to a sticker with <code>/${action}</code>.</blockquote>`);
+    await say(chatId, '## 🏷️ Sticker tools\n<blockquote>Reply to a sticker with <code>/stickerinfo</code>, <code>/stickerid</code>, <code>/getsticker</code>, or <code>/stickerfile</code>.</blockquote>');
     return;
   }
   const info = stickerInfo(sticker);
   if (action === 'stickerid') { await sendCard(chatId, stickerIdCard(info)); return; }
-  if (action === 'stickerinfo' || action === 'stinfo') { await sendCard(chatId, stickerInfoCard(info)); return; }
+  if (action === 'stickerinfo' || action === 'stinfo') {
+    await sendCard(chatId, stickerInfoCard(info), stickerPackKeyboard(info) ?? undefined);
+    return;
+  }
+  if (action === 'getsticker' && info.kind !== 'static') {
+    // Fiona exports a PNG here; the serverless runtime has no rasteriser, so
+    // the original file is the closest equivalent — but the guidance matches.
+    await say(chatId, '## ⚠️ Sticker export\n<blockquote>PNG export supports static stickers only. Use <code>/stickerfile</code> to save the original animated or video file.</blockquote>');
+    return;
+  }
   const label = action === 'getsticker' ? 'Static sticker' : action === 'stickerfile' ? 'Sticker file' : 'Video sticker';
   try {
     await exportStickerFile(chatId, info, { caption: `${label} · <code>${esc(info.fileUniqueId)}</code>` });
@@ -635,13 +653,15 @@ async function mmfCommand(message, chatId, args) {
 // ----------------------------------------------------------------------- AI
 async function aiAskCommand(message, user, chat, args, mode) {
   const chatId = chat.id;
-  const prompt = String(args ?? '').trim();
+  const reply = message?.reply_to_message;
+  const replyText = String(reply?.text ?? reply?.caption ?? '').trim();
+  const prompt = String(args ?? '').trim() || replyText;
   if (!prompt) {
-    await say(chatId, `## 🤖 Nyxa assistant\n<blockquote>Use <code>/${mode === 'agent' ? 'agent' : 'ask'} &lt;question&gt;</code> to ask a one-shot question.</blockquote>`);
+    await say(chatId, `## 💬 Chatbot\n<blockquote>Use <code>/${mode === 'agent' ? 'agent' : 'ask'} &lt;question&gt;</code>, or reply to a text message with <code>/${mode === 'agent' ? 'agent' : 'ask'}</code>.</blockquote>`);
     return;
   }
   if (chat.type !== 'private' && !(await groupChatEnabled(chatId))) {
-    await say(chatId, '## 🤖 Nyxa assistant\n<blockquote>The assistant is off in this group. A group admin can enable it with <code>/chatbot on</code>.</blockquote>');
+    await say(chatId, '## 🔒 Chatbot\n<blockquote>An admin must turn on <code>/chatbot on</code> first.</blockquote>');
     return;
   }
   if (!(await aiConfigured())) {
@@ -690,17 +710,158 @@ async function aiGroupToggle(message, user, chat, args) {
     return;
   }
   const action = String(args ?? '').trim().split(/\s+/)[0].toLowerCase() || 'status';
+  if (!['on', 'off', 'status'].includes(action)) {
+    await say(chatId, '## 🤖 Nyxa assistant\n<blockquote>Use <code>/chatbot on</code>, <code>/chatbot off</code>, or <code>/chatbot status</code>.</blockquote>');
+    return;
+  }
   if (action === 'on' || action === 'off') {
     if (!(await hasPerm(user.id, 'moderate', chatId))) {
-      await say(chatId, '⛔ Only a group admin or sudo can change that.');
+      await say(chatId, '## 🔒 Chatbot\n<blockquote>Only the bot owner or a group admin can change this setting.</blockquote>');
+      return;
+    }
+    if (action === 'on' && !(await aiConfigured())) {
+      await say(chatId, '## ⚠️ Chatbot\n<blockquote>Configure the AI provider before enabling the chatbot.</blockquote>');
       return;
     }
     await setGroupChatEnabled(chatId, action === 'on');
-    await say(chatId, `## 🤖 Nyxa assistant\n<blockquote>Group assistant replies: <b>${action === 'on' ? 'enabled' : 'disabled'}</b>.</blockquote>`);
+  }
+  await showAiControls(chatId, 'chatbot');
+}
+
+async function aiAutomationCommand(message, user, chat, args) {
+  const chatId = chat.id;
+  if (!isGroupChat(chat)) {
+    await say(chatId, '## ⚡ Automation\n<blockquote>Automation works inside groups — use <code>/automation</code> in a group.</blockquote>');
     return;
   }
-  const enabled = await groupChatEnabled(chatId);
-  await say(chatId, `## 🤖 Nyxa assistant\n<blockquote>Group assistant replies: <b>${enabled ? 'enabled' : 'disabled'}</b>\nA group admin can change it with <code>/chatbot on|off</code>.</blockquote>`);
+  const action = String(args ?? '').trim().split(/\s+/)[0].toLowerCase() || 'status';
+  if (!['on', 'off', 'status'].includes(action)) {
+    await say(chatId, '## ⚡ Automation\n<blockquote>Use <code>/automation on</code>, <code>/automation off</code>, or <code>/automation status</code>.</blockquote>');
+    return;
+  }
+  if (action === 'on' || action === 'off') {
+    if (!(await hasPerm(user.id, 'moderate', chatId))) {
+      await say(chatId, '## 🔒 Automation\n<blockquote>Only the bot owner or a group admin with permission to change group info can change this setting.</blockquote>');
+      return;
+    }
+    await setAutomationEnabled(chatId, action === 'on');
+  }
+  await showAiControls(chatId, 'automation');
+}
+
+/** Fiona's "Chatbot · Control center" panel, rebuilt for the tgcloud runtime. */
+function aiControlPanel(view, snapshot, token, revision, configured = false) {
+  const state = (flag) => (flag ? '🟢 <b>ON</b>' : '⚪ <b>OFF</b>');
+  const btn = (label, panel, action, style = 'primary') => ({
+    text: label,
+    callback_data: `aictrl:${token}:${panel}:${action}:${revision}`,
+    style,
+  });
+  if (!snapshot) {
+    return {
+      body: '## ⚠️ Settings unavailable\n<blockquote>I couldn\'t read this group\'s settings. No status or change can be confirmed.</blockquote>\n<i>Try Refresh or use the commands again later.</i>',
+      keyboard: { inline_keyboard: [[btn('🔄 Refresh', view, 'refresh')]] },
+    };
+  }
+  const { chatOn, automationOn } = snapshot;
+  if (view === 'chatbot') {
+    const readiness = chatOn && configured
+      ? 'Listening for mentions and replies'
+      : (chatOn ? 'Provider configuration needed' : 'Not answering in this group');
+    const body = [
+      `<b>🤖 Chatbot</b>  ${state(chatOn)}`,
+      `<b>⚙️ Provider</b>  ${configured ? '<b>Configured</b> · not checked' : '<b>Not configured</b>'}`,
+      `<b>💡 ${readiness}</b>`,
+      '',
+      '<b>How to chat</b>',
+      'Mention or reply to me, or use <code>/ask your question</code>.',
+      '',
+      '<b>Privacy</b>',
+      'Group history isn\'t stored; your current message and requested tool results may be sent to the AI provider.',
+    ].join('\n');
+    return {
+      body: `## 🤖 Chatbot · Control center\n<blockquote>${body}</blockquote>`,
+      keyboard: {
+        inline_keyboard: [
+          [btn(chatOn ? '⚡ Turn off' : '✅ Turn on', view, chatOn ? 'off' : 'on', chatOn ? 'danger' : 'success'),
+            btn('🔄 Refresh', view, 'refresh')],
+          [btn('⚙️ Automation settings ›', 'automation', 'view')],
+        ],
+      },
+    };
+  }
+  const readiness = chatOn && automationOn
+    ? 'Enabled · permissions required'
+    : (automationOn ? 'Paused · turn chatbot on' : 'Disabled');
+  const body = [
+    `<b>⚡ Automation</b>  ${state(automationOn)}`,
+    `<b>🤖 Chatbot</b>  ${state(chatOn)}`,
+    `<b>📍 Status</b>  ${readiness}`,
+    '',
+    '<b>What I can change</b>',
+    '✏️ Group name &amp; description',
+    '🖼️ Group photo from a replied-to photo',
+    '',
+    '<b>Try it</b>',
+    '<code>change group name to Friends</code>',
+    '<code>set group description to Welcome</code>',
+    'Reply to a photo and mention me: <code>set group photo</code>.',
+    '',
+    '<i>Authorized requests run immediately. Both settings and the right Telegram permissions are required.</i>',
+  ].join('\n');
+  return {
+    body: `## ⚡ Automation · Control center\n<blockquote>${body}</blockquote>`,
+    keyboard: {
+      inline_keyboard: [
+        [btn(automationOn ? '⚡ Turn off' : '✅ Turn on', view, automationOn ? 'off' : 'on', automationOn ? 'danger' : 'success'),
+          btn('🔄 Refresh', view, 'refresh')],
+        [btn('‹ Chatbot settings', 'chatbot', 'view')],
+      ],
+    },
+  };
+}
+
+/** Show the chatbot / automation control centre with live buttons. */
+async function showAiControls(chatId, view) {
+  const configured = await aiConfigured();
+  const snapshot = await groupSettingsSnapshot(chatId);
+  const token = newToken();
+  const panel = aiControlPanel(view, snapshot, token, 0, configured);
+  await sendCard(chatId, panel.body, panel.keyboard);
+  return token;
+}
+
+/** Owner-only group-control callback (`aictrl:<token>:<view>:<action>:<rev>`). */
+export async function handleAiControlCallback(callback, chatId, user, data) {
+  const m = /^aictrl:([a-f0-9]{12}):(chatbot|automation):(on|off|refresh|view):([0-9]{1,8})$/.exec(String(data));
+  if (!m) return false;
+  const [, , view, action] = m;
+  if (!(await hasPerm(user.id, 'moderate', chatId))) {
+    await toast(callback, 'Only the bot owner or a group admin can change this setting.', true);
+    return true;
+  }
+  if (action === 'on' || action === 'off') {
+    if (view === 'chatbot') {
+      if (action === 'on' && !(await aiConfigured())) {
+        await toast(callback, 'Configure the AI provider before enabling the chatbot.', true);
+        return true;
+      }
+      await setGroupChatEnabled(chatId, action === 'on');
+    } else {
+      await setAutomationEnabled(chatId, action === 'on');
+    }
+  }
+  const snapshot = await groupSettingsSnapshot(chatId);
+  const token = String(data).split(':')[1];
+  const panel = aiControlPanel(view, snapshot, token, 0, await aiConfigured());
+  const msg = callback?.message;
+  if (msg?.message_id) {
+    const base = { chat_id: chatId, message_id: msg.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+    if (msg.caption) await api.editMessageCaption({ ...base, caption: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
+    else await api.editMessageText({ ...base, text: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
+  }
+  await toast(callback, action === 'on' || action === 'off' ? 'Saved.' : '');
+  return true;
 }
 
 async function aiApiCommand(chatId, user, args) {
@@ -738,18 +899,340 @@ async function tginfoCommand(message, chatId, args) {
   }
 }
 
-async function postCommand(chatId, user, args) {
+const POST_TTL_SECONDS = 15 * 60;
+const POST_STEPS = ['text', 'photo', 'buttons', 'target'];
+
+function postKeyboard(token) {
+  return {
+    inline_keyboard: [
+      [{ text: '✏️ Edit text', callback_data: `post:edit:${token}:text`, style: 'primary' },
+        { text: '🔘 Edit buttons', callback_data: `post:edit:${token}:buttons`, style: 'primary' }],
+      [{ text: '📍 Edit target', callback_data: `post:edit:${token}:target`, style: 'primary' }],
+      [{ text: '👁️ Preview', callback_data: `post:preview:${token}`, style: 'primary' }],
+      [{ text: '🗑️ Discard', callback_data: `post:discard:${token}`, style: 'danger' }],
+    ],
+  };
+}
+
+function postPreviewCard(session) {
+  const rows = [];
+  if (session.text) rows.push(`<b>Text</b>\n${esc(session.text)}`);
+  if (session.photoId) rows.push('<b>Photo</b> · attached ✓');
+  if (session.buttons?.length) rows.push(`<b>Buttons</b> · ${session.buttons.map((b) => esc(b)).join(' · ')}`);
+  if (session.target) rows.push(`<b>Target</b> · <code>${esc(session.target)}</code>`);
+  if (!rows.length) rows.push('<i>Nothing drafted yet.</i>');
+  return `## 📝 Post composer\n<blockquote>${rows.join('\n\n')}</blockquote>\n<i>Nothing has been sent. The owner decides where it goes.</i>`;
+}
+
+function postStepPrompt(step) {
+  if (step === 'text') return 'Send the post text (or the prompt for the assistant to write it).';
+  if (step === 'photo') return 'Send a photo to attach, or type <code>remove</code> to skip it.';
+  if (step === 'buttons') return 'Send the button labels separated by <code>|</code>, or type <code>none</code>.';
+  return 'Send the destination group or channel as <code>@username</code> or a numeric id.';
+}
+
+function parsePostButtons(text) {
+  const raw = String(text ?? '').trim();
+  if (!raw || raw.toLowerCase() === 'none') return [];
+  return raw.split('|').map((part) => part.trim().slice(0, 32)).filter(Boolean).slice(0, 3);
+}
+
+async function savePostSession(userId, chatId, session) {
+  await store.setState({
+    userId, chatId, action: 'post_composer',
+    data: JSON.stringify(session), expiresAt: now() + POST_TTL_SECONDS,
+  });
+}
+
+/** Owner post wizard — a step machine mirroring Fiona's post composer. */
+async function postCommand(message, user, chat, args) {
+  const chatId = chat.id;
+  const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
   const text = String(args ?? '').trim();
-  if (!text) {
-    await say(chatId, '## 📝 Post wizard\n<blockquote>Use <code>/post &lt;text&gt;</code> to preview a post before sending it anywhere.</blockquote>');
+  const session = { text: '', photoId: '', buttons: [], target: '', step: 'text', token: newToken() };
+  if (text) {
+    session.text = text;
+    session.step = 'photo';
+  }
+  await savePostSession(user.id, chatId, session);
+  await sendCard(chatId, `${postPreviewCard(session)}\n<blockquote><b>Next</b> · ${postStepPrompt(session.step)}</blockquote>`, postKeyboard(session.token));
+}
+
+/** Handle one step of the post composer; returns true when it consumed input. */
+export async function handlePostComposerStep(message, user, chat) {
+  if (!user || !chat) return false;
+  const state = await store.getState(user.id, chat.id).catch(() => null);
+  if (!state || state.action !== 'post_composer') return false;
+  if (state.expiresAt <= now()) { await store.deleteState(user.id, chat.id); return false; }
+  let session;
+  try { session = JSON.parse(state.data); } catch { await store.deleteState(user.id, chat.id); return false; }
+  const text = String(message.text ?? message.caption ?? '').trim();
+  const photo = message.photo?.length ? message.photo[message.photo.length - 1] : null;
+
+  if (session.step === 'photo') {
+    if (photo) session.photoId = photo.file_id;
+    else if (text.toLowerCase() === 'remove') session.photoId = '';
+    else {
+      await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt('photo')}</blockquote>`);
+      return true;
+    }
+    session.step = 'buttons';
+  } else if (session.step === 'buttons') {
+    if (!text) {
+      await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt('buttons')}</blockquote>`);
+      return true;
+    }
+    session.buttons = parsePostButtons(text);
+    session.step = 'target';
+  } else if (session.step === 'target') {
+    if (!text) {
+      await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt('target')}</blockquote>`);
+      return true;
+    }
+    if (!/@[A-Za-z0-9_]{4,32}/.test(text) && !/^-?\d+$/.test(text)) {
+      await say(chat.id, '## 📝 Post composer\n<blockquote>Use a group or channel <code>@username</code> or a negative numeric id.</blockquote>');
+      return true;
+    }
+    session.target = text.replace(/^@/, '');
+    session.step = 'done';
+  } else {
+    await sendCard(chat.id, postPreviewCard(session), postKeyboard(session.token));
+    return true;
+  }
+  await savePostSession(user.id, chat.id, session);
+  if (session.step === 'done') {
+    await store.deleteState(user.id, chat.id);
+    await sendCard(chat.id, `${postPreviewCard(session)}\n<blockquote><b>Draft saved.</b> Nothing was published — the owner decides where it goes.</blockquote>`, postKeyboard(session.token));
+    return true;
+  }
+  await sendCard(chat.id, `${postPreviewCard(session)}\n<blockquote><b>Next</b> · ${postStepPrompt(session.step)}</blockquote>`, postKeyboard(session.token));
+  return true;
+}
+
+/**
+ * Group automation — an authorised admin can ask the bot to rename the group,
+ * rewrite its description or swap its photo. Only explicit, locally parsed
+ * requests are executed; nothing is inferred from model output.
+ */
+export async function handleGroupAutomation(message, user, chat) {
+  if (!isGroupChat(chat) || !user || message.from?.is_bot) return false;
+  if (message.forward_origin || message.forward_date || message.via_bot) return false;
+  const text = String(message.text ?? '').trim();
+  if (!text) return false;
+
+  const botUsername = await getBotUsername().catch(() => '');
+  const mentioned = Boolean(botUsername) && text.toLowerCase().includes(`@${String(botUsername).toLowerCase()}`);
+  const repliedToBot = Boolean(message.reply_to_message?.from?.is_bot);
+  if (!mentioned && !repliedToBot) return false;
+
+  const prompt = text.replace(new RegExp(`@${String(botUsername || 'bot')}`, 'gi'), ' ').trim();
+  const intent = automationIntent(prompt);
+  const enabled = await automationEnabled(chat.id);
+  if (!intent) {
+    if (!enabled) return false;
+    if (!(await groupChatEnabled(chat.id))) return false;
+    if (!(await hasPerm(user.id, 'moderate', chat.id))) return false;
+    await say(chat.id, '## ⚡ Automation\n<blockquote>I can change the group name, description and photo. Try <code>change group name to Friends</code>.</blockquote>');
+    return true;
+  }
+  if (!enabled) {
+    await say(chat.id, '## ℹ️ Automation\n<blockquote>Automation is off in this group. An authorized admin can enable it with <code>/automation on</code>.</blockquote>');
+    return true;
+  }
+  if (!(await groupChatEnabled(chat.id))) {
+    await say(chat.id, '## ℹ️ Automation\n<blockquote>Automation needs the chatbot switched on for this group. Use <code>/chatbot on</code> first.</blockquote>');
+    return true;
+  }
+  if (!(await hasPerm(user.id, 'moderate', chat.id))) {
+    await say(chat.id, '## 🔒 Automation\n<blockquote>Only the bot owner or a group admin with permission to change group info can do that.</blockquote>');
+    return true;
+  }
+  const { kind, value } = intent;
+  if (kind !== 'photo') {
+    const limit = kind === 'title' ? 128 : 255;
+    if (!value || value.length > limit || (kind === 'title' && /[\r\n]/.test(value))) {
+      await say(chat.id, `## ⚡ Automation\n<blockquote>Please supply a valid ${kind} of 1–${limit} characters.</blockquote>`);
+      return true;
+    }
+  } else {
+    const photo = message.reply_to_message?.photo?.length
+      ? message.reply_to_message.photo[message.reply_to_message.photo.length - 1]
+      : null;
+    if (!photo?.file_id || message.reply_to_message?.has_protected_content) {
+      await say(chat.id, '## ⚡ Automation\n<blockquote>Reply to an unprotected photo and mention me: <code>@bot set group photo</code>.</blockquote>');
+      return true;
+    }
+    try {
+      await api.setChatPhoto({ chat_id: chat.id, photo: photo.file_id });
+      await say(chat.id, '## ✅ Automation\n<blockquote>Updated the group photo.</blockquote>');
+    } catch {
+      await say(chat.id, '## ⚠️ Automation\n<blockquote>Could not update the group photo. Check permissions and try again.</blockquote>');
+    }
+    return true;
+  }
+  try {
+    if (kind === 'title') await api.setChatTitle({ chat_id: chat.id, title: value });
+    else await api.setChatDescription({ chat_id: chat.id, description: value });
+    await say(chat.id, `## ✅ Automation\n<blockquote>Updated the group ${kind}.\n<code>${esc(value)}</code></blockquote>`);
+  } catch {
+    await say(chat.id, `## ⚠️ Automation\n<blockquote>Could not update the group ${kind}. Check permissions and try again.</blockquote>`);
+  }
+  return true;
+}
+
+
+/** `/secretary` — personal assistant opt-in, business DM mode and memory. */
+async function secretaryCommand(message, user, chat, args) {
+  const chatId = chat.id;
+  const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
+  const action = (tokens[0] ?? 'status').toLowerCase();
+
+  if (action === 'business') {
+    const mode = (tokens[1] ?? 'status').toLowerCase();
+    if (mode === 'memory') {
+      const mem = (tokens[2] ?? 'status').toLowerCase();
+      if (!['on', 'off', 'clear', 'status'].includes(mem)) {
+        await say(chatId, '## 🧠 Personal DM memory\n<blockquote>Use <code>/secretary business memory on|off|clear|status</code>.</blockquote>');
+        return;
+      }
+      if (mem === 'on') await setBusinessMemoryEnabled(user.id, true);
+      else if (mem === 'off') await setBusinessMemoryEnabled(user.id, false);
+      else if (mem === 'clear') await setBusinessMemoryEnabled(user.id, false);
+      const on = await businessMemoryEnabled(user.id);
+      await say(chatId, `## 🧠 Personal DM memory\n<blockquote>Memory is <b>${on ? 'ON' : 'OFF'}</b>.\nWhen on, up to three recent exchanges per selected chat are held for 10 minutes and sent to the AI provider as context. It is not fetched from Telegram history and disappears on restart. Use <code>/secretary business memory clear</code> to erase it, or <code>/secretary business memory off</code> to erase and disable it.</blockquote>`);
+      return;
+    }
+    if (!['on', 'off', 'status'].includes(mode)) {
+      await say(chatId, '## 🤖 Personal DM secretary\n<blockquote>Use <code>/secretary business on</code>, <code>/secretary business off</code>, or <code>/secretary business status</code>.</blockquote>');
+      return;
+    }
+    if (mode === 'on' && !(await aiConfigured())) {
+      await say(chatId, '## ⚠️ Personal DM secretary\n<blockquote>The bot owner must configure the AI provider first.</blockquote>');
+      return;
+    }
+    if (mode === 'on') await setBusinessSecretaryEnabled(user.id, true);
+    else if (mode === 'off') {
+      await setBusinessSecretaryEnabled(user.id, false);
+      await setBusinessMemoryEnabled(user.id, false);
+    }
+    const on = await businessSecretaryEnabled(user.id);
+    await say(chatId, `## 🤖 Personal DM secretary\n<blockquote><b>Personal DM opt-in</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nThe bot owner must enable <b>Secretary Mode</b> in BotFather. Then connect Nyxa in <b>Telegram Settings → Telegram Business → Chatbots</b> (or <b>Chat Automation</b>), select the chats you want, and allow replies. Telegram Business availability depends on your account. This panel does not verify the connection.\n\nWhen enabled, selected incoming text messages are sent to your configured AI provider. Nyxa automatically replies without an AI label. Optional short-term memory is controlled by <code>/secretary business memory on|off|clear|status</code>. Only recent text messages are handled; replies are rate-limited per chat. To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.</blockquote>`);
     return;
   }
-  await sendCard(chatId, `## 📝 Post preview\n<blockquote>${esc(text)}</blockquote>\n<i>Nothing has been sent. Preview only — the owner decides where it goes.</i>`, {
-    inline_keyboard: [
-      [{ text: '✅ Send to everyone', callback_data: `post:send:${user.id}`, style: 'success' }],
-      [{ text: '❌ Discard', callback_data: `post:discard:${user.id}`, style: 'danger' }],
-    ],
-  });
+
+  if (action === 'ask') {
+    if (chat.type !== 'private') {
+      await say(chatId, '## 🔒 Secretary\n<blockquote>Open your private secretary controls to use <code>/secretary ask</code>.</blockquote>');
+      return;
+    }
+    const target = (tokens[1] ?? '').replace(/^@/, '');
+    const body = tokens.slice(2).join(' ').trim();
+    if (!target || !body) {
+      await say(chatId, '## 🤖 AI secretary\n<blockquote>Use <code>/secretary ask @username your message</code>. The person must have opted in.</blockquote>');
+      return;
+    }
+    const user_ = await store.getUserByUsername(target).catch(() => null);
+    if (!user_ || !(await secretaryEnabled(user_.id))) {
+      await say(chatId, '## ℹ️ AI secretary\n<blockquote>This secretary is unavailable or the message is invalid (maximum 1000 characters).</blockquote>');
+      return;
+    }
+    const result = await askAI({ prompt: body });
+    if (!result.ok) {
+      await say(chatId, `## ⚠️ AI secretary\n<blockquote>${esc(result.error)}</blockquote>`);
+      return;
+    }
+    await sendTextSafe(user_.id, `## 🤖 AI secretary\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+    await say(chatId, '## 🤖 AI secretary\n<blockquote>Your message was sent.</blockquote>');
+    return;
+  }
+
+  if (!['on', 'off', 'status'].includes(action)) {
+    await say(chatId, '## 🤖 AI secretary\n<blockquote>Use <code>/secretary on</code>, <code>/secretary off</code>, <code>/secretary status</code>, or <code>/secretary ask @username message</code>.</blockquote>');
+    return;
+  }
+  if (action === 'on' && !(await aiConfigured())) {
+    await say(chatId, '## ⚠️ AI secretary\n<blockquote>The bot owner must configure an AI provider first.</blockquote>');
+    return;
+  }
+  if (action === 'on') await setSecretaryEnabled(user.id, true);
+  else if (action === 'off') {
+    await setSecretaryEnabled(user.id, false);
+    await setBusinessSecretaryEnabled(user.id, false);
+    await setBusinessMemoryEnabled(user.id, false);
+  }
+  const on = await secretaryEnabled(user.id);
+  const memory = await memoryEnabled(user.id);
+  await say(chatId, `## 🤖 Your secretary\n<blockquote><b>Your secretary</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nWhen on, Nyxa may automatically answer text replies to you or text @mentions of you in groups with <code>/chatbot on</code>. People can also use <code>/secretary ask @username message</code> in my private chat.\n\nReplies are clearly labeled as AI, sent from my bot account, and are not your words. For personal DM auto-replies, see <code>/secretary business</code>; that feature needs a separate Telegram Business connection and opt-in.\n\n<b>Memory</b> · <b>${memory ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/aimemory on|off|clear</code> controls the private conversation memory.</blockquote>`);
+}
+
+
+/** Fiona's "Command prefixes" owner panel. */
+function prefixControlPanel(on) {
+  const body = [
+    `<b>Prefix-free commands:</b> ${on ? '🟢 On' : '⚪ Off'}`,
+    '',
+    'When on, words like <code>play song</code> or <code>start</code> work in groups and private chats. Ordinary messages starting with command names may trigger actions.',
+    '',
+    'When off, use a prefix such as <code>/play song</code>. Your choice is saved across restarts.',
+  ].join('\n');
+  return {
+    body: `## ⌨️ Command prefixes\n<blockquote>${body}</blockquote>`,
+    keyboard: {
+      inline_keyboard: [
+        [
+          { text: on ? '✓ On' : 'Turn on', callback_data: 'prefix:on', style: 'success' },
+          { text: on ? 'Turn off' : '✓ Off', callback_data: 'prefix:off', style: 'danger' },
+        ],
+        [
+          { text: '🔄 Refresh', callback_data: 'prefix:refresh', style: 'primary' },
+          { text: '🏠 Owner tools', callback_data: 'nav:home', style: 'primary' },
+        ],
+      ],
+    },
+  };
+}
+
+async function showPrefixControls(chatId) {
+  const on = (await store.metaGet('plaincmd').catch(() => null)) === '1';
+  const panel = prefixControlPanel(on);
+  await sendCard(chatId, panel.body, panel.keyboard);
+}
+
+
+const PLUGIN_PAGE_SIZE = 12;
+
+/** Fiona's "Plugin Manager" panel, rebuilt for the built-in Summon plugins. */
+async function showPluginManager(chatId, page = 0) {
+  const items = [];
+  for (const plugin of PLUGINS) {
+    const off = (await store.metaGet(`plugin:${plugin.key}`).catch(() => null)) === '0';
+    items.push({ ...plugin, enabled: !off, version: 'built-in' });
+  }
+  const pages = Math.max(1, Math.ceil(items.length / PLUGIN_PAGE_SIZE));
+  page = Math.max(0, Math.min(page, pages - 1));
+  const current = items.slice(page * PLUGIN_PAGE_SIZE, (page + 1) * PLUGIN_PAGE_SIZE);
+  const active = items.filter((item) => item.enabled).length;
+  const rows = current.map((item) => `| <b>${esc(item.name)}</b> | <code>v${esc(item.version)}</code> | ${item.enabled ? '🟢 Running' : '🔴 Stopped'} | ${esc(item.desc)} |`);
+  const table = rows.length
+    ? ['| Plugin | Ver | State | Commands |', '| --- | --- | --- | --- |', ...rows].join('\n')
+    : 'No bundled plugins were found.';
+  const body = `<b>${active}/${items.length} healthy</b> · built-in manifests · page <code>${page + 1}/${pages}</code>\n\n${table}\n\n<b>⚡ Owner CLI shortcuts</b>\n<code>/plugins start|stop &lt;name&gt;</code> · <code>/plugins info &lt;name&gt;</code>`;
+  const keyboardRows = current.map((item) => [
+    { text: `${item.emoji} ${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`, callback_data: `plugins:toggle:${item.key}:${page}`, style: item.enabled ? 'success' : 'danger' },
+    { text: 'ℹ️ Info', callback_data: `plugins:info:${item.key}:${page}`, style: 'primary' },
+  ]);
+  if (pages > 1) {
+    keyboardRows.push([
+      { text: '‹ Previous', callback_data: `plugins:list:${Math.max(0, page - 1)}` },
+      { text: `${page + 1}/${pages}`, callback_data: `plugins:list:${page}` },
+      { text: 'Next ›', callback_data: `plugins:list:${Math.min(pages - 1, page + 1)}` },
+    ]);
+  }
+  keyboardRows.push([
+    { text: '🔄 Refresh', callback_data: `plugins:list:${page}`, style: 'primary' },
+    { text: '✖ Close', callback_data: 'plugins:close', style: 'danger' },
+  ]);
+  await sendCard(chatId, `## 🧩 Plugin Manager\n<blockquote>${body}</blockquote>`, { inline_keyboard: keyboardRows });
 }
 
 // ------------------------------------------------------------------ dispatch
@@ -818,44 +1301,69 @@ export async function handleWaifuCommand(name, args, message, user, group) {
     return true;
   }
   if (name === 'aimemory') { await aiMemoryCommand(chatId, user, args); return true; }
-  if (name === 'secretary') {
-    const enabled = await memoryEnabled(user.id);
-    await say(chatId, `## 🤖 Personal secretary\n<blockquote>Memory: <b>${enabled ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/ask</code> asks a one-shot question · <code>/aimemory on|off|clear</code> controls memory · <code>/agent</code> uses read-only research mode.</blockquote>`);
-    return true;
-  }
+  if (name === 'secretary') { await secretaryCommand(message, user, chat, args); return true; }
   if (name === 'chatbot') { await aiGroupToggle(message, user, chat, args); return true; }
-  if (name === 'automation') {
-    await say(chatId, '## 🤖 Nyxa assistant\n<blockquote>Natural-language group info actions are handled by the assistant itself: enable it with <code>/chatbot on</code>, then <code>/ask</code> what you need.</blockquote>');
-    return true;
-  }
+  if (name === 'automation') { await aiAutomationCommand(message, user, chat, args); return true; }
   if (name === 'aiapi') { await aiApiCommand(chatId, user, args); return true; }
   if (name === 'post') {
     if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
-    await postCommand(chatId, user, args);
+    await postCommand(message, user, chat, args);
     return true;
   }
   if (name === 'doctor') {
+    if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
     const settings = await aiSettings();
-    const checks = [
-      ['Assistant endpoint', settings.configured ? 'configured' : 'not configured'],
-      ['WordSeek storage', 'ready'],
-      ['Database', 'connected'],
-      ['Bot identity', 'ok'],
-    ];
-    await say(chatId, `## 🩺 Doctor\n<blockquote>${checks.map(([k, v]) => `<b>${esc(k)}</b> · ${esc(v)}`).join('\n')}</blockquote>\n<i>Diagnostics are informational; no secrets are printed.</i>`);
+    const findings = [];
+    findings.push(['ok', `Bot identity · ${await getBotUsername().catch(() => '') || 'unknown'}`]);
+    findings.push([settings.configured ? 'ok' : 'warn',
+      settings.configured
+        ? `Assistant provider · ${esc(settings.model || 'default model')}`
+        : 'Assistant provider · not configured (set it with /aiapi)']);
+    const ownerOk = await isOwner(store, user.id);
+    findings.push([ownerOk ? 'ok' : 'warn', ownerOk ? 'Owner id · configured' : 'Owner id · missing (set owner_id)']);
+    const tables = ['wordseek_games', 'wordseek_scores', 'fun_requests', 'ai_memory'];
+    const missing = [];
+    for (const table of tables) {
+      try { await db.get(`SELECT COUNT(*) AS c FROM ${table}`); } catch { missing.push(table); }
+    }
+    findings.push([missing.length ? 'warn' : 'ok',
+      missing.length ? `Plugin tables · missing ${missing.join(', ')} (run /migrate)` : 'Plugin tables · ready']);
+    const lines = findings.map(([level, text]) => (
+      level === 'warn' ? `⚠️ ${text}` : `✅ ${text}`
+    ));
+    lines.push('Read-only local preflight only. It does not verify credentials, network, or scan for leaked secrets.');
+    await say(chatId, `## 🩺 Deployment check\n<blockquote>${lines.join('\n')}</blockquote>`);
     return true;
   }
 
   if (name === 'plugins' || name === 'plugin') {
     if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
-    const rows = [];
-    const keyboardRows = [];
-    for (const plugin of PLUGINS) {
-      const off = (await store.metaGet(`plugin:${plugin.key}`).catch(() => null)) === '0';
-      rows.push(`${off ? '🔴' : '🟢'} <b>${esc(plugin.name)}</b> — ${esc(plugin.desc)}`);
-      keyboardRows.push([{ text: `${plugin.emoji} ${plugin.name}: ${off ? 'off' : 'on'}`, callback_data: `plugins:toggle:${plugin.key}` }]);
+    const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
+    const action = (tokens[0] ?? 'list').toLowerCase();
+    if (action === 'start' || action === 'stop' || action === 'toggle') {
+      const key = (tokens[1] ?? '').toLowerCase();
+      if (!PLUGINS.some((p) => p.key === key)) {
+        await say(chatId, '## 🧩 Plugin Manager\n<blockquote>Unknown plugin. Try <code>/plugins list</code>.</blockquote>');
+        return true;
+      }
+      const off = (await store.metaGet(`plugin:${key}`).catch(() => null)) === '0';
+      const next = action === 'start' ? '1' : action === 'stop' ? '0' : (off ? '1' : '0');
+      await store.metaSet(`plugin:${key}`, next).catch(() => undefined);
+      await say(chatId, `## 🧩 Plugin Manager\n<blockquote><b>${esc(key)}</b> is now <b>${next === '1' ? 'running' : 'stopped'}</b>.</blockquote>`);
+      return true;
     }
-    await sendCard(chatId, `## 🧩 Waifu plugins\n<blockquote>${rows.join('\n')}</blockquote>\n<i>All plugins are built into this bot — toggling one off only hides its commands.</i>`, { inline_keyboard: keyboardRows });
+    if (action === 'info') {
+      const key = (tokens[1] ?? '').toLowerCase();
+      const plugin = PLUGINS.find((p) => p.key === key);
+      if (!plugin) {
+        await say(chatId, '## 🧩 Plugin Manager\n<blockquote>Unknown plugin. Try <code>/plugins list</code>.</blockquote>');
+        return true;
+      }
+      const off = (await store.metaGet(`plugin:${plugin.key}`).catch(() => null)) === '0';
+      await say(chatId, `## 🧩 ${esc(plugin.name)}\n<blockquote><b>State</b> · ${off ? '🔴 Stopped' : '🟢 Running'}\n${esc(plugin.desc)}\n<i>All plugins are built into this bot — stopping one only hides its commands.</i></blockquote>`);
+      return true;
+    }
+    await showPluginManager(chatId);
     return true;
   }
 
@@ -869,16 +1377,7 @@ export async function handleWaifuCommand(name, args, message, user, group) {
     if (action === 'on' || action === 'off') {
       await store.metaSet('plaincmd', action === 'on' ? '1' : '0').catch(() => undefined);
     }
-    const on = (await store.metaGet('plaincmd').catch(() => null)) === '1';
-    await sendCard(chatId, `## ⌨️ Command prefixes\n<blockquote>Prefix-free commands in private chats: <b>${on ? 'on' : 'off'}</b>\nWhen on, typing a command name without <code>/</code> in a private chat runs it.</blockquote>`, {
-      inline_keyboard: [
-        [
-          { text: on ? '✓ On' : 'Turn on', callback_data: 'prefix:on', style: on ? 'success' : 'primary' },
-          { text: on ? 'Turn off' : '✓ Off', callback_data: 'prefix:off', style: 'danger' },
-        ],
-        [{ text: '🏠 Owner tools', callback_data: 'nav:home' }],
-      ],
-    });
+    await showPrefixControls(chatId);
     return true;
   }
 
@@ -895,24 +1394,93 @@ export async function handleWaifuCommand(name, args, message, user, group) {
 
 /** Owner-only plugin toggle, prefix toggle and post-wizard callbacks. */
 export async function handleWaifuCallback(callback, chatId, user, data) {
-  if (data.startsWith('plugins:toggle:')) {
-    if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return true; }
-    const key = data.slice('plugins:toggle:'.length);
-    const off = (await store.metaGet(`plugin:${key}`).catch(() => null)) === '0';
-    await store.metaSet(`plugin:${key}`, off ? '1' : '0').catch(() => undefined);
-    await toast(callback, `Plugin ${key}: ${off ? 'on' : 'off'}`);
+  if (data.startsWith('plugins:')) {
+    if (!(await isOwner(store, user.id))) { await toast(callback, 'This owner panel is private.', true); return true; }
+    const parts = data.split(':');
+    const action = parts[1];
+    if (action === 'close') {
+      const msg = callback?.message;
+      if (msg?.chat?.id && msg?.message_id) {
+        await api.editMessageReplyMarkup({ chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } })
+          .catch(() => undefined);
+      }
+      await toast(callback, 'Closed.');
+      return true;
+    }
+    if (action === 'list') {
+      await showPluginManager(chatId, Number(parts[2] ?? 0) || 0);
+      await toast(callback, 'Plugin list refreshed.');
+      return true;
+    }
+    if (action === 'toggle') {
+      const key = parts[2];
+      if (!PLUGINS.some((p) => p.key === key)) { await toast(callback, 'Unknown plugin.', true); return true; }
+      const off = (await store.metaGet(`plugin:${key}`).catch(() => null)) === '0';
+      await store.metaSet(`plugin:${key}`, off ? '1' : '0').catch(() => undefined);
+      await showPluginManager(chatId, Number(parts[3] ?? 0) || 0);
+      await toast(callback, `Plugin ${key}: ${off ? 'on' : 'off'}`);
+      return true;
+    }
+    if (action === 'info') {
+      const key = parts[2];
+      const plugin = PLUGINS.find((p) => p.key === key);
+      if (!plugin) { await toast(callback, 'Unknown plugin.', true); return true; }
+      const off = (await store.metaGet(`plugin:${key}`).catch(() => null)) === '0';
+      await toast(callback, `${plugin.name}: ${off ? 'stopped' : 'running'} — ${plugin.desc}`, true);
+      return true;
+    }
     return true;
   }
-  if (data === 'prefix:on' || data === 'prefix:off') {
-    if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return true; }
-    await store.metaSet('plaincmd', data === 'prefix:on' ? '1' : '0').catch(() => undefined);
-    await toast(callback, data === 'prefix:on' ? 'Prefix-free commands on.' : 'Prefix-free commands off.');
+  if (data === 'prefix:on' || data === 'prefix:off' || data === 'prefix:refresh') {
+    if (!(await isOwner(store, user.id))) { await toast(callback, 'This owner panel is private.', true); return true; }
+    if (data !== 'prefix:refresh') {
+      await store.metaSet('plaincmd', data === 'prefix:on' ? '1' : '0').catch(() => undefined);
+    }
+    const on = (await store.metaGet('plaincmd').catch(() => null)) === '1';
+    const panel = prefixControlPanel(on);
+    const msg = callback?.message;
+    if (msg?.message_id) {
+      const base = { chat_id: chatId, message_id: msg.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+      if (msg.caption) await api.editMessageCaption({ ...base, caption: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
+      else await api.editMessageText({ ...base, text: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
+    }
+    await toast(callback, data === 'prefix:refresh' ? 'Setting saved.' : 'Setting saved.');
     return true;
   }
-  if (data.startsWith('post:send:') || data.startsWith('post:discard:')) {
-    const [, action, rawId] = data.split(':');
-    if (Number(rawId) !== user.id) { await toast(callback, 'Only the author can use these buttons.', true); return true; }
-    await toast(callback, action === 'discard' ? 'Discarded.' : 'Preview only — nothing was broadcast.');
+  if (data.startsWith('post:')) {
+    const parts = data.split(':');
+    const action = parts[1];
+    const token = parts[2] ?? '';
+    const step = parts[3] ?? '';
+    if (!/^[a-f0-9]{12}$/.test(token)) { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
+    if (action === 'discard') {
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await toast(callback, 'Discarded.');
+      return true;
+    }
+    if (action === 'preview') {
+      const state = await store.getState(user.id, chatId).catch(() => null);
+      if (!state || state.action !== 'post_composer') { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
+      let session;
+      try { session = JSON.parse(state.data); } catch { session = null; }
+      if (!session) { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
+      await sendCard(chatId, postPreviewCard(session), postKeyboard(token));
+      await toast(callback, 'Preview updated.');
+      return true;
+    }
+    if (action === 'edit') {
+      const state = await store.getState(user.id, chatId).catch(() => null);
+      if (!state || state.action !== 'post_composer') { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
+      let session;
+      try { session = JSON.parse(state.data); } catch { session = null; }
+      if (!session || !POST_STEPS.includes(step)) { await toast(callback, 'Unknown step.', true); return true; }
+      session.step = step;
+      await savePostSession(user.id, chatId, session);
+      await sendCard(chatId, `${postPreviewCard(session)}\n<blockquote><b>Next</b> · ${postStepPrompt(step)}</blockquote>`, postKeyboard(token));
+      await toast(callback, `Editing the ${step}.`);
+      return true;
+    }
+    await toast(callback, 'Only the author can use these buttons.', true);
     return true;
   }
   return false;

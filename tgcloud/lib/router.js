@@ -33,7 +33,10 @@ import {
 } from './ui.js';
 import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
 import { heading, table as mdTable, mdEscape } from './rich.js';
-import { handleWaifuCommand, handleWordseekGuess, plainCommandName } from './waifuCommands.js';
+import {
+  handleGroupAutomation, handlePostComposerStep, handleWaifuCommand, handleWordseekGuess,
+  plainCommandName,
+} from './waifuCommands.js';
 
 const PRIVATE = (chat) => chat?.type === 'private';
 
@@ -279,6 +282,9 @@ async function processFsm(message, user, chatId) {
   if (state.expiresAt <= now()) { await store.deleteState(user.id, chatId); return false; }
   const clear = () => store.deleteState(user.id, chatId);
 
+  if (state.action === 'post_composer') {
+    return handlePostComposerStep(message, user, message.chat);
+  }
   if (state.action === 'auction_bid') {
     const amount = parsePrice(text);
     if (amount === null) {
@@ -526,6 +532,8 @@ export async function handleMessage(message, ctx) {
       }
       // WordSeek puzzles swallow matching-length dictionary words first.
       if (await handleWordseekGuess(message, user, chat)) return;
+      // Group automation ("change group name to …") runs before spawn counting.
+      if (await handleGroupAutomation(message, user, chat)) return;
       if (!group.enabled) return;
       const { spawnReady } = await noteGroupMessage(store, group, user.id, t);
       if (spawnReady && !alive) await doSpawnNow(chatId, group);

@@ -56,6 +56,13 @@ export function stickerInfoCard(info) {
   return `## 🏷️ Sticker info\n<blockquote>${body}</blockquote>\n<blockquote expandable>${ids}</blockquote>`;
 }
 
+/** "Open sticker pack" button, mirroring Fiona's pack markup. */
+export function stickerPackKeyboard(info) {
+  const name = String(info?.setName ?? '');
+  if (!/^[A-Za-z0-9_]{1,64}$/.test(name)) return null;
+  return { inline_keyboard: [[{ text: '📦 Open sticker pack', url: `https://t.me/addstickers/${name}` }]] };
+}
+
 export function stickerIdCard(info) {
   return `## 🏷️ Sticker IDs\n<blockquote><b>file_id</b> · <code>${info.fileId}</code>\n<b>file_unique_id</b> · <code>${info.fileUniqueId}</code>\n<b>Pack</b> · ${info.setName || '—'}</blockquote>`;
 }

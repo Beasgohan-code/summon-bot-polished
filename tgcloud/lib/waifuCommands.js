@@ -248,16 +248,16 @@ async function wordseekCommand(message, user, chat, args, commandName) {
     const t = now();
     if (last && t - last < 3600) {
       const left = 3600 - (t - last);
-      await say(chatId, `## ⏳ WordSeek\n<blockquote>Please wait <code>${Math.floor(left / 60)}m ${left % 60}s</code> before suggesting another word.</blockquote>`);
+      await say(chatId, `${eyebrow('wordseek')}\n## ⏳ WordSeek\n<blockquote>Please wait <code>${Math.floor(left / 60)}m ${left % 60}s</code> before suggesting another word.</blockquote>`);
       return;
     }
     const res = await wordseekStore.submitSuggestion({ word, userId: user.id, nowSec: t });
     await store.metaSet(`wordseek:suggestcd:${user.id}`, String(t)).catch(() => undefined);
     const text = res.created
-      ? `## 📝 WordSeek suggestion saved\n<blockquote><code>${esc(word.toLowerCase())}</code> was added to the owner review queue.</blockquote>`
+      ? `${eyebrow('wordseek')}\n## 📝 WordSeek suggestion saved\n<blockquote><code>${esc(word.toLowerCase())}</code> was added to the owner review queue.</blockquote>`
       : res.status === 'pending'
         ? '## ℹ️ WordSeek\n<blockquote>That word is already in the review queue.</blockquote>'
-        : `## ℹ️ WordSeek\n<blockquote>That word has already been reviewed (${esc(res.status)}).</blockquote>`;
+        : `${eyebrow('wordseek')}\n## ℹ️ WordSeek\n<blockquote>That word has already been reviewed (${esc(res.status)}).</blockquote>`;
     await say(chatId, text);
     return;
   }
@@ -280,7 +280,7 @@ async function wordseekCommand(message, user, chat, args, commandName) {
         btn('❌', `wordseek:suggestion:reject:${p.word}`, { style: 'danger' }),
       ]),
     };
-    await sendCard(chatId, `## 📝 Pending WordSeek suggestion\n<blockquote>${lines.join('\n')}</blockquote>`, keyboard);
+    await sendCard(chatId, `${eyebrow('wordseek')}\n## 📝 Pending WordSeek suggestion\n<blockquote>${lines.join('\n')}</blockquote>`, keyboard);
     return;
   }
 
@@ -383,7 +383,7 @@ export async function handleWordseekGuess(message, user, chat) {
     const last = Number(await store.metaGet(`wordseek:invalid:${chatId}`).catch(() => null)) || 0;
     if (t - last >= 15) {
       await store.metaSet(`wordseek:invalid:${chatId}`, String(t)).catch(() => undefined);
-      await say(chatId, `## ℹ️ WordSeek\n<blockquote><code>${esc(guess)}</code> is not in the ${game.length}-letter dictionary.</blockquote>`).catch(() => undefined);
+      await say(chatId, `${eyebrow('wordseek')}\n## ℹ️ WordSeek\n<blockquote><code>${esc(guess)}</code> is not in the ${game.length}-letter dictionary.</blockquote>`).catch(() => undefined);
     }
     return false;
   }
@@ -484,7 +484,7 @@ async function funDirectCommand(message, user, chatId, action) {
   const { target } = await parseTargetArgs(message, tokens);
   const sender = { id: user.id, firstName: user.firstName || 'Member' };
   if (!target) {
-    await say(chatId, `## 🎉 Fun reactions\n<blockquote>Reply to a group member or use <code>/${action} @username</code>.</blockquote>`);
+    await say(chatId, `${eyebrow('fun')}\n## 🎉 Fun reactions\n<blockquote>Reply to a group member or use <code>/${action} @username</code>.</blockquote>`);
     return;
   }
   if (target.id === user.id) {
@@ -522,7 +522,7 @@ async function funRequestCommand(message, user, chatId, action) {
   const { target } = await parseTargetArgs(message, tokens);
   const sender = { id: user.id, firstName: user.firstName || 'Member' };
   if (!target) {
-    await say(chatId, `## 💌 A little kindness\n<blockquote>Reply to a group member with <code>/${action}</code>, or use <code>/${action} @username</code>.</blockquote>`);
+    await say(chatId, `${eyebrow('fun')}\n## 💌 A little kindness\n<blockquote>Reply to a group member with <code>/${action}</code>, or use <code>/${action} @username</code>.</blockquote>`);
     return;
   }
   if (target.id === user.id) {
@@ -688,7 +688,7 @@ async function stickerCommand(message, chatId, action) {
 async function quoteCommand(message, chatId, action) {
   const reply = message?.reply_to_message;
   if (!reply || (!reply.text && !reply.caption)) {
-    await say(chatId, `## 💬 Quote\n<blockquote>Reply to a message with <code>/${action}</code> to quote it.</blockquote>`);
+    await say(chatId, `${eyebrow('quote')}\n## 💬 Quote\n<blockquote>Reply to a message with <code>/${action}</code> to quote it.</blockquote>`);
     return;
   }
   await sendCard(chatId, quoteCard({
@@ -793,7 +793,7 @@ async function aiAskCommand(message, user, chat, args, mode) {
   const replyText = String(reply?.text ?? reply?.caption ?? '').trim();
   const prompt = String(args ?? '').trim() || replyText;
   if (!prompt) {
-    await say(chatId, `## 💬 Chatbot\n<blockquote>Use <code>/${mode === 'agent' ? 'agent' : 'ask'} &lt;question&gt;</code>, or reply to a text message with <code>/${mode === 'agent' ? 'agent' : 'ask'}</code>.</blockquote>`);
+    await say(chatId, `${eyebrow('assistant')}\n## 💬 Chatbot\n<blockquote>Use <code>/${mode === 'agent' ? 'agent' : 'ask'} &lt;question&gt;</code>, or reply to a text message with <code>/${mode === 'agent' ? 'agent' : 'ask'}</code>.</blockquote>`);
     return;
   }
   if (chat.type !== 'private' && !(await groupChatEnabled(chatId))) {
@@ -807,14 +807,14 @@ async function aiAskCommand(message, user, chat, args, mode) {
   const history = (await memoryEnabled(user.id)) ? await memorySnapshot(user.id) : [];
   const result = mode === 'agent' ? await researchAsk(prompt, history) : await askAI({ prompt, history });
   if (!result.ok) {
-    await say(chatId, `## ⚠️ Nyxa assistant\n<blockquote>${esc(result.error)}</blockquote>`);
+    await say(chatId, `${eyebrow('assistant')}\n## ⚠️ Nyxa assistant\n<blockquote>${esc(result.error)}</blockquote>`);
     return;
   }
   if (await memoryEnabled(user.id)) {
     await memoryAppend(user.id, { role: 'user', content: prompt }).catch(() => undefined);
     await memoryAppend(user.id, { role: 'assistant', content: result.answer }).catch(() => undefined);
   }
-  await sendTextSafe(chatId, `## 🤖 Nyxa assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
+  await sendTextSafe(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
 }
 
 async function aiMemoryCommand(chatId, user, args) {
@@ -836,7 +836,7 @@ async function aiMemoryCommand(chatId, user, args) {
   }
   const enabled = await memoryEnabled(user.id);
   const history = enabled ? await memorySnapshot(user.id) : [];
-  await say(chatId, `## 🧠 Assistant memory\n<blockquote>Status: <b>${enabled ? 'on' : 'off'}</b>\nTurn it on or off with <code>/aimemory on|off</code>, wipe it with <code>/aimemory clear</code>.\nTurned-off memory is never sent to the provider.\nSaved turns: <code>${history.length / 2}</code></blockquote>`);
+  await say(chatId, `${eyebrow('assistant')}\n## 🧠 Assistant memory\n<blockquote>Status: <b>${enabled ? 'on' : 'off'}</b>\nTurn it on or off with <code>/aimemory on|off</code>, wipe it with <code>/aimemory clear</code>.\nTurned-off memory is never sent to the provider.\nSaved turns: <code>${history.length / 2}</code></blockquote>`);
 }
 
 async function aiGroupToggle(message, user, chat, args) {
@@ -998,14 +998,14 @@ async function aiApiCommand(chatId, user, args) {
   const action = (tokens[0] ?? 'status').toLowerCase();
   if (action === 'status') {
     const settings = await aiSettings();
-    await say(chatId, `## 🤖 Assistant setup\n<blockquote>Configured: <b>${settings.configured ? 'yes' : 'no'}</b>\nEndpoint: <code>${esc(settings.url || '—')}</code>\nModel: <code>${esc(settings.model || '—')}</code>\nAPI key: <code>${settings.key ? 'set' : 'not set'}</code></blockquote>\n<i>Set them with <code>/aiapi url &lt;endpoint&gt;</code>, <code>/aiapi key &lt;secret&gt;</code>, <code>/aiapi model &lt;name&gt;</code>.</i>`);
+    await say(chatId, `${eyebrow('assistant setup')}\n## 🤖 Assistant setup\n<blockquote>Configured: <b>${settings.configured ? 'yes' : 'no'}</b>\nEndpoint: <code>${esc(settings.url || '—')}</code>\nModel: <code>${esc(settings.model || '—')}</code>\nAPI key: <code>${settings.key ? 'set' : 'not set'}</code></blockquote>\n<i>Set them with <code>/aiapi url &lt;endpoint&gt;</code>, <code>/aiapi key &lt;secret&gt;</code>, <code>/aiapi model &lt;name&gt;</code>.</i>`);
     return;
   }
   if (action === 'url' || action === 'key' || action === 'model') {
     const value = tokens.slice(1).join(' ').trim();
-    if (!value) { await say(chatId, `## ⚠️ Assistant setup\n<blockquote>Provide a value: <code>/aiapi ${action} &lt;value&gt;</code>.</blockquote>`); return; }
+    if (!value) { await say(chatId, `${eyebrow('assistant setup')}\n## ⚠️ Assistant setup\n<blockquote>Provide a value: <code>/aiapi ${action} &lt;value&gt;</code>.</blockquote>`); return; }
     await aiSetEndpoint({ [action]: value });
-    await say(chatId, `## ✅ Assistant setup\n<blockquote><code>${action}</code> saved.</blockquote>`);
+    await say(chatId, `${eyebrow('assistant setup')}\n## ✅ Assistant setup\n<blockquote><code>${action}</code> saved.</blockquote>`);
     return;
   }
   await say(chatId, '## 🤖 Assistant setup\n<blockquote>Usage: <code>/aiapi status</code> · <code>/aiapi url &lt;endpoint&gt;</code> · <code>/aiapi key &lt;secret&gt;</code> · <code>/aiapi model &lt;name&gt;</code></blockquote>');
@@ -1235,11 +1235,11 @@ export async function handlePostComposerStep(message, user, chat) {
     }
     session.step = null;
     await savePostSession(user.id, chat.id, session);
-    await sendCard(chat.id, `## ✅ Post composer\n<blockquote>Saved. Preview the draft or use the controls to make more changes.</blockquote>`, postKeyboard(session.token));
+    await sendCard(chat.id, `${eyebrow('post composer')}\n## ✅ Post composer\n<blockquote>Saved. Preview the draft or use the controls to make more changes.</blockquote>`, postKeyboard(session.token));
   } catch (err) {
     const detail = err?.message ?? 'Could not verify or save that. Check access and try again.';
-    await say(chat.id, `## ⚠️ Post composer\n<blockquote>${esc(detail)}</blockquote>`);
-    if (step) await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt(step)}</blockquote>`);
+    await say(chat.id, `${eyebrow('post composer')}\n## ⚠️ Post composer\n<blockquote>${esc(detail)}</blockquote>`);
+    if (step) await say(chat.id, `${eyebrow('post composer')}\n## 📝 Post composer\n<blockquote>${postStepPrompt(step)}</blockquote>`);
   }
   return true;
 }
@@ -1290,7 +1290,7 @@ export async function handleGroupAutomation(message, user, chat) {
   if (kind !== 'photo') {
     const limit = kind === 'title' ? 128 : 255;
     if (!value || value.length > limit || (kind === 'title' && /[\r\n]/.test(value))) {
-      await say(chat.id, `## ⚡ Automation\n<blockquote>Please supply a valid ${kind} of 1–${limit} characters.</blockquote>`);
+      await say(chat.id, `${eyebrow('automation')}\n## ⚡ Automation\n<blockquote>Please supply a valid ${kind} of 1–${limit} characters.</blockquote>`);
       return true;
     }
   } else {
@@ -1312,9 +1312,9 @@ export async function handleGroupAutomation(message, user, chat) {
   try {
     if (kind === 'title') await api.setChatTitle({ chat_id: chat.id, title: value });
     else await api.setChatDescription({ chat_id: chat.id, description: value });
-    await say(chat.id, `## ✅ Automation\n<blockquote>Updated the group ${kind}.\n<code>${esc(value)}</code></blockquote>`);
+    await say(chat.id, `${eyebrow('automation')}\n## ✅ Automation\n<blockquote>Updated the group ${kind}.\n<code>${esc(value)}</code></blockquote>`);
   } catch {
-    await say(chat.id, `## ⚠️ Automation\n<blockquote>Could not update the group ${kind}. Check permissions and try again.</blockquote>`);
+    await say(chat.id, `${eyebrow('automation')}\n## ⚠️ Automation\n<blockquote>Could not update the group ${kind}. Check permissions and try again.</blockquote>`);
   }
   return true;
 }
@@ -1467,10 +1467,10 @@ export async function handleGroupChatbot(message, user, chat) {
 
   const result = await askAI({ prompt });
   if (!result.ok) {
-    await say(chatId, `## ⚠️ Chatbot\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
+    await say(chatId, `${eyebrow('assistant')}\n## ⚠️ Chatbot\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
     return true;
   }
-  await sendTextSafe(chatId, `## 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+  await sendTextSafe(chatId, `${eyebrow('assistant')}\n## 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
   return true;
 }
 
@@ -1522,7 +1522,7 @@ export async function handleSecretaryDm(message, user) {
     system: secretarySystemPrompt(settings),
   });
   if (!result.ok) {
-    await say(message.chat.id, `## ⚠️ Secretary\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
+    await say(message.chat.id, `${eyebrow('secretary')}\n## ⚠️ Secretary\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
     return true;
   }
   if (settings.memory) {
@@ -1563,7 +1563,7 @@ export async function handleSecretaryQuickInput(message, user) {
     }
     await setSecretarySetting(user.id, 'pack', name);
     await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: null });
-    await say(chatId, `## ✅ Sticker pack\n<blockquote><b>${esc(name)}</b> is now used for personal DM replies.</blockquote>`).catch(() => undefined);
+    await say(chatId, `${eyebrow('secretary')}\n## ✅ Sticker pack\n<blockquote><b>${esc(name)}</b> is now used for personal DM replies.</blockquote>`).catch(() => undefined);
     return true;
   }
 
@@ -1640,7 +1640,7 @@ async function secretaryCommand(message, user, chat, args) {
       else if (mem === 'off') await setBusinessMemoryEnabled(user.id, false);
       else if (mem === 'clear') await setBusinessMemoryEnabled(user.id, false);
       const on = await businessMemoryEnabled(user.id);
-      await say(chatId, `## 🧠 Personal DM memory\n<blockquote>Memory is <b>${on ? 'ON' : 'OFF'}</b>.\nWhen on, up to three recent exchanges per selected chat are held for 10 minutes and sent to the AI provider as context. It is not fetched from Telegram history and disappears on restart. Use <code>/secretary business memory clear</code> to erase it, or <code>/secretary business memory off</code> to erase and disable it.</blockquote>`);
+      await say(chatId, `${eyebrow('secretary')}\n## 🧠 Personal DM memory\n<blockquote>Memory is <b>${on ? 'ON' : 'OFF'}</b>.\nWhen on, up to three recent exchanges per selected chat are held for 10 minutes and sent to the AI provider as context. It is not fetched from Telegram history and disappears on restart. Use <code>/secretary business memory clear</code> to erase it, or <code>/secretary business memory off</code> to erase and disable it.</blockquote>`);
       return;
     }
     if (!['on', 'off', 'status'].includes(mode)) {
@@ -1657,7 +1657,7 @@ async function secretaryCommand(message, user, chat, args) {
       await setBusinessMemoryEnabled(user.id, false);
     }
     const on = await businessSecretaryEnabled(user.id);
-    await say(chatId, `## 🤖 Personal DM secretary\n<blockquote><b>Personal DM opt-in</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nThe bot owner must enable <b>Secretary Mode</b> in BotFather. Then connect Nyxa in <b>Telegram Settings → Telegram Business → Chatbots</b> (or <b>Chat Automation</b>), select the chats you want, and allow replies. Telegram Business availability depends on your account. This panel does not verify the connection.\n\nWhen enabled, selected incoming text messages are sent to your configured AI provider. Nyxa automatically replies without an AI label. Optional short-term memory is controlled by <code>/secretary business memory on|off|clear|status</code>. Only recent text messages are handled; replies are rate-limited per chat. To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.</blockquote>`);
+    await say(chatId, `${eyebrow('secretary')}\n## 🤖 Personal DM secretary\n<blockquote><b>Personal DM opt-in</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nThe bot owner must enable <b>Secretary Mode</b> in BotFather. Then connect Nyxa in <b>Telegram Settings → Telegram Business → Chatbots</b> (or <b>Chat Automation</b>), select the chats you want, and allow replies. Telegram Business availability depends on your account. This panel does not verify the connection.\n\nWhen enabled, selected incoming text messages are sent to your configured AI provider. Nyxa automatically replies without an AI label. Optional short-term memory is controlled by <code>/secretary business memory on|off|clear|status</code>. Only recent text messages are handled; replies are rate-limited per chat. To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.</blockquote>`);
     return;
   }
 
@@ -1679,10 +1679,10 @@ async function secretaryCommand(message, user, chat, args) {
     }
     const result = await askAI({ prompt: body });
     if (!result.ok) {
-      await say(chatId, `## ⚠️ AI secretary\n<blockquote>${esc(result.error)}</blockquote>`);
+      await say(chatId, `${eyebrow('secretary')}\n## ⚠️ AI secretary\n<blockquote>${esc(result.error)}</blockquote>`);
       return;
     }
-    await sendTextSafe(user_.id, `## 🤖 AI secretary\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+    await sendTextSafe(user_.id, `${eyebrow('secretary')}\n## 🤖 AI secretary\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
     await say(chatId, '## 🤖 AI secretary\n<blockquote>Your message was sent.</blockquote>');
     return;
   }
@@ -1703,7 +1703,7 @@ async function secretaryCommand(message, user, chat, args) {
   }
   const on = await secretaryEnabled(user.id);
   const memory = await memoryEnabled(user.id);
-  await say(chatId, `## 🤖 Your secretary\n<blockquote><b>Your secretary</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nWhen on, Nyxa may automatically answer text replies to you or text @mentions of you in groups with <code>/chatbot on</code>. People can also use <code>/secretary ask @username message</code> in my private chat.\n\nReplies are clearly labeled as AI, sent from my bot account, and are not your words. For personal DM auto-replies, see <code>/secretary business</code>; that feature needs a separate Telegram Business connection and opt-in.\n\n<b>Memory</b> · <b>${memory ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/aimemory on|off|clear</code> controls the private conversation memory.</blockquote>`);
+  await say(chatId, `${eyebrow('secretary')}\n## 🤖 Your secretary\n<blockquote><b>Your secretary</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nWhen on, Nyxa may automatically answer text replies to you or text @mentions of you in groups with <code>/chatbot on</code>. People can also use <code>/secretary ask @username message</code> in my private chat.\n\nReplies are clearly labeled as AI, sent from my bot account, and are not your words. For personal DM auto-replies, see <code>/secretary business</code>; that feature needs a separate Telegram Business connection and opt-in.\n\n<b>Memory</b> · <b>${memory ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/aimemory on|off|clear</code> controls the private conversation memory.</blockquote>`);
 }
 
 
@@ -2072,7 +2072,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
         system: secretarySystemPrompt(settings),
       });
       if (!result.ok) { await toast(callback, result.error, true); return true; }
-      await sendTextSafe(user.id, `## 💬 Secretary test\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+      await sendTextSafe(user.id, `${eyebrow('secretary')}\n## 💬 Secretary test\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
       await toast(callback, 'Test sent.');
       return true;
     } else if (action === 'tones') {
@@ -2309,7 +2309,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
         await toast(callback, 'Preview failed.', true);
         return true;
       }
-      await sendCard(chatId, `## ⚠️ Confirm publish\n<blockquote>Send the preview above to <b>${esc(session.target.title)}</b> (<code>${session.target.id}</code>)?</blockquote>`, {
+      await sendCard(chatId, `${eyebrow('post composer')}\n## ⚠️ Confirm publish\n<blockquote>Send the preview above to <b>${esc(session.target.title)}</b> (<code>${session.target.id}</code>)?</blockquote>`, {
         inline_keyboard: [[
           { text: '🚀 Confirm publish', callback_data: `postconfirm:${token}:${nonce}`, style: 'danger' },
           { text: 'Cancel', callback_data: `post:${token}:cancel`, style: 'primary' },

@@ -102,7 +102,7 @@ export function quoteCard({ text, author, nested }) {
   const lines = [`<blockquote>${escapeHtml(text)}</blockquote>`];
   if (nested) lines.push(`<blockquote><b>In reply to</b> · ${escapeHtml(nested)}</blockquote>`);
   lines.push(`— <b>${escapeHtml(author)}</b>`);
-  return `## 💬 Quote\n${lines.join('\n')}`;
+  return [eyebrow('quote'), '## 💬 Quote', lines.join('\n')].join('\n');
 }
 
 export function escapeHtml(value) {

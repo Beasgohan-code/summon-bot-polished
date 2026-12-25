@@ -1,7 +1,7 @@
 // Inline-button navigation: one message edited in place (nav:*, coll:*,
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, now, isOwner, editPanel } from './core.js';
+import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
 import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, formatCoins, premiumActive } from './game.js';
 import { bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, syncAchievements } from './services.js';
 import {
@@ -93,7 +93,14 @@ export async function handleCallback(callback, ctx) {
               }
             }
             const fresh = (await freshUser(user)) ?? user;
-            await showPanel(callback, chatId, `## 📅 Daily claimed\n> **+${formatCoins(result.payout)}🪙** · streak ${result.streak}${extra}\n\n${walletRich(fresh, t)}${await badgeLine(user)}`, walletKeyboard());
+            await showPanel(callback, chatId, [
+              eyebrow('daily reward'),
+              cardHeading('Daily claimed', '📅'),
+              `> **+${formatCoins(result.payout)}🪙** · streak ${result.streak}${extra}`,
+              '',
+              walletRich(fresh, t),
+              ...(await badgeRich(user)),
+            ].join('\n'), walletKeyboard());
           } else {
             await toast(callback, 'Daily already claimed — come back soon.', true);
           }
@@ -372,7 +379,7 @@ export async function handleCallback(callback, ctx) {
       const lines = owners.map((owner, i) => (
         `${i + 1}. <a href="tg://user?id=${owner.userId}">${esc(owner.firstName)}</a> · x${owner.copies}`
       ));
-      const panel = `## 🏆 Collector owners\n<blockquote>${lines.join('\n')}</blockquote>\n<i>Showing up to ${owners.length} collectors for this character.</i>`;
+      const panel = [eyebrow('collection'), '## 🏆 Collector owners', `<blockquote>${lines.join('\n')}</blockquote>`, `<i>Showing up to ${owners.length} collectors for this character.</i>`].join('\n');
       await editPanel(callback, chatId, panel);
       await toast(callback, `${owners.length} collector(s) found.`);
       return;

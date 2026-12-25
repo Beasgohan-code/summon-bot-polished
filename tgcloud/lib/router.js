@@ -2,14 +2,14 @@
 // Runs on Telegram's own serverless runtime (tgcloud): payload is the
 // unwrapped Message, ctx.update is the full update.
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeLine, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
+import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeLine, badgeRich, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
 import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './config.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
 import { HELP_HOME, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard, spawnCaption, spawnKeyboard, topRich, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
-import { heading, table as mdTable } from './rich.js';
+import { cardHeading, eyebrow, heading, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
   handleSecretaryQuickInput, handleWaifuCommand, handleWordseekGuess, plainCommandName,
@@ -612,8 +612,14 @@ async function handleCommand(name, args, message, user, group, ctx) {
           surpriseNote = `\n🎁 Daily surprise: you found a <b>${dropItem ? esc(dropItem.name) : dropKey}</b>! Check /inv`;
         }
       }
-      const freezeNote = result.freezeUsed ? '\n❄️ <b>Streak freeze used!</b> Your streak was saved.' : '';
-      await say(chatId, `📅 Daily claimed! <b>+${formatCoins(result.payout)}</b> 🪙\n🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${freezeNote}${magnetNote}${surpriseNote}${await badgeLine(u)}`, walletKeyboard());
+      const freezeNote = result.freezeUsed ? '\n> ❄️ **Streak freeze used!** Your streak was saved.' : '';
+      await say(chatId, [
+        eyebrow('daily reward'),
+        cardHeading('Daily claimed', '📅'),
+        `> **+${formatCoins(result.payout)}🪙**`,
+        `> 🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${freezeNote}${magnetNote.replace(/\n/g, ' ')}${surpriseNote.replace(/\n/g, ' ')}`,
+        ...(await badgeRich(u)),
+      ].join('\n'), walletKeyboard());
       return;
     }
     case 'streak': {
@@ -622,11 +628,17 @@ async function handleCommand(name, args, message, user, group, ctx) {
       const freezes = await ownedUses(store, u.id, 'freeze', now()).catch(() => 0);
       const dailyLeft = fresh.lastDaily > 0 ? Math.max(0, fresh.lastDaily + 86400 - now()) : 0;
       const dailyLine = fresh.lastDaily <= 0
-        ? '📅 /daily is ready now!'
+        ? '📅 `/daily` is ready now!'
         : dailyLeft > 0
-          ? `📅 Next /daily in <b>${formatDuration(dailyLeft)}</b>`
-          : '📅 /daily is ready now — claim it to grow the streak!';
-      await say(chatId, `🔥 Streak: <b>${fresh.streak}</b> days (best ${fresh.bestStreak})\n${dailyLine}\n❄️ Streak freezes held: <b>${freezes}</b> — one is spent automatically if a day is ever missed. Get more in /market.`);
+          ? `📅 Next \`/daily\` in **${formatDuration(dailyLeft)}**`
+          : '📅 `/daily` is ready now — claim it to grow the streak!';
+      await say(chatId, [
+        eyebrow('your streak'),
+        cardHeading('Streak', '🔥'),
+        `> **${fresh.streak}** days · best **${fresh.bestStreak}**`,
+        `> ${dailyLine}`,
+        `> ❄️ Streak freezes held: **${freezes}** — one is spent automatically if a day is ever missed. Get more in \`/market\`.`,
+      ].join('\n'));
       return;
     }
     case 'spin': {

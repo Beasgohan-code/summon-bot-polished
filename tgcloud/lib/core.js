@@ -405,3 +405,11 @@ export async function badgeLine(userIn) {
     return fresh.length ? `\n🏅 New badge: <b>${fresh.join(', ')}</b>` : '';
   } catch { return ''; }
 }
+
+/** The same badge line for a rich card (markdown instead of HTML). */
+export async function badgeRich(userIn) {
+  try {
+    const { fresh } = await syncAchievements(store, userIn, nowSec());
+    return fresh.length ? [`> 🏅 New badge: **${fresh.join(', ')}**`] : [];
+  } catch { return []; }
+}

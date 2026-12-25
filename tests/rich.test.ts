@@ -288,3 +288,59 @@ describe("the shared card opening", () => {
     expect(ensureEyebrow("")).toBe("");
   });
 });
+
+describe("every surface shares the card contract", () => {
+  /** The shared opening: spaced eyebrow, one `## Emoji Title` heading. */
+  function expectCardContract(markdown: string, label: string) {
+    const lines = markdown.split("\n");
+    expect(lines[0], `${label}: the eyebrow must be the spaced label`).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
+    const headings = markdown.match(/^## /gm) ?? [];
+    expect(headings.length, `${label}: exactly one heading`).toBe(1);
+    expect(markdown, `${label}: the heading must be an emoji title`).toMatch(/^## \S/m);
+    expect(markdown, `${label}: no raw HTML`).not.toMatch(/<blockquote>|<b>|<i>|<code>|<a href/);
+    expect(markdown, `${label}: no leftover entities`).not.toContain('&lt;');
+  }
+
+  it("holds for every Summon panel", async () => {
+    const ui = await import("../tgcloud/lib/ui.js");
+    const panels = {
+      home: ui.homeRich(user, true),
+      profile: ui.profileRich(user, 63, 18, NOW),
+      wallet: ui.walletRich(user, NOW),
+      premium: ui.premiumRich(),
+      pinfo: ui.pinfoRich(user, NOW),
+      top: ui.topRich([{ firstName: "Ada", balance: 10 }], [{ firstName: "Bo", claims: 3 }]),
+      rarity: ui.rarityRich([{ emoji: "✨", label: "Rare", price: 100, weight: 10, count: 3, seasonal: 1 }]),
+      sets: ui.setsRich([{ series: "Night Stacks", owned: 1, total: 2, complete: false, bonus: 100 }]),
+      quests: ui.questsRich({ questCatch: 1, questMsgs: 2, questCatchClaimed: false, questMsgsClaimed: false }),
+      achievements: ui.achievementsRich(new Set(["first_catch"])),
+      help: ui.helpRich("home"),
+      tour: ui.tourRich(0),
+      checkspawn: ui.checkspawnRich({ spawn: { name: "Ada", art: "✨", rarity: "rare" }, left: 60, group: { spawnSeconds: 120 } }),
+    };
+    for (const [label, markdown] of Object.entries(panels)) expectCardContract(markdown, label);
+  });
+
+  it("holds for every Waifu panel", async () => {
+    const { collectionRich, marketRich, auctionsRich, gearRich, inventoryRich, sipsRich, shopRich, commandsRich } =
+      await import("../tgcloud/lib/ui_rich.js");
+    const panels = {
+      collection: collectionRich({
+        ownerName: "Ada", totalCopies: 9, page: 0, pages: 2, filter: "all",
+        seriesProgress: [{ series: "Night Stacks", owned: 2, total: 5 }],
+        entries: [{ firstCardId: 1, name: "Ada", series: "Night Stacks", rarityEmoji: "✨", rarityLabel: "Rare", art: "✨", copies: 2 }],
+      }),
+      market: marketRich([{ id: 1, name: "Ada", rarityEmoji: "✨", rarityLabel: "Rare", price: 100, art: "✨" }]),
+      auctions: auctionsRich([{ id: 1, name: "Ada", rarityEmoji: "✨", rarityLabel: "Rare", currentBid: 100, left: 60, art: "✨" }]),
+      gear: gearRich({ items: [{ emoji: "🧲", name: "Magnet", cost: 100, uses: 5, owned: 1, max: 3, desc: "Better draws" }], premium: false }),
+      inventory: inventoryRich({ rows: [{ emoji: "🧲", name: "Magnet", uses: 3, hours: 12 }], premium: false }),
+      sips: sipsRich({
+        query: "a", results: 1, page: 0, pages: 1, owned: 0, offset: 0,
+        slice: [{ id: 1, name: "Ada", series: "Night Stacks", rarityEmoji: "✨", rarityLabel: "Rare", art: "✨" }],
+      }),
+      shop: shopRich({ balance: 100, premium: false, rarities: [{ emoji: "✨", label: "Rare", price: 100, basePrice: 100 }] }),
+      commands: commandsRich([{ title: "Play", emoji: "🎮", items: [["help", "Guide"]] }]),
+    };
+    for (const [label, markdown] of Object.entries(panels)) expectCardContract(markdown, label);
+  });
+});

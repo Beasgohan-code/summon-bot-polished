@@ -389,3 +389,18 @@ describe("deployment doctor", () => {
     expect(JSON.stringify(lastCall('sendRichMessage'))).toContain('Deployment check');
   });
 });
+
+describe("find collectors", () => {
+  it("lists the owners of a character", async () => {
+    await db.run('INSERT INTO characters (id, name, name_key, series, rarity, photo, catch_count) VALUES (:id, :name, :key, :series, :rarity, :photo, :catch)',
+      { ':id': 42, ':name': 'Holo', ':key': 'holo', ':series': 'Spice and Wolf', ':rarity': 'rare', ':photo': '', ':catch': 3 });
+    await db.run('INSERT INTO cards (user_id, character_id, source, locked, obtained_at) VALUES (:u, :c, :s, 0, 0)',
+      { ':u': 7, ':c': 42, ':s': 'catch' });
+    await db.run('INSERT INTO cards (user_id, character_id, source, locked, obtained_at) VALUES (:u, :c, :s, 0, 0)',
+      { ':u': 8, ':c': 42, ':s': 'catch' });
+    const { store } = await import('../tgcloud/lib/core.js');
+    const owners = await store.cardOwners(42, 10);
+    expect(owners).toHaveLength(2);
+    expect(owners[0]).toMatchObject({ userId: 7, copies: 1 });
+  });
+});

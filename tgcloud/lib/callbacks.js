@@ -349,6 +349,31 @@ export async function handleCallback(callback, ctx) {
       await toast(callback, 'Help');
       return;
     }
+    if (data.startsWith('whohaveit_')) {
+      if (!user || !chatId) return;
+      const characterId = Number(data.slice('whohaveit_'.length));
+      const character = await store.getCharacter(characterId).catch(() => null);
+      if (!character) { await toast(callback, 'Character not found.', true); return; }
+      const owners = await store.cardOwners(characterId, 10).catch(() => []);
+      if (!owners.length) {
+        await toast(callback, 'No one owns this character yet!', true);
+        return;
+      }
+      const lines = owners.map((owner, i) => (
+        `${i + 1}. <a href="tg://user?id=${owner.userId}">${esc(owner.firstName)}</a> · x${owner.copies}`
+      ));
+      const panel = `## 🏆 Collector owners\n<blockquote>${lines.join('\n')}</blockquote>\n<i>Showing up to ${owners.length} collectors for this character.</i>`;
+      const msg = callback?.message;
+      if (msg?.message_id) {
+        const base = { chat_id: chatId, message_id: msg.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+        if (msg.caption) await api.editMessageCaption({ ...base, caption: panel }).catch(() => undefined);
+        else await api.editMessageText({ ...base, text: panel }).catch(() => undefined);
+      } else {
+        await say(chatId, panel).catch(() => undefined);
+      }
+      await toast(callback, `${owners.length} collector(s) found.`);
+      return;
+    }
     if (data.startsWith('card:')) {
       if (!user || !chatId) return;
       const m = /^card:(fav|sell|gift):(\d+)$/.exec(data);

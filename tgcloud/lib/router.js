@@ -1336,7 +1336,10 @@ async function handleCommand(name, args, message, user, group, ctx) {
       if (!character) { await say(chatId, `No character matching “${esc(args)}”.`); return; }
       const mine = user ? (await store.cardsByUser(user.id)).filter((c) => c.characterId === character.id).length : 0;
       const text = `${characterLine(character)}\n🎴 Caught ${character.catchCount} times globally${mine ? ` · you own ×${mine}` : ''}`;
-      await sendCharacterPhoto(chatId, character, text);
+      const kb = { inline_keyboard: [[
+        { text: '👥 Find collectors', callback_data: `whohaveit_${character.id}`, style: 'primary' },
+      ]] };
+      await sendCharacterPhoto(chatId, character, text, kb);
       return;
     }
     case 'summon': case 'guess': case 'grab': case 'collect': case 'hunt': case 'protecc': {

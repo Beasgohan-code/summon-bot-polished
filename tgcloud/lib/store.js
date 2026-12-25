@@ -319,6 +319,18 @@ export const store = {
     const row = await first(sql`SELECT COUNT(*) AS c FROM cards`);
     return n(row?.c);
   },
+  /** Owners of a character (Fiona's "find collectors"), most copies first. */
+  async cardOwners(characterId, limit = 10) {
+    const lim = Math.max(1, Math.min(25, Math.floor(Number(limit) || 10)));
+    const rows = await all(sql`
+      SELECT c.user_id AS user_id, COUNT(*) AS copies, u.first_name AS first_name, u.username AS username
+      FROM cards c LEFT JOIN users u ON u.id = c.user_id
+      WHERE c.character_id = ${characterId}
+      GROUP BY c.user_id ORDER BY copies DESC, c.user_id ASC LIMIT ${lim}`);
+    return rows.map((r) => ({
+      userId: n(r.user_id), copies: n(r.copies), firstName: s(r.first_name) || 'Collector', username: s(r.username),
+    }));
+  },
 
   // ---------------------------------------------------------- spawns / weights
   async getSpawn(chatId) {

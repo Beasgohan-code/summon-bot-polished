@@ -5,7 +5,7 @@ import {
   achievementsRich, checkspawnRich, helpRich, homeRich, pinfoRich, premiumRich,
   profileRich, questsRich, rarityRich, setsRich, topRich, tourRich, walletRich,
 } from "../tgcloud/lib/ui.js";
-import { htmlToRich, isHtmlPanel } from "../tgcloud/lib/core.js";
+import { ensureEyebrow, htmlToRich, isHtmlPanel } from "../tgcloud/lib/core.js";
 
 const NOW = 1_800_000_000;
 const user = {
@@ -264,4 +264,22 @@ describe("one look for every panel", () => {
       expect(body).not.toMatch(/<b>|<\/b>|<i>|<\/i>|<code>|<blockquote>|<\/blockquote>/);
     });
   }
+});
+
+describe("the shared card opening", () => {
+  it("derives the eyebrow from the card title", () => {
+    expect(ensureEyebrow("## 🔍 WordSeek\n> body")).toBe("W O R D S E E K\n## 🔍 WordSeek\n> body");
+    expect(ensureEyebrow("## ⚡ Automation · Control center\n> body"))
+      .toBe("A U T O M A T I O N   C O N T R O L   C E N T E R\n## ⚡ Automation · Control center\n> body");
+  });
+
+  it("leaves a card that already has an eyebrow alone", () => {
+    const card = "W A L L E T\n## 💰 Wallet\n| Metric | Value |";
+    expect(ensureEyebrow(card)).toBe(card);
+  });
+
+  it("leaves plain text alone", () => {
+    expect(ensureEyebrow("Cancelled.")).toBe("Cancelled.");
+    expect(ensureEyebrow("")).toBe("");
+  });
 });

@@ -592,6 +592,13 @@ describe("panel consistency", () => {
       if (rich) expect(payload).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
       expect(payload).not.toContain('&lt;');
       expect(payload).not.toContain('&amp;');
+      // Every card opens with the spaced eyebrow and a heading.
+      if (rich) {
+        const markdown = rich.rich_message.markdown;
+        expect(markdown.split('\n')[0]).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
+        expect(markdown).toMatch(/^## \S/m);
+        expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+      }
     });
   }
 

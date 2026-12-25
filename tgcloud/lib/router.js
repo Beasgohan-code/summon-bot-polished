@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -337,7 +337,7 @@ async function processFsm(message, user, chatId) {
     for (const recipient of users) {
       try { await sendTextSafe(recipient.id, text); sent += 1; } catch { failed += 1; }
     }
-    await say(chatId, `📣 Broadcast done: <b>${sent}</b> delivered, ${failed} failed (blocked the bot?).`);
+    await sendRich(chatId, broadcastDoneRich(sent, failed));
     return true;
   }
   if (state.action.startsWith('rdelete:')) {
@@ -516,7 +516,15 @@ export async function handleMessage(message, ctx) {
         if (lastCmdMs > 0 && msNow - lastCmdMs < 700) return; // double-tap / flood — drop quietly
         await store.metaSet(`cmdcd:${user.id}`, String(msNow)).catch(() => undefined);
       }
-      await handleCommand(cmd.name, cmd.args, message, user, group, ctx);
+      try {
+        await handleCommand(cmd.name, cmd.args, message, user, group, ctx);
+      } catch (err) {
+        // Read-only lookups get Fiona's specific "could not load" card.
+        const card = unavailableRich(cmd.name);
+        if (!card) throw err;
+        console.error('[summon] command failed:', cmd.name, err?.message ?? err);
+        await sendRich(chatId, card).catch(() => undefined);
+      }
       return;
     }
 
@@ -1940,7 +1948,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         return;
       }
       await store.setWeight(isPriv ? 0 : chatId, rarity.key, weight);
-      await say(chatId, `🎲 ${rarityLabel(rarity.key)} weight set to <b>${weight}</b> for this chat.`);
+      await sendRich(chatId, spawnWeightRich(rarityLabel(rarity.key), weight));
       return;
     }
     case 'chancelist': case 'clist': {
@@ -1960,7 +1968,8 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const weight = Number(weightRaw);
       if (!rarity || !Number.isFinite(weight)) { await say(chatId, 'Usage: <code>/setclaim &lt;rarity&gt; &lt;weight&gt;</code> — weight 0.1–100 (0 disables that rarity in /hclaim).'); return; }
       const ok = await setClaimWeight(store, rarity.key, weight);
-      await say(chatId, ok ? `🎁 /hclaim weight for ${rarityLabel(rarity.key)} set to <b>${weight}</b>.` : '❌ Weight must be between 0 and 100.');
+      if (ok) await sendRich(chatId, claimWeightRich(rarityLabel(rarity.key), weight));
+      else await say(chatId, '❌ Weight must be between 0 and 100.');
       return;
     }
     case 'claimweights': {
@@ -1976,12 +1985,12 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const arg = args.trim().toLowerCase();
       if (arg === 'off' || arg === 'none' || arg === 'clear') {
         await store.metaSet('claim_group', '');
-        await say(chatId, '🎁 /hclaim gate cleared — it works in every chat again.');
+        await sendRich(chatId, claimGroupRich(0));
         return;
       }
       if (isPriv) { await say(chatId, 'Run /allowclaim inside the official claim group to restrict /hclaim there.'); return; }
       await store.metaSet('claim_group', String(chatId));
-      await say(chatId, `🎁 /hclaim is now restricted to this group (<code>${chatId}</code>). Run /allowclaim off anywhere to clear it.`);
+      await sendRich(chatId, claimGroupRich(chatId));
       return;
     }
     case 'setspawn': {

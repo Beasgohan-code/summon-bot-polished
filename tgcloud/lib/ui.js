@@ -1042,6 +1042,61 @@ export function wishlistAlertRich(name) {
     quote(`⭐ You caught **${mdEscape(name)}** from your wishlist!`)].join('\n');
 }
 
+/**
+ * Fiona's "could not load" cards, keyed by the command that failed. Used by
+ * the router when a read-only command errors, so the owner sees a specific
+ * card instead of a generic apology.
+ */
+const UNAVAILABLE = {
+  search: ['Search unavailable', 'Could not load these results. Please try again.'],
+  find: ['Search unavailable', 'Could not load these results. Please try again.'],
+  sips: ['Search unavailable', 'Could not load these results. Please try again.'],
+  top: ['Leaderboard unavailable', 'Could not load the group rankings right now. Please try again.'],
+  ctop: ['Leaderboard unavailable', 'Could not load the group rankings right now. Please try again.'],
+  rank: ['Leaderboard unavailable', 'Could not load the group rankings right now. Please try again.'],
+  topgroups: ['Leaderboard unavailable', 'Could not load the group rankings right now. Please try again.'],
+  st: ['Community stats unavailable', 'Could not load the community metrics right now. Please try again.'],
+  server: ['Community stats unavailable', 'Could not load the community metrics right now. Please try again.'],
+  stats: ['Community stats unavailable', 'Could not load the community metrics right now. Please try again.'],
+  total: ['Catalog unavailable', 'Could not load the character total. Please try again.'],
+  rarity: ['Catalog unavailable', 'Could not load rarity totals. Please try again.'],
+  rarities: ['Catalog unavailable', 'Could not load rarity totals. Please try again.'],
+};
+
+/** Card to show when a command fails, or null when the command has no specific card. */
+export function unavailableRich(commandName) {
+  const entry = UNAVAILABLE[commandName];
+  if (!entry) return null;
+  return [cardHeading(entry[0], '⚠️'), quote(entry[1])].join('\n');
+}
+
+/** Fiona's spawn-weight confirmation (/chance). */
+export function spawnWeightRich(rarityLabelText, weight) {
+  const state = weight > 0 ? `enabled at weight ${weight}` : 'disabled';
+  return [cardHeading('Spawn weight updated', '🎯'),
+    quote(`${mdEscape(rarityLabelText)} is ${state} for this chat.\nManual \`/spawn\` can still select any catalog rarity.`)].join('\n');
+}
+
+/** Fiona's claim-weight confirmation (/setclaim). */
+export function claimWeightRich(rarityLabelText, weight) {
+  const state = weight > 0 ? `enabled at weight ${weight}` : 'disabled';
+  return [cardHeading('Claim weight updated', '🎁'),
+    quote(`${mdEscape(rarityLabelText)} is ${state} for daily claims.`)].join('\n');
+}
+
+/** Fiona's claim-group confirmations (/allowclaim). */
+export function claimGroupRich(chatIdValue) {
+  if (!chatIdValue) return [cardHeading('Claim group cleared', '🔓'), quote('The claim group restriction was removed.')].join('\n');
+  return [cardHeading('Claim group set', '🔒'),
+    quote(`/hclaim is now limited to this group (\`${chatIdValue}\`).\nMembers of any other group will be asked to claim there. Use \`/allowclaim off\` to clear.`)].join('\n');
+}
+
+/** Fiona's broadcast completion card. */
+export function broadcastDoneRich(sent, failed) {
+  return [cardHeading('Broadcast complete', '✅'),
+    quote(`📣 **${sent}** delivered · **${failed}** failed (blocked the bot?).`)].join('\n');
+}
+
 /** Fiona's quiet, fixed-width set bar. */
 export function setBar(owned, total) {
   const filled = total > 0 ? Math.min(8, Math.max(0, Math.round((owned * 8) / total))) : 0;

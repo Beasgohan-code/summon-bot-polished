@@ -110,3 +110,28 @@ describe("sell, collection value, trade and wishlist cards", () => {
     expect(wishlistAlertRich("Aoi")).toContain("#### 💖 Wishlist alert");
   });
 });
+
+describe("unavailable cards", () => {
+  it("map lookups to Fiona's titles and fall back for the rest", async () => {
+    const { unavailableRich } = await import("../tgcloud/lib/ui.js");
+    expect(unavailableRich("sips")).toContain("#### ⚠️ Search unavailable");
+    expect(unavailableRich("top")).toContain("#### ⚠️ Leaderboard unavailable");
+    expect(unavailableRich("st")).toContain("#### ⚠️ Community stats unavailable");
+    expect(unavailableRich("total")).toContain("#### ⚠️ Catalog unavailable");
+    expect(unavailableRich("rarity")).toContain("Could not load rarity totals.");
+    expect(unavailableRich("pay")).toBeNull();
+  });
+});
+
+describe("owner and admin confirmation cards", () => {
+  it("keep Fiona's titles and states", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.spawnWeightRich("Rare", 0)).toContain("#### 🎯 Spawn weight updated");
+    expect(m.spawnWeightRich("Rare", 0)).toContain("disabled");
+    expect(m.spawnWeightRich("Rare", 12)).toContain("enabled at weight 12");
+    expect(m.claimWeightRich("Rare", 5)).toContain("#### 🎁 Claim weight updated");
+    expect(m.claimGroupRich(-100123)).toContain("#### 🔒 Claim group set");
+    expect(m.claimGroupRich(0)).toContain("#### 🔓 Claim group cleared");
+    expect(m.broadcastDoneRich(3, 1)).toContain("#### ✅ Broadcast complete");
+  });
+});

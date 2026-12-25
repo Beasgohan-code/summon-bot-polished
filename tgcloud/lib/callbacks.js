@@ -11,7 +11,8 @@ import {
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
-import { favoriteResultRich } from './ui.js';
+import { favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich } from './ui.js';
+import { SETTING_BY_KEY, readSettings } from './settings.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -200,6 +201,16 @@ export async function handleCallback(callback, ctx) {
       return;
     }
 
+    if (data.startsWith('cfg:')) {
+      if (!user || !chatId) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      const setting = SETTING_BY_KEY[data.slice('cfg:'.length)];
+      if (!setting) { await toast(callback, 'Unknown setting.', true); return; }
+      await store.setState({ userId: user.id, chatId, action: `cfg:${setting.key}`, data: '', expiresAt: now() + 180 });
+      await showPanel(callback, chatId, settingPromptRich(setting), undefined);
+      await toast(callback, `Send the new ${setting.label.toLowerCase()}.`);
+      return;
+    }
     if (data.startsWith('fav:')) {
       if (!user) return;
       const [, action, idRaw] = data.split(':');
@@ -592,6 +603,11 @@ export async function handleCallback(callback, ctx) {
       if (data === 'own:refresh') {
         const panel = await renderOwnerPanel();
         await showPanel(callback, chatId, panel.text, panel.keyboard);
+        return;
+      }
+      if (data === 'own:settings') {
+        const rows = await readSettings(store);
+        await showPanel(callback, chatId, settingsRich(rows), settingsKeyboard(rows));
         return;
       }
       if (data === 'own:export') {

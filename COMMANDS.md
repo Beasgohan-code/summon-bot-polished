@@ -143,6 +143,8 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/setemoji <key> <id>` / `/delemoji <key>` | Premium custom emoji for button icons/text (owner needs Telegram Premium) |
 | `/setlog <chat id>` / `/setsupport <url>` / `/setwebapp <url>` | Audit channel, support link, Mini App URL |
 | `/setowner <user id>` | Transfer ownership |
+| `/settings` | Owner: every runtime setting in one card; tap one, then type its value (secrets are hidden and the message is deleted) |
+| `/set <key> <value>` | Owner: save one setting in a single message. Keys: `owner_id`, `log_channel_id`, `support_url`, `webapp_url`, `claim_group`, `event_mult`, `ai:url`, `ai:model`, `ai:key`. Use `clear` to remove a value |
 | `/synccommands` | Refresh the bot command menu |
 | `/backupstatus` `/startbackup` `/stopbackup` | Daily 04:00 UTC auto-backup to your DM (on by default) |
 | `/blocklist` `/removeblocklist` / `/addblocklistgc` `/removeblocklistgc` | Bot-wide bans + groups the bot refuses to stay in |

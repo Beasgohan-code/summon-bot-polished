@@ -7,6 +7,8 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
+import { settingsRich, settingsKeyboard } from './ui.js';
+import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, table as mdTable } from './rich.js';
@@ -274,6 +276,24 @@ async function processFsm(message, user, chatId) {
   if (state.expiresAt <= now()) { await store.deleteState(user.id, chatId); return false; }
   const clear = () => store.deleteState(user.id, chatId);
 
+  if (state.action.startsWith('cfg:')) {
+    await clear();
+    const key = state.action.slice('cfg:'.length);
+    const setting = SETTING_BY_KEY[key];
+    if (!setting || !(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
+    // Secrets never stay in the chat: remove the owner's message first.
+    if (setting.kind === 'secret' && message.message_id) {
+      await api.deleteMessage({ chat_id: chatId, message_id: message.message_id }).catch(() => undefined);
+    }
+    const result = await saveSetting(store, key, text);
+    await say(chatId, result.message);
+    if (result.ok) {
+      await audit('Setting changed', `${key} by ${user.id}`);
+      const rows = await readSettings(store);
+      await sendRich(chatId, settingsRich(rows), settingsKeyboard(rows));
+    }
+    return true;
+  }
   if (state.action === 'post_composer') {
     return handlePostComposerStep(message, user, message.chat);
   }
@@ -2304,6 +2324,25 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       metaInvalidate('owner_id');
       await say(chatId, '👑 You are now the owner of Summon Bot. Use /owner — and never share this power lightly.');
       await audit('Owner claimed', `${from.id}`);
+      return;
+    }
+    case 'settings': case 'set': {
+      // Owner settings: one card of every runtime setting. `/set <key> <value>`
+      // saves a value in one message; `/settings` alone opens the tap-to-edit card.
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const [keyRaw, ...restWords] = args.trim().split(/\s+/);
+      if (name === 'set' && keyRaw) {
+        const result = await saveSetting(store, keyRaw.toLowerCase(), restWords.join(' '));
+        await say(chatId, result.message);
+        if (result.ok) await audit('Setting changed', `${keyRaw.toLowerCase()} by ${from.id}`);
+        return;
+      }
+      if (name === 'set') {
+        await say(chatId, `Usage: <code>/set &lt;key&gt; &lt;value&gt;</code> — keys: ${SETTINGS.map((x) => `<code>${x.key}</code>`).join(', ')}. Use <code>clear</code> to remove.`);
+        return;
+      }
+      const rows = await readSettings(store);
+      await sendRich(chatId, settingsRich(rows), settingsKeyboard(rows));
       return;
     }
     case 'setowner': {

@@ -261,7 +261,8 @@ export function cardKeyboard(cardId, isFav) {
 
 export function ownerKeyboard() {
   return { inline_keyboard: [
-    [btn('Refresh', 'own:refresh', { style: 'primary', icon: 'REFRESH' }), btn('💾 Export data', 'own:export', { icon: 'DATABASE' })],
+    [btn('Refresh', 'own:refresh', { style: 'primary', icon: 'REFRESH' }), btn('Settings', 'own:settings', { style: 'primary', icon: 'SETTINGS' })],
+    [btn('💾 Export data', 'own:export', { icon: 'DATABASE' })],
     [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
 }
@@ -969,6 +970,42 @@ export function pinnedRich(title, entries, cap) {
 export function incorrectGuessRich() {
   return [cardHeading('INCORRECT GUESS', '❌'),
     quote('❌ **Incorrect Guess!** That wasn\'t the right name, senpai.\nTry again and claim this character!')].join('\n');
+}
+
+/**
+ * Owner settings card: every runtime setting with its current value. Secrets
+ * show only set/unset; the owner-id default is labelled as such.
+ */
+export function settingsRich(rows) {
+  const lines = rows.map((r) => {
+    const mark = r.isSet ? '✅' : '⚪';
+    const value = r.isSet
+      ? (r.kind === 'secret' ? 'set (hidden)' : `\`${mdEscape(r.value)}\`${r.source === 'default' ? ' _(default)_' : ''}`)
+      : '_not set_';
+    return `${mark} ${r.icon} **${mdEscape(r.label)}** — ${value}`;
+  });
+  return [
+    cardHeading('Bot settings', '⚙️'),
+    quote(lines.join('\n')),
+    '',
+    'Tap a setting to change it, or send `/set <key> <value>`. Send `clear` to remove a value.',
+  ].join('\n');
+}
+
+export function settingsKeyboard(rows) {
+  const buttons = rows.map((r) => btn(r.label, `cfg:${r.key}`, { style: 'primary', icon: 'SETTINGS' }));
+  const grid = [];
+  for (let i = 0; i < buttons.length; i += 2) grid.push(buttons.slice(i, i + 2));
+  grid.push([btn('⬅️ Owner panel', 'own:refresh', { icon: 'BACK_ARROW' })]);
+  return { inline_keyboard: grid };
+}
+
+/** Prompt sent when the owner taps a setting. */
+export function settingPromptRich(setting) {
+  return [
+    cardHeading(`${setting.label}`, setting.icon),
+    quote(`Send the new value (${setting.hint}).\nSend \`clear\` to remove it. Expires in 3 minutes.`),
+  ].join('\n');
 }
 
 /** Fiona's quiet, fixed-width set bar. */

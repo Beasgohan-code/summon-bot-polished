@@ -60,10 +60,9 @@ code only, never credentials.
    ```
    Then message your bot `/synccommands` as owner (see below), or just push —
    commands also work without menu registration.
-6. **Become the owner** (first-run bootstrap): message your bot privately
-   `/claimowner` *before anyone else does*. It writes `owner_id` into the DB
-   meta table. Alternatively paste your numeric id into `OWNER_ID` in
-   `tgcloud/lib/config.js` before pushing.
+6. **Owner**: the default owner is `OWNER_ID` in `tgcloud/lib/config.js`
+   (currently `6265999542`). Change it any time from the bot with `/settings`
+   or `/setowner <id>`; a value saved in the DB overrides the default.
 7. **Mini App**: after the first push, your album app is live at
    `https://app<app_id>.tgcloud.ai/` (shown by `tgcloud status`).
    Attach it in @BotFather → your bot → **Bot Settings → Menu Button** (or
@@ -102,8 +101,9 @@ Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) �
 - **No timers exist on tgcloud** — delayed work uses tasks/schedules
   (auction settlement runs on a `*/5 * * * *` cron schedule).
 - **No secrets in code**: owner id, log channel, support/Mini-App URLs and
-  premium-emoji ids live in the DB `meta` table (`/setowner`, `/setlog`,
-  `/setsupport`, `/setwebapp`, `/setemoji`). The Bot API token never touches
+  premium-emoji ids live in the DB `meta` table. The owner edits them with
+  `/settings` (tap a setting) or `/set <key> <value>`; `/setemoji` still handles
+  premium-emoji ids. The Bot API token never touches
   this repo.
 - **Data-leak hygiene**: `/export` and all owner panels are owner-only and
   gated in code; Mini App endpoints use platform-verified `ctx.initData.user`

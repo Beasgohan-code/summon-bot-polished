@@ -253,14 +253,14 @@ describe("waifu command layer", () => {
 
   it("opens the Fiona plugin detail card and toggles from it", async () => {
     await handleWaifuCallback(callback('plugins:info:fonts:0', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:info:fonts:0');
-    const detail = JSON.stringify(lastCall('editMessageRichMessage'));
+    const detail = JSON.stringify(lastCall('editMessageText'));
     expect(detail).toContain('Plugin · Font styler');
     expect(detail).toContain('Disable');
 
     await handleWaifuCallback(callback('plugins:toggle:fonts:0:info', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:toggle:fonts:0:info');
     const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fonts' });
     expect(row.value).toBe('0');
-    expect(JSON.stringify(lastCall('editMessageRichMessage'))).toContain('fonts stopped');
+    expect(JSON.stringify(lastCall('editMessageText'))).toContain('fonts stopped');
   });
 
   it("keeps the plugin manager owner-only", async () => {
@@ -601,5 +601,23 @@ describe("panel consistency", () => {
     const rich = lastCall('sendRichMessage');
     expect(rich).toBeTruthy();
     expect(JSON.stringify(rich)).toContain('Sticker tools');
+  });
+});
+
+describe("rich panel edits", () => {
+  it("edits a rich panel in place through editMessageText + rich_message", async () => {
+    resetCalls();
+    await handleWaifuCallback(
+      callback('plugins:info:fonts:0', { chatId: OWNER_ID }),
+      OWNER_ID, user(), 'plugins:info:fonts:0',
+    );
+    const edit = lastCall('editMessageText');
+    expect(edit).toBeTruthy();
+    // The Bot API has no editRichMessage: rich content goes through
+    // editMessageText with a rich_message parameter.
+    expect(edit.rich_message).toBeTruthy();
+    expect(edit.rich_message.markdown).toContain('Font styler');
+    expect(edit.text).toBeUndefined();
+    expect(calls.some((c) => c.method === 'editMessageRichMessage')).toBe(false);
   });
 });

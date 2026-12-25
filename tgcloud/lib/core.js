@@ -185,8 +185,9 @@ export async function sendRich(chatId, markdown, replyMarkup) {
 /**
  * Edit a panel in place without changing its look.
  *
- * Panels are sent as rich messages, so the edit has to be a rich edit too;
- * `editMessageText` cannot rewrite one. The chain is: rich edit → classic
+ * The Bot API has no `editRichMessage`: a rich message is edited through
+ * `editMessageText` with the `rich_message` parameter (text and
+ * rich_message are mutually exclusive). The chain is: rich edit → classic
  * edit → fresh rich message. Whatever happens the user ends up looking at
  * the same card, never at raw HTML tags and never at a dead button.
  */
@@ -196,7 +197,7 @@ export async function editPanel(callback, chatId, body, replyMarkup) {
   const markdown = isHtmlPanel(body) ? htmlToRich(body) : String(body);
   if (msg?.message_id) {
     try {
-      await api.editMessageRichMessage({
+      await api.editMessageText({
         chat_id: chatId, message_id: msg.message_id, rich_message: { markdown }, ...markup,
       });
       return;
@@ -218,6 +219,9 @@ export async function editPanel(callback, chatId, body, replyMarkup) {
         } catch { /* fall through to a fresh message */ }
       }
     }
+    // The panel cannot be rewritten in place — drop the stale one so the
+    // user never ends up looking at two versions of the same card.
+    await api.deleteMessage({ chat_id: chatId, message_id: msg.message_id }).catch(() => undefined);
   }
   await sendRich(chatId, markdown, replyMarkup);
 }

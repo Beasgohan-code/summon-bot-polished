@@ -147,7 +147,9 @@ Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/
 <code>/q</code> <code>/qr</code> — quote a message · <code>/mmf top | bottom</code> — caption a photo
 <b>🤖 Assistant</b>
 <code>/ask</code> <code>/chat</code> <code>/agent</code> · <code>/tginfo</code> · <code>/aimemory on|off|clear</code> · <code>/secretary</code>
-<code>/chatbot on|off</code> — group toggle · Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefixcontrol</code></blockquote>`,
+<code>/chatbot on|off</code> — group toggle · <code>/automation on|off</code> — group edits by request
+<code>/secretary</code> — private panel: DMs, memory, tone, language, quick replies
+Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefixcontrol</code> <code>/doctor</code></blockquote>`,
 };
 
 export function collectionKeyboard(page, pages, filter) {
@@ -455,8 +457,10 @@ export function helpRich(topic = 'home') {
       bulletList([
         '`/ask` `/chat` one-shot answers · `/agent` read-only research mode',
         '`/tginfo` Telegram identity card · `/aimemory on|off|clear` private memory',
-        '`/secretary` personal controls · `/chatbot on|off` group toggle',
-        'Owner: `/aiapi` provider setup · `/post` post wizard · `/plugins` plugin switches · `/prefixcontrol`',
+        '`/secretary` private panel — DMs, memory, tone, language, quick replies',
+        '`/chatbot on|off` group toggle · `/automation on|off` group edits by request',
+        'Owner: `/aiapi` provider setup · `/post` post wizard · `/plugins` plugin switches',
+        'Owner: `/prefixcontrol` prefix-free commands · `/doctor` runtime diagnostics',
       ]),
     ].join('\n');
   }

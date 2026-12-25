@@ -351,34 +351,88 @@ describe("chatbot control centre", () => {
 });
 
 describe("post composer", () => {
-  it("walks through the draft steps and keeps the preview", async () => {
+  const draft = async () => {
+    const row = await db.get(
+      'SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c',
+      { ':u': OWNER_ID, ':c': OWNER_ID },
+    );
+    return row ? JSON.parse(row.data) : null;
+  };
+
+  it("keeps the draft Fiona-style: pick a step, send the content", async () => {
     await handleWaifuCommand('post', 'Hello world', message('/post Hello world', { chat: privateChat() }), user(), null);
-    const state = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
-      ':u': OWNER_ID, ':c': OWNER_ID,
-    });
-    expect(state).toBeTruthy();
-    expect(JSON.parse(state.data).text).toBe('Hello world');
+    const session = await draft();
+    expect(session.text).toBe('Hello world');
+    const token = session.token;
+
+    // Buttons are edited only after the "Buttons" control asks for them.
+    await handleWaifuCallback(
+      callback(`post:${token}:buttons`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `post:${token}:buttons`,
+    );
+    expect((await draft()).step).toBe('buttons');
 
     const { handlePostComposerStep } = await import('../tgcloud/lib/waifuCommands.js');
-    await handlePostComposerStep(message('remove', { chat: privateChat() }), user(), privateChat());
-    const after = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
-      ':u': OWNER_ID, ':c': OWNER_ID,
-    });
-    expect(JSON.parse(after.data).step).toBe('buttons');
+    await handlePostComposerStep(message('1 | Open | url | https://t.me/x | blue', { chat: privateChat() }), user(), privateChat());
+    const withButtons = await draft();
+    expect(withButtons.buttons[0][0]).toMatchObject({ label: 'Open', kind: 'url', color: 'blue' });
+    expect(withButtons.step).toBeNull();
+  });
 
-    await handlePostComposerStep(message('Open | Close', { chat: privateChat() }), user(), privateChat());
-    const withButtons = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
-      ':u': OWNER_ID, ':c': OWNER_ID,
-    });
-    expect(JSON.parse(withButtons.data).buttons).toEqual(['Open', 'Close']);
-    expect(JSON.parse(withButtons.data).step).toBe('target');
+  it("verifies the destination before accepting it", async () => {
+    await handleWaifuCommand('post', 'Hello world', message('/post Hello world', { chat: privateChat() }), user(), null);
+    const token = (await draft()).token;
+    responses.set('getChat', { id: -100777, type: 'supergroup', title: 'News' });
+    responses.set('getChatMember', { status: 'administrator' });
 
+    await handleWaifuCallback(
+      callback(`post:${token}:target`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `post:${token}:target`,
+    );
+    const { handlePostComposerStep } = await import('../tgcloud/lib/waifuCommands.js');
     await handlePostComposerStep(message('@summonbot', { chat: privateChat() }), user(), privateChat());
-    const done = await db.get('SELECT * FROM user_states WHERE user_id = :u AND chat_id = :c', {
-      ':u': OWNER_ID, ':c': OWNER_ID,
-    });
-    expect(done).toBeNull();
-    expect(JSON.stringify(lastCall('sendRichMessage'))).toContain('Draft saved');
+    const withTarget = await draft();
+    expect(withTarget.target).toMatchObject({ id: -100777, type: 'supergroup', title: 'News' });
+  });
+
+  it("publishes only after an explicit confirmation", async () => {
+    await handleWaifuCommand('post', 'Hello world', message('/post Hello world', { chat: privateChat() }), user(), null);
+    const token = (await draft()).token;
+    responses.set('getChat', { id: -100777, type: 'supergroup', title: 'News' });
+    responses.set('getChatMember', { status: 'administrator' });
+
+    await handleWaifuCallback(
+      callback(`post:${token}:target`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `post:${token}:target`,
+    );
+    const { handlePostComposerStep } = await import('../tgcloud/lib/waifuCommands.js');
+    await handlePostComposerStep(message('@summonbot', { chat: privateChat() }), user(), privateChat());
+
+    await handleWaifuCallback(
+      callback(`post:${token}:publish`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `post:${token}:publish`,
+    );
+    expect(JSON.stringify(lastCall('sendRichMessage'))).toContain('Confirm publish');
+
+    const confirmed = await draft();
+    expect(confirmed.confirm).toMatch(/^[a-f0-9]{12}$/);
+
+    await handleWaifuCallback(
+      callback(`postconfirm:${token}:${confirmed.confirm}`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `postconfirm:${token}:${confirmed.confirm}`,
+    );
+    expect(await draft()).toBeNull();
+    expect(JSON.stringify(lastCall('sendMessage'))).toContain('Hello world');
+  });
+
+  it("refuses to publish without a destination", async () => {
+    await handleWaifuCommand('post', 'Hello world', message('/post Hello world', { chat: privateChat() }), user(), null);
+    const token = (await draft()).token;
+    await handleWaifuCallback(
+      callback(`post:${token}:publish`, { chatId: OWNER_ID }),
+      OWNER_ID, user(), `post:${token}:publish`,
+    );
+    expect(JSON.stringify(lastCall('answerCallbackQuery'))).toContain('destination');
   });
 });
 

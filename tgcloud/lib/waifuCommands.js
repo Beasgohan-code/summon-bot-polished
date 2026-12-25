@@ -928,41 +928,120 @@ async function tginfoCommand(message, chatId, args) {
 }
 
 const POST_TTL_SECONDS = 15 * 60;
-const POST_STEPS = ['text', 'photo', 'buttons', 'target'];
+const POST_STEPS = ['text', 'ai', 'image', 'buttons', 'target'];
 
+/** Fiona's draft controls. */
 function postKeyboard(token) {
+  const btn = (text, action, style = 'primary') => ({
+    text, callback_data: `post:${token}:${action}`, style,
+  });
   return {
     inline_keyboard: [
-      [{ text: '✏️ Edit text', callback_data: `post:edit:${token}:text`, style: 'primary' },
-        { text: '🔘 Edit buttons', callback_data: `post:edit:${token}:buttons`, style: 'primary' }],
-      [{ text: '📍 Edit target', callback_data: `post:edit:${token}:target`, style: 'primary' }],
-      [{ text: '👁️ Preview', callback_data: `post:preview:${token}`, style: 'primary' }],
-      [{ text: '🗑️ Discard', callback_data: `post:discard:${token}`, style: 'danger' }],
+      [btn('✏️ Edit text', 'text'), btn('🤖 AI write', 'ai'), btn('🖼️ Image', 'image')],
+      [btn('🔘 Buttons', 'buttons'), btn('📝 Draft status', 'status'), btn('↩️ Back', 'back')],
+      [btn('👀 Preview', 'preview', 'success'), btn('📍 Destination', 'target')],
+      [btn('🚀 Publish', 'publish', 'success'), btn('🗑️ Cancel', 'cancel', 'danger')],
     ],
   };
+}
+
+/** The inline keyboard that is attached to the published post. */
+function postButtonKeyboard(rows) {
+  const styles = { blue: 'primary', green: 'success', red: 'danger' };
+  const keyboard = (rows ?? []).map((row) => row.map((button) => ({
+    text: button.label,
+    ...(button.kind === 'url' ? { url: button.value } : { copy_text: { text: button.value } }),
+    ...(styles[button.color] ? { style: styles[button.color] } : {}),
+  })));
+  return keyboard.length ? { inline_keyboard: keyboard } : undefined;
 }
 
 function postPreviewCard(session) {
   const rows = [];
   if (session.text) rows.push(`<b>Text</b>\n${esc(session.text)}`);
-  if (session.photoId) rows.push('<b>Photo</b> · attached ✓');
-  if (session.buttons?.length) rows.push(`<b>Buttons</b> · ${session.buttons.map((b) => esc(b)).join(' · ')}`);
-  if (session.target) rows.push(`<b>Target</b> · <code>${esc(session.target)}</code>`);
+  if (session.photo) rows.push('<b>Photo</b> · attached ✓');
+  if (session.buttons?.length) {
+    rows.push(`<b>Buttons</b> · ${session.buttons.map((row) => row.map((b) => esc(b.label)).join(' · ')).join(' / ')}`);
+  }
+  if (session.target) rows.push(`<b>Target</b> · ${esc(session.target.title)} (<code>${session.target.id}</code>)`);
   if (!rows.length) rows.push('<i>Nothing drafted yet.</i>');
-  return `## 📝 Post composer\n<blockquote>${rows.join('\n\n')}</blockquote>\n<i>Nothing has been sent. The owner decides where it goes.</i>`;
+  return `## 📝 Post composer\n<blockquote>${rows.join('\n\n')}</blockquote>\n<i>Nothing has been published yet.</i>`;
+}
+
+function postStatusCard(session) {
+  const units = [...String(session.text ?? '')].length;
+  const limit = session.photo ? 1024 : 4000;
+  const labels = (session.buttons ?? [])
+    .map((row, rowIndex) => row.map((b) => `${rowIndex + 1}. ${esc(b.label)} · ${esc(b.kind)} · ${esc(b.color)}`).join('\n'))
+    .join('\n');
+  const target = session.target ? `${esc(session.target.title)} (<code>${session.target.id}</code>)` : 'Not selected';
+  return `## 📝 Draft status\n<blockquote><b>Text:</b> ${units.toLocaleString('en-US')} / ${limit.toLocaleString('en-US')} characters\n<b>Photo:</b> ${session.photo ? 'Added' : 'None'}\n<b>Destination:</b> ${target}\n<b>Buttons:</b> ${(session.buttons ?? []).reduce((sum, row) => sum + row.length, 0)}\n${labels || 'None'}\n\nUse Preview to see the actual post and buttons.</blockquote>`;
 }
 
 function postStepPrompt(step) {
-  if (step === 'text') return 'Send the post text (or the prompt for the assistant to write it).';
-  if (step === 'photo') return 'Send a photo to attach, or type <code>remove</code> to skip it.';
-  if (step === 'buttons') return 'Send the button labels separated by <code>|</code>, or type <code>none</code>.';
-  return 'Send the destination group or channel as <code>@username</code> or a numeric id.';
+  if (step === 'text') return 'Send the post text (up to 4,000 characters).';
+  if (step === 'ai') return 'Send a brief (1–1,000 characters) and the assistant will write the post.';
+  if (step === 'image') return 'Send a photo to attach, or type <code>remove</code> to skip it.';
+  if (step === 'buttons') return 'One button per line: <code>row | label | url/copy | value | colour</code>. Type <code>none</code> to skip.';
+  return 'Send the destination group or channel as <code>@username</code> or a negative numeric id.';
 }
 
+/**
+ * Parse Fiona's button format: one button per line, `row | label | url/copy |
+ * value | colour`, with up to five rows and four buttons per row.
+ */
 function parsePostButtons(text) {
   const raw = String(text ?? '').trim();
-  if (!raw || raw.toLowerCase() === 'none') return [];
-  return raw.split('|').map((part) => part.trim().slice(0, 32)).filter(Boolean).slice(0, 3);
+  if (!raw || ['none', 'skip'].includes(raw.toLowerCase())) return [];
+  const lines = raw.split('\n');
+  if (lines.length < 1 || lines.length > 12) throw new Error('Use 1–12 buttons, one per line.');
+  const rows = [[], [], [], [], []];
+  for (const line of lines) {
+    const parts = line.split('|').map((part) => part.trim());
+    if (parts.length !== 5) throw new Error('Each line needs row | label | url/copy | value | colour.');
+    const [row, label, kind, value, color] = parts;
+    const lowerKind = kind.toLowerCase();
+    const lowerColor = color.toLowerCase();
+    if (!['1', '2', '3', '4', '5'].includes(row) || label.length < 1 || label.length > 64) {
+      throw new Error('Rows are 1–5; labels must be 1–64 characters.');
+    }
+    if (!['default', 'blue', 'green', 'red'].includes(lowerColor)) {
+      throw new Error('Colour must be default, blue, green, or red.');
+    }
+    if (lowerKind === 'url') {
+      let url;
+      try { url = new URL(value); } catch { throw new Error('Use a valid http(s) URL, including https://t.me/… for Telegram links.'); }
+      if (!['https:', 'http:'].includes(url.protocol) || !url.hostname || url.username || url.password || value.length > 2048) {
+        throw new Error('Use a valid http(s) URL, including https://t.me/… for Telegram links.');
+      }
+    } else if (lowerKind === 'copy') {
+      if (value.length < 1 || value.length > 256) throw new Error('Copy text must contain 1–256 characters.');
+    } else {
+      throw new Error('Button type must be url or copy.');
+    }
+    const bucket = rows[Number(row) - 1];
+    if (bucket.length >= 4) throw new Error('At most four buttons per row.');
+    bucket.push({ label, kind: lowerKind, value, color: lowerColor });
+  }
+  return rows.filter((row) => row.length);
+}
+
+/** Resolve and authorise the destination, like Fiona's `_post_authorize`. */
+async function postAuthorize(target, userId) {
+  const destination = await api.getChat({ chat_id: target.id }).catch(() => null);
+  if (!destination?.id) throw new Error('That is not an accessible group or channel.');
+  const kind = String(destination.type ?? '').toLowerCase();
+  if (destination.id >= 0 || !['channel', 'group', 'supergroup'].includes(kind)) {
+    throw new Error('That is not an accessible group or channel.');
+  }
+  for (const memberId of [userId, 'me']) {
+    const member = await api.getChatMember({ chat_id: destination.id, user_id: memberId }).catch(() => null);
+    const status = String(member?.status ?? '').toLowerCase();
+    if (!['owner', 'creator', 'administrator'].includes(status)) {
+      throw new Error('You and the bot must both be admins of the destination.');
+    }
+  }
+  return { id: destination.id, type: kind, title: String(destination.title ?? destination.id).slice(0, 120) };
 }
 
 async function savePostSession(userId, chatId, session) {
@@ -975,15 +1054,36 @@ async function savePostSession(userId, chatId, session) {
 /** Owner post wizard — a step machine mirroring Fiona's post composer. */
 async function postCommand(message, user, chat, args) {
   const chatId = chat.id;
-  const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
   const text = String(args ?? '').trim();
-  const session = { text: '', photoId: '', buttons: [], target: '', step: 'text', token: newToken() };
-  if (text) {
-    session.text = text;
-    session.step = 'photo';
-  }
+  const session = {
+    token: newToken(),
+    text: '',
+    photo: '',
+    buttons: [],
+    target: null,
+    step: text ? null : 'text',
+    confirm: null,
+    revision: 0,
+  };
+  if (text) session.text = text;
   await savePostSession(user.id, chatId, session);
-  await sendCard(chatId, `${postPreviewCard(session)}\n<blockquote><b>Next</b> · ${postStepPrompt(session.step)}</blockquote>`, postKeyboard(session.token));
+  const next = session.step ? `\n<blockquote><b>Next</b> · ${postStepPrompt(session.step)}</blockquote>` : '';
+  await sendCard(chatId, `${postPreviewCard(session)}${next}`, postKeyboard(session.token));
+}
+
+/** Deliver the draft to a chat — used for both the preview and the publish. */
+async function deliverPost(chatId, session) {
+  const markup = postButtonKeyboard(session.buttons);
+  if (session.photo) {
+    return api.sendPhoto({
+      chat_id: chatId, photo: session.photo, caption: session.text ?? '',
+      ...(markup ? { reply_markup: markup } : {}),
+    });
+  }
+  return api.sendMessage({
+    chat_id: chatId, text: session.text ?? '',
+    ...(markup ? { reply_markup: markup } : {}),
+  });
 }
 
 /** Handle one step of the post composer; returns true when it consumed input. */
@@ -996,44 +1096,52 @@ export async function handlePostComposerStep(message, user, chat) {
   try { session = JSON.parse(state.data); } catch { await store.deleteState(user.id, chat.id); return false; }
   const text = String(message.text ?? message.caption ?? '').trim();
   const photo = message.photo?.length ? message.photo[message.photo.length - 1] : null;
+  const step = session.step;
 
-  if (session.step === 'photo') {
-    if (photo) session.photoId = photo.file_id;
-    else if (text.toLowerCase() === 'remove') session.photoId = '';
-    else {
-      await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt('photo')}</blockquote>`);
-      return true;
+  try {
+    if (step === 'text') {
+      if (!text) throw new Error('Please provide the post text.');
+      if ([...text].length > (session.photo ? 1024 : 4000)) {
+        throw new Error(`Please provide 1–${session.photo ? '1,024' : '4,000'} characters for this ${session.photo ? 'photo caption' : 'text post'}.`);
+      }
+      session.text = text;
+    } else if (step === 'ai') {
+      if (!text || text.length > 1000) throw new Error('Provide a brief of 1–1000 characters.');
+      const result = await askAI({
+        prompt: `Write a ready-to-post Telegram message from this brief. Return only the post, as plain text, at most 1000 characters. Do not claim to publish it. Brief: ${text}`,
+      });
+      if (!result.ok) throw new Error(result.error);
+      const answer = String(result.answer ?? '').trim();
+      if (!answer) throw new Error('The AI returned an empty post. Try another brief.');
+      session.text = answer;
+    } else if (step === 'image') {
+      if (photo) session.photo = photo.file_id;
+      else if (text.toLowerCase() === 'remove') session.photo = '';
+      else throw new Error('Send a photo, or type remove.');
+    } else if (step === 'buttons') {
+      session.buttons = parsePostButtons(text);
+    } else if (step === 'target') {
+      if (!/@[A-Za-z0-9_]{4,32}/.test(text) && !/^-?\d+$/.test(text)) {
+        throw new Error('Use a group or channel @username or negative numeric id.');
+      }
+      const resolved = text.startsWith('@')
+        ? await api.getChat({ chat_id: text }).catch(() => null)
+        : await api.getChat({ chat_id: Number(text) }).catch(() => null);
+      const candidate = {
+        id: resolved?.id ?? (text.startsWith('@') ? text : Number(text)),
+        type: String(resolved?.type ?? '').toLowerCase(),
+        title: String(resolved?.title ?? text).slice(0, 120),
+      };
+      session.target = await postAuthorize(candidate, user.id);
     }
-    session.step = 'buttons';
-  } else if (session.step === 'buttons') {
-    if (!text) {
-      await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt('buttons')}</blockquote>`);
-      return true;
-    }
-    session.buttons = parsePostButtons(text);
-    session.step = 'target';
-  } else if (session.step === 'target') {
-    if (!text) {
-      await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt('target')}</blockquote>`);
-      return true;
-    }
-    if (!/@[A-Za-z0-9_]{4,32}/.test(text) && !/^-?\d+$/.test(text)) {
-      await say(chat.id, '## 📝 Post composer\n<blockquote>Use a group or channel <code>@username</code> or a negative numeric id.</blockquote>');
-      return true;
-    }
-    session.target = text.replace(/^@/, '');
-    session.step = 'done';
-  } else {
-    await sendCard(chat.id, postPreviewCard(session), postKeyboard(session.token));
-    return true;
+    session.step = null;
+    await savePostSession(user.id, chat.id, session);
+    await sendCard(chat.id, `## ✅ Post composer\n<blockquote>Saved. Preview the draft or use the controls to make more changes.</blockquote>`, postKeyboard(session.token));
+  } catch (err) {
+    const detail = err?.message ?? 'Could not verify or save that. Check access and try again.';
+    await say(chat.id, `## ⚠️ Post composer\n<blockquote>${esc(detail)}</blockquote>`);
+    if (step) await say(chat.id, `## 📝 Post composer\n<blockquote>${postStepPrompt(step)}</blockquote>`);
   }
-  await savePostSession(user.id, chat.id, session);
-  if (session.step === 'done') {
-    await store.deleteState(user.id, chat.id);
-    await sendCard(chat.id, `${postPreviewCard(session)}\n<blockquote><b>Draft saved.</b> Nothing was published — the owner decides where it goes.</blockquote>`, postKeyboard(session.token));
-    return true;
-  }
-  await sendCard(chat.id, `${postPreviewCard(session)}\n<blockquote><b>Next</b> · ${postStepPrompt(session.step)}</blockquote>`, postKeyboard(session.token));
   return true;
 }
 
@@ -1682,7 +1790,8 @@ export async function handleWaifuCommand(name, args, message, user, group) {
   if (name === 'automation') { await aiAutomationCommand(message, user, chat, args); return true; }
   if (name === 'aiapi') { await aiApiCommand(chatId, user, args); return true; }
   if (name === 'post') {
-    if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
+    // Anyone may draft a post, exactly like Fiona — publishing is gated by
+    // the destination check (the author and the bot must both be admins).
     await postCommand(message, user, chat, args);
     return true;
   }
@@ -1973,40 +2082,119 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     await toast(callback, data === 'prefix:refresh' ? 'Setting saved.' : '✅ Setting saved.');
     return true;
   }
+  if (data.startsWith('postconfirm:')) {
+    const parts = data.split(':');
+    const token = parts[1] ?? '';
+    const nonce = parts[2] ?? '';
+    if (!/^[a-f0-9]{12}$/.test(token) || !/^[a-f0-9]{12}$/.test(nonce)) {
+      await toast(callback, 'Invalid confirmation.', true);
+      return true;
+    }
+    const state = await store.getState(user.id, chatId).catch(() => null);
+    if (!state || state.action !== 'post_composer') { await toast(callback, 'This confirmation expired or the draft changed.', true); return true; }
+    let session;
+    try { session = JSON.parse(state.data); } catch { session = null; }
+    if (!session || session.confirm !== nonce || !session.target || session.step) {
+      await toast(callback, 'This confirmation expired or the draft changed.', true);
+      return true;
+    }
+    session.confirm = null;
+    await savePostSession(user.id, chatId, session);
+    try {
+      const target = await postAuthorize(session.target, user.id);
+      await deliverPost(target.id, session);
+    } catch (err) {
+      await toast(callback, `Publishing failed or access changed. No automatic retry was made; check the destination before trying again. ${err?.message ?? ''}`.trim(), true);
+      return true;
+    }
+    await store.deleteState(user.id, chatId).catch(() => undefined);
+    await say(chatId, '## ✅ Post composer\n<blockquote>Post sent to the selected destination.</blockquote>');
+    await toast(callback, 'Published.');
+    return true;
+  }
   if (data.startsWith('post:')) {
     const parts = data.split(':');
-    const action = parts[1];
-    const token = parts[2] ?? '';
-    const step = parts[3] ?? '';
+    const token = parts[1] ?? '';
+    const action = parts[2] ?? '';
     if (!/^[a-f0-9]{12}$/.test(token)) { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
-    if (action === 'discard') {
+    const state = await store.getState(user.id, chatId).catch(() => null);
+    if (!state || state.action !== 'post_composer') { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
+    let session;
+    try { session = JSON.parse(state.data); } catch { session = null; }
+    if (!session || session.token !== token) { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
+
+    if (action === 'cancel') {
       await store.deleteState(user.id, chatId).catch(() => undefined);
-      await toast(callback, 'Discarded.');
+      await say(chatId, '## 🗑️ Post composer\n<blockquote>Draft discarded.</blockquote>');
+      await toast(callback, 'Draft discarded.');
+      return true;
+    }
+    if (action === 'back') {
+      session.step = null;
+      session.confirm = null;
+      await savePostSession(user.id, chatId, session);
+      await sendCard(chatId, '## ↩️ Post composer\n<blockquote>Current prompt closed; your draft is unchanged.</blockquote>', postKeyboard(token));
+      await toast(callback, 'Prompt closed.');
+      return true;
+    }
+    if (action === 'status') {
+      await sendCard(chatId, postStatusCard(session), postKeyboard(token));
+      await toast(callback, 'Draft status.');
+      return true;
+    }
+    if (POST_STEPS.includes(action)) {
+      session.step = action;
+      session.confirm = null;
+      await savePostSession(user.id, chatId, session);
+      await sendCard(chatId, `${postPreviewCard(session)}\n<blockquote><b>Next</b> · ${postStepPrompt(action)}</blockquote>`, postKeyboard(token));
+      await toast(callback, `Editing the ${action}.`);
+      return true;
+    }
+    if (!session.text) {
+      await toast(callback, 'Add text before previewing or publishing.', true);
+      return true;
+    }
+    if (session.step) {
+      await toast(callback, 'Finish the current reply first.', true);
       return true;
     }
     if (action === 'preview') {
-      const state = await store.getState(user.id, chatId).catch(() => null);
-      if (!state || state.action !== 'post_composer') { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
-      let session;
-      try { session = JSON.parse(state.data); } catch { session = null; }
-      if (!session) { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
-      await sendCard(chatId, postPreviewCard(session), postKeyboard(token));
-      await toast(callback, 'Preview updated.');
+      try {
+        await deliverPost(chatId, session);
+        await say(chatId, '## 👀 Post composer\n<blockquote>Preview sent above. Nothing was published; you may keep it as a draft.</blockquote>');
+      } catch {
+        await say(chatId, '## ⚠️ Post composer\n<blockquote>Preview failed. Check the photo and button settings, then try again.</blockquote>');
+      }
+      await toast(callback, 'Preview sent.');
       return true;
     }
-    if (action === 'edit') {
-      const state = await store.getState(user.id, chatId).catch(() => null);
-      if (!state || state.action !== 'post_composer') { await toast(callback, 'This draft expired. Run /post again.', true); return true; }
-      let session;
-      try { session = JSON.parse(state.data); } catch { session = null; }
-      if (!session || !POST_STEPS.includes(step)) { await toast(callback, 'Unknown step.', true); return true; }
-      session.step = step;
+    if (!session.target) {
+      await toast(callback, 'Choose and verify a destination first.', true);
+      return true;
+    }
+    if (action === 'publish') {
+      const nonce = newToken();
+      session.confirm = nonce;
       await savePostSession(user.id, chatId, session);
-      await sendCard(chatId, `${postPreviewCard(session)}\n<blockquote><b>Next</b> · ${postStepPrompt(step)}</blockquote>`, postKeyboard(token));
-      await toast(callback, `Editing the ${step}.`);
+      try {
+        await deliverPost(chatId, session);
+      } catch {
+        session.confirm = null;
+        await savePostSession(user.id, chatId, session);
+        await say(chatId, '## ⚠️ Post composer\n<blockquote>Preview failed; nothing was published.</blockquote>');
+        await toast(callback, 'Preview failed.', true);
+        return true;
+      }
+      await sendCard(chatId, `## ⚠️ Confirm publish\n<blockquote>Send the preview above to <b>${esc(session.target.title)}</b> (<code>${session.target.id}</code>)?</blockquote>`, {
+        inline_keyboard: [[
+          { text: '🚀 Confirm publish', callback_data: `postconfirm:${token}:${nonce}`, style: 'danger' },
+          { text: 'Cancel', callback_data: `post:${token}:cancel`, style: 'primary' },
+        ]],
+      });
+      await toast(callback, 'Confirm the publish.');
       return true;
     }
-    await toast(callback, 'Only the author can use these buttons.', true);
+    await toast(callback, 'Invalid control.', true);
     return true;
   }
   return false;

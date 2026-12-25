@@ -185,7 +185,7 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/chatbot on\|off` | Group assistant switch — opens the **Chatbot · Control center** panel |
 | `/automation on\|off` | Group automation switch — rename the group, rewrite the description or set the photo from chat |
 | `/aiapi status\|url\|key\|model` | Owner: configure the assistant provider (OpenAI-compatible endpoint) |
-| `/post` | Owner: post composer — draft text, photo, buttons and target, then preview |
+| `/post` | Post composer — draft text (or let the AI write it), image, buttons and destination, preview it, then publish after an explicit confirmation. Publishing needs you and the bot to be admins of the target group/channel. |
 | `/plugins` `/plugin` | Owner: plugin manager (table + toggle/info buttons); `/plugins start\|stop\|reload\|info <name>` from the CLI |
 | `/prefixcontrol on\|off` | Owner: prefix-free commands |
 | `/doctor` | Owner: read-only deployment preflight |

@@ -276,15 +276,24 @@ export async function renderInventoryPanel(user) {
 export async function performSpin(user) {
   const result = await markSpin(store, user, now());
   if (result.status === 'wait') {
-    return { wait: true, waitSeconds: result.waitSeconds, text: `🎲 Spin is ready in <b>${formatDuration(result.waitSeconds)}</b>.` };
+    return {
+      wait: true,
+      waitSeconds: result.waitSeconds,
+      text: `## 🎲 Daily spin\n> Ready in **${formatDuration(result.waitSeconds)}**.`,
+    };
   }
   const fresh = (await store.getUser(user.id)) ?? user;
   const wheel = [50, 100, 250, 500, 1000, 2500]
-    .map((v) => (v === result.baseReward ? `👉 <b>${formatCoins(v)}</b> 👈` : formatCoins(v)))
+    .map((v) => (v === result.baseReward ? `👉 **${formatCoins(v)}** 👈` : formatCoins(v)))
     .join(' · ');
   return {
     wait: false,
-    text: `🎲 <b>Today's spin</b>\n${wheel}\n\n+<b>${formatCoins(result.reward)}🪙</b>${result.reward !== result.baseReward ? ' (👑 premium boost)' : ''} · Balance ${formatCoins(fresh.balance)}`,
+    text: [
+      eyebrow('daily spin'),
+      cardHeading("Today's spin", '🎲'),
+      `> ${wheel}`,
+      `> Won **+${formatCoins(result.reward)}🪙**${result.reward !== result.baseReward ? ' 👑 premium boost' : ''} · Balance ${formatCoins(fresh.balance)}`,
+    ].join('\n'),
   };
 }
 

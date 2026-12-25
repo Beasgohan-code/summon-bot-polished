@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { card, progressBar, section, statTable, table } from "../tgcloud/lib/rich.js";
 import {
   achievementsRich, checkspawnRich, helpRich, homeRich, pinfoRich, premiumRich,
-  profileRich, questsRich, rarityRich, setsRich, topRich, walletRich,
+  profileRich, questsRich, rarityRich, setsRich, topRich, tourRich, walletRich,
 } from "../tgcloud/lib/ui.js";
 import { htmlToRich, isHtmlPanel } from "../tgcloud/lib/core.js";
 
@@ -206,4 +206,37 @@ describe("rich panels part 2", () => {
     expect(commandsRich([{ title: "Collecting", emoji: "🎴", items: [["collection", "your album"]] }]))
       .toContain("/collection");
   });
+});
+
+describe("one look for every panel", () => {
+  // Every panel builder must open the same way: a spaced-out eyebrow, then a
+  // "## Emoji Title" heading — and never with raw classic HTML.
+  const PANELS: [string, string][] = [
+    ["helpRich(home)", helpRich("home")],
+    ["helpRich(play)", helpRich("play")],
+    ["helpRich(waifu)", helpRich("waifu")],
+    ["walletRich", walletRich(user, NOW)],
+    ["profileRich", profileRich(user, 10, 5, NOW)],
+    ["premiumRich", premiumRich()],
+    ["questsRich", questsRich(user)],
+    ["achievementsRich", achievementsRich(new Set(["first_catch"]))],
+    ["topRich", topRich([{ firstName: "Ada", balance: 5 }], [{ firstName: "Bo", claims: 3 }])],
+    ["homeRich", homeRich(user, true)],
+    ["pinfoRich", pinfoRich(user, NOW)],
+    ["rarityRich", rarityRich([{ emoji: "🌸", label: "Common", price: 100, weight: 1, count: 2, seasonal: 1 }])],
+    ["setsRich", setsRich([{ name: "Series", caught: 3, total: 10 }])],
+    ["checkspawnRich", checkspawnRich({ left: 30, group: { title: "Group", members: 3 } })],
+    ["tourRich", tourRich(0)],
+    ["walletRich(top)", topRich([], [])],
+  ];
+
+  for (const [name, body] of PANELS) {
+    it(`${name} opens like every other panel`, () => {
+      const eyebrowLine = body.split('\n')[0];
+      expect(eyebrowLine).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);  // eyebrow line
+      expect(eyebrowLine).toMatch(/ [A-Z]/);                 // letters are spaced out
+      expect(body).toMatch(/^## \S/m);                       // card heading
+      expect(body).not.toMatch(/<b>|<\/b>|<i>|<\/i>|<code>|<blockquote>|<\/blockquote>/);
+    });
+  }
 });

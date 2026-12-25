@@ -1406,10 +1406,11 @@ export async function handleSecretaryDm(message, user) {
     await memoryAppend(user.id, { role: 'user', content: text.slice(0, 1000) }).catch(() => undefined);
     await memoryAppend(user.id, { role: 'assistant', content: result.answer.slice(0, 800) }).catch(() => undefined);
   }
+  // The secretary answers in plain text (its own prompt says so), so no
+  // parse_mode — an angle bracket in the answer must not break the send.
   const reply = {
     chat_id: message.chat.id,
     text: result.answer,
-    parse_mode: 'HTML',
     link_preview_options: { is_disabled: true },
   };
   if (settings.quote && message.message_id) reply.reply_parameters = { message_id: message.message_id };

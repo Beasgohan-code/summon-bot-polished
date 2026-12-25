@@ -553,3 +553,53 @@ describe("secretary panel", () => {
     expect(answered).toBe(false);
   });
 });
+
+describe("panel consistency", () => {
+  // Every plugin command must answer with the same rich card the rest of the
+  // bot uses — never with raw HTML tags and never as a bare text blob.
+  const RICH_CASES = [
+    ['wordseek', '', 'group'],
+    ['leaderboard', '', 'group'],
+    ['myscore', '', 'group'],
+    ['couple', '', 'group'],
+    ['mycouple', '', 'group'],
+    ['font', '', 'group'],
+    ['style', 'script hello', 'group'],
+    ['ask', 'hello', 'private'],
+    ['chat', 'hello', 'private'],
+    ['agent', 'hello', 'private'],
+    ['tginfo', '', 'private'],
+    ['aimemory', 'status', 'private'],
+    ['chatbot', 'status', 'group'],
+    ['automation', 'status', 'group'],
+    ['secretary', 'status', 'private'],
+    ['doctor', '', 'private'],
+    ['plugins', '', 'private'],
+    ['prefixcontrol', 'status', 'private'],
+    ['post', '', 'private'],
+  ];
+
+  for (const [name, args, where] of RICH_CASES) {
+    it(`renders /${name} as a rich card`, async () => {
+      resetCalls();
+      const chat = where === 'group' ? groupChat() : privateChat();
+      await handleWaifuCommand(name, args, message(`/${name} ${args}`.trim(), { chat }), user(), null);
+      const rich = lastCall('sendRichMessage');
+      const plain = lastCall('sendMessage');
+      expect(rich ?? plain).toBeTruthy();
+      const payload = JSON.stringify(rich ?? plain);
+      // No HTML tags may survive into the rich markdown.
+      if (rich) expect(payload).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
+      expect(payload).not.toContain('&lt;');
+      expect(payload).not.toContain('&amp;');
+    });
+  }
+
+  it("answers a missing sticker with a card too", async () => {
+    resetCalls();
+    await handleWaifuCommand('stickerid', '', message('/stickerid'), user(), null);
+    const rich = lastCall('sendRichMessage');
+    expect(rich).toBeTruthy();
+    expect(JSON.stringify(rich)).toContain('Sticker tools');
+  });
+});

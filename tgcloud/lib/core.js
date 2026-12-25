@@ -135,10 +135,14 @@ export function htmlToRich(html) {
   let out = String(html ?? '');
   // Blockquotes first: their bodies need the `> ` prefix, and a lone bold
   // line inside one is the card title.
-  out = out.replace(/<blockquote>([\s\S]*?)<\/blockquote>/g, (_match, inner) => {
+  out = out.replace(/<blockquote([^>]*)>([\s\S]*?)<\/blockquote>/g, (_match, attrs, inner) => {
     const lines = richInline(String(inner).trim()).split('\n');
     let title = '';
-    if (lines[0] && /^\*\*(.+)\*\*$/.test(lines[0])) title = lines.shift();
+    // A plain blockquote may open the card; an expandable one is a nested
+    // detail, so it stays a callout and never becomes a second heading.
+    if (!/expandable/i.test(String(attrs)) && lines[0] && /^\*\*(.+)\*\*$/.test(lines[0])) {
+      title = lines.shift();
+    }
     const body = lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
     return [title ? `## ${title.replace(/^\*\*|\*\*$/g, '')}` : '', body].filter(Boolean).join('\n\n');
   });

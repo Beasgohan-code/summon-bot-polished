@@ -99,7 +99,100 @@ function run(statement, params = {}) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Schema DSL (mirrors the documented `sdk/db` surface used by tgcloud/schema.js)
+// ---------------------------------------------------------------------------
+
+function column(kind, name, opts = {}) {
+  const col = {
+    __column: true,
+    kind,
+    name,
+    mode: opts.mode,
+    notNull: false,
+    primary: false,
+    unique: false,
+    defaultValue: undefined,
+  };
+  const chain = () => col;
+  col.primaryKey = (o = {}) => { col.primary = true; col.autoIncrement = Boolean(o.autoIncrement); return chain(); };
+  col.notNull = () => { col.notNull = true; return chain(); };
+  col.unique = () => { col.unique = true; return chain(); };
+  col.default = (value) => { col.defaultValue = value; return chain(); };
+  col.references = () => { throw new Error('Foreign keys are not supported on Telegram Serverless.'); };
+  col.constraint = () => chain();
+  col.generatedAlwaysAs = () => chain();
+  col.deprecated = () => chain();
+  return col;
+}
+
+export const integer = (name, opts) => column('integer', name, opts);
+export const text = (name, opts) => column('text', name, opts);
+export const real = (name, opts) => column('real', name, opts);
+export const float = real;
+export const numeric = (name, opts) => column('numeric', name, opts);
+export const blob = (name, opts) => column('blob', name, opts);
+export const boolean = (name) => column('integer', name, { mode: 'boolean' });
+export const json = (name) => column('text', name, { mode: 'json' });
+
+export const primaryKey = (opts = {}) => ({ __primaryKey: true, columns: opts.columns ?? [] });
+export const unique = (name) => ({ __unique: true, name, columns: [] });
+export const uniqueIndex = unique;
+export const check = (name, expr) => ({ __check: true, name, expr });
+export const index = (name) => {
+  const entry = { __index: true, name, columns: [], where: null };
+  entry.on = (...cols) => { entry.columns = cols; return entry; };
+  entry.where = (expr) => { entry.where = expr; return entry; };
+  return entry;
+};
+
+/**
+ * Declares a table. The columns object maps JS keys to column builders; the
+ * optional third argument is the callback form for table-level constraints
+ * and indexes (`(t) => ({ pk: primaryKey({ columns: [t.a, t.b] }) })`).
+ */
+export function table(name, columns = {}, constraints) {
+  const t = {};
+  for (const [key, value] of Object.entries(columns)) {
+    t[key] = value && value.__column ? { ...value, key } : value;
+  }
+  const tableDef = {
+    __table: true,
+    name,
+    columns: t,
+    constraints: {},
+  };
+  if (typeof constraints === 'function') {
+    const extras = constraints(t) ?? {};
+    for (const [key, value] of Object.entries(extras)) tableDef.constraints[key] = value;
+  }
+  tableDef.$infer = tableDef;
+  return tableDef;
+}
+
+export const select = () => { throw new Error('The query builder is not implemented in the test stub.'); };
+export const eq = () => { throw new Error('The query builder is not implemented in the test stub.'); };
+export const and = () => { throw new Error('The query builder is not implemented in the test stub.'); };
+export const or = () => { throw new Error('The query builder is not implemented in the test stub.'); };
+export const asc = () => { throw new Error('The query builder is not implemented in the test stub.'); };
+export const desc = () => { throw new Error('The query builder is not implemented in the test stub.'); };
+
 const db = {
+  table,
+  integer,
+  text,
+  real,
+  float,
+  numeric,
+  blob,
+  boolean,
+  json,
+  primaryKey,
+  unique,
+  uniqueIndex,
+  check,
+  index,
+  sql,
   async get(query, params) {
     const { text, params: bound } = normalize(query, params);
     const rows = sqlite.prepare(text).all(bound);

@@ -250,6 +250,24 @@ describe("waifu command layer", () => {
     expect(row.value).toBe('0');
   });
 
+  it("opens the Fiona plugin detail card and toggles from it", async () => {
+    await handleWaifuCallback(callback('plugins:info:fonts:0', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:info:fonts:0');
+    const detail = JSON.stringify(lastCall('editMessageText'));
+    expect(detail).toContain('Plugin · Font styler');
+    expect(detail).toContain('Disable');
+
+    await handleWaifuCallback(callback('plugins:toggle:fonts:0:info', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:toggle:fonts:0:info');
+    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fonts' });
+    expect(row.value).toBe('0');
+    expect(JSON.stringify(lastCall('editMessageText'))).toContain('fonts stopped');
+  });
+
+  it("keeps the plugin manager owner-only", async () => {
+    await handleWaifuCallback(callback('plugins:toggle:fun:0', { chatId: 5150 }), 5150, user(5150, 'Stranger'), 'plugins:toggle:fun:0');
+    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fun' });
+    expect(row).toBeNull();
+  });
+
   it("keeps the suggestion review queue owner-only", async () => {
     const msg = message('/suggestword quasar', { chat: groupChat() });
     await handleWaifuCommand('suggestword', 'quasar', msg, user(7, 'Bo'), null);

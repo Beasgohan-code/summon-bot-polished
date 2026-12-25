@@ -182,7 +182,7 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/automation on\|off` | Group automation switch — rename the group, rewrite the description or set the photo from chat |
 | `/aiapi status\|url\|key\|model` | Owner: configure the assistant provider (OpenAI-compatible endpoint) |
 | `/post` | Owner: post composer — draft text, photo, buttons and target, then preview |
-| `/plugins` `/plugin` | Owner: plugin manager (table + toggle/info buttons); `/plugins start\|stop\|info <name>` from the CLI |
+| `/plugins` `/plugin` | Owner: plugin manager (table + toggle/info buttons); `/plugins start\|stop\|reload\|info <name>` from the CLI |
 | `/prefixcontrol on\|off` | Owner: prefix-free commands |
 | `/doctor` | Owner: read-only deployment preflight |
 

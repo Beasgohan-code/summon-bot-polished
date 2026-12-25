@@ -34,11 +34,36 @@ import {
 } from './ai.js';
 
 export const PLUGINS = [
-  { key: 'wordseek', name: 'WordSeek', emoji: '🔍', desc: 'Group word puzzles — /new, /hint, /leaderboard, /suggestword' },
-  { key: 'fun', name: 'Fun & social', emoji: '🎉', desc: 'Reactions, hug/kiss/cuddle invitations, couple cards' },
-  { key: 'fonts', name: 'Font styler', emoji: '🔤', desc: 'Unicode text styles — /font, /style' },
-  { key: 'stickers', name: 'Sticker tools', emoji: '🏷️', desc: 'Sticker IDs, file export, quotes — /stickerinfo, /getsticker, /q' },
-  { key: 'ai', name: 'AI assistant', emoji: '🤖', desc: 'Opt-in assistant — /ask, /tginfo, /aimemory (owner configures /aiapi)' },
+  {
+    key: 'wordseek', name: 'WordSeek', emoji: '🔍', version: '1.0.0',
+    desc: 'Group word puzzles — /new, /hint, /leaderboard, /suggestword',
+    commands: ['new', 'new4', 'new5', 'new6', 'hint', 'wordend', 'leaderboard', 'myscore', 'suggestword'],
+    tags: ['game', 'group'],
+  },
+  {
+    key: 'fun', name: 'Fun & social', emoji: '🎉', version: '1.0.0',
+    desc: 'Reactions, hug/kiss/cuddle invitations, couple cards',
+    commands: ['hug', 'kiss', 'cuddle', 'pat', 'highfive', 'slap', 'bonk', 'couple', 'mycouple', 'waifus'],
+    tags: ['social', 'group'],
+  },
+  {
+    key: 'fonts', name: 'Font styler', emoji: '🔤', version: '1.0.0',
+    desc: 'Unicode text styles — /font, /style',
+    commands: ['font', 'fonts', 'style', 'stylepreview'],
+    tags: ['fun', 'text'],
+  },
+  {
+    key: 'stickers', name: 'Sticker tools', emoji: '🏷️', version: '1.0.0',
+    desc: 'Sticker IDs, file export, quotes — /stickerinfo, /getsticker, /q',
+    commands: ['stickerinfo', 'getsticker', 'q', 'quote', 'meme'],
+    tags: ['media'],
+  },
+  {
+    key: 'ai', name: 'AI assistant', emoji: '🤖', version: '1.0.0',
+    desc: 'Opt-in assistant — /ask, /tginfo, /aimemory (owner configures /aiapi)',
+    commands: ['ask', 'chat', 'agent', 'tginfo', 'aimemory', 'aiapi', 'chatbot', 'automation'],
+    tags: ['ai', 'owner'],
+  },
 ];
 
 const WORDSEEK_USAGE = `## 🔍 WordSeek
@@ -1201,38 +1226,102 @@ async function showPrefixControls(chatId) {
 
 const PLUGIN_PAGE_SIZE = 12;
 
-/** Fiona's "Plugin Manager" panel, rebuilt for the built-in Summon plugins. */
-async function showPluginManager(chatId, page = 0) {
+/** Live state of every bundled plugin (Fiona reads this from its manifests). */
+async function pluginStates() {
   const items = [];
   for (const plugin of PLUGINS) {
     const off = (await store.metaGet(`plugin:${plugin.key}`).catch(() => null)) === '0';
-    items.push({ ...plugin, enabled: !off, version: 'built-in' });
+    items.push({ ...plugin, enabled: !off });
   }
+  return items;
+}
+
+/** Fiona's "Plugin Manager" list card. */
+function pluginListView(items, page, notice) {
   const pages = Math.max(1, Math.ceil(items.length / PLUGIN_PAGE_SIZE));
-  page = Math.max(0, Math.min(page, pages - 1));
-  const current = items.slice(page * PLUGIN_PAGE_SIZE, (page + 1) * PLUGIN_PAGE_SIZE);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const slice = items.slice(current * PLUGIN_PAGE_SIZE, (current + 1) * PLUGIN_PAGE_SIZE);
   const active = items.filter((item) => item.enabled).length;
-  const rows = current.map((item) => `| <b>${esc(item.name)}</b> | <code>v${esc(item.version)}</code> | ${item.enabled ? '🟢 Running' : '🔴 Stopped'} | ${esc(item.desc)} |`);
+  const rows = slice.map((item) => {
+    const commands = item.commands.slice(0, 3).map((c) => `/${c}`).join(', ') + (item.commands.length > 3 ? ' …' : '');
+    return `| <b>${esc(item.name)}</b> | <code>v${esc(item.version)}</code> | ${item.enabled ? '🟢 Running' : '🔴 Stopped'} | ${esc(commands)} |`;
+  });
   const table = rows.length
     ? ['| Plugin | Ver | State | Commands |', '| --- | --- | --- | --- |', ...rows].join('\n')
     : 'No bundled plugins were found.';
-  const body = `<b>${active}/${items.length} healthy</b> · built-in manifests · page <code>${page + 1}/${pages}</code>\n\n${table}\n\n<b>⚡ Owner CLI shortcuts</b>\n<code>/plugins start|stop &lt;name&gt;</code> · <code>/plugins info &lt;name&gt;</code>`;
-  const keyboardRows = current.map((item) => [
-    { text: `${item.emoji} ${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`, callback_data: `plugins:toggle:${item.key}:${page}`, style: item.enabled ? 'success' : 'danger' },
-    { text: 'ℹ️ Info', callback_data: `plugins:info:${item.key}:${page}`, style: 'primary' },
+  const noticeText = notice ? `${notice}\n\n` : '';
+  const body = `${noticeText}<b>${active}/${items.length} healthy</b> · built-in manifests · page <code>${current + 1}/${pages}</code>\n\n${table}\n\n<b>⚡ Owner CLI shortcuts</b>\n<code>/plugins start|stop|reload &lt;name&gt;</code> · <code>/plugins info &lt;name&gt;</code>`;
+  const keyboardRows = slice.map((item) => [
+    {
+      text: `${item.emoji} ${item.name} · ${item.enabled ? 'Running' : 'Stopped'}`,
+      callback_data: `plugins:toggle:${item.key}:${current}:list`,
+      style: item.enabled ? 'success' : 'danger',
+    },
+    { text: 'ℹ️ Info', callback_data: `plugins:info:${item.key}:${current}`, style: 'primary' },
   ]);
   if (pages > 1) {
     keyboardRows.push([
-      { text: '‹ Previous', callback_data: `plugins:list:${Math.max(0, page - 1)}` },
-      { text: `${page + 1}/${pages}`, callback_data: `plugins:list:${page}` },
-      { text: 'Next ›', callback_data: `plugins:list:${Math.min(pages - 1, page + 1)}` },
+      { text: '‹ Previous', callback_data: `plugins:list:${Math.max(0, current - 1)}` },
+      { text: `${current + 1}/${pages}`, callback_data: `plugins:list:${current}` },
+      { text: 'Next ›', callback_data: `plugins:list:${Math.min(pages - 1, current + 1)}` },
     ]);
   }
   keyboardRows.push([
-    { text: '🔄 Refresh', callback_data: `plugins:list:${page}`, style: 'primary' },
+    { text: '🔄 Refresh', callback_data: `plugins:list:${current}`, style: 'primary' },
     { text: '✖ Close', callback_data: 'plugins:close', style: 'danger' },
   ]);
-  await sendCard(chatId, `## 🧩 Plugin Manager\n<blockquote>${body}</blockquote>`, { inline_keyboard: keyboardRows });
+  return {
+    body: `## 🧩 Plugin Manager\n<blockquote>${body}</blockquote>`,
+    keyboard: { inline_keyboard: keyboardRows },
+  };
+}
+
+/** Fiona's per-plugin "Plugin · <name>" detail card. */
+function pluginInfoView(plugin, page, notice) {
+  const commands = plugin.commands.length
+    ? plugin.commands.map((c) => `/${c}`).join(' · ')
+    : 'None';
+  const noticeText = notice ? `${notice}\n\n` : '';
+  const body = `${noticeText}<b>Status</b> · ${plugin.enabled ? '🟢 Running' : '🔴 Stopped'}\n<b>Version</b> · <code>${esc(plugin.version)}</code>\n<b>Entry</b> · <code>built-in</code>\n<b>Manifest default</b> · <code>enabled</code>\n<b>Commands</b> · ${esc(commands)}\n<b>Tags</b> · ${esc(plugin.tags.join(', ') || 'None')}\n\n${esc(plugin.desc)}`;
+  const keyboard = {
+    inline_keyboard: [
+      [
+        {
+          text: plugin.enabled ? '⏹ Disable' : '▶️ Enable',
+          callback_data: `plugins:toggle:${plugin.key}:${page}:info`,
+          style: plugin.enabled ? 'danger' : 'success',
+        },
+        { text: '🔄 Reload', callback_data: `plugins:reload:${plugin.key}:${page}:info`, style: 'primary' },
+      ],
+      [
+        { text: '⬅️ All plugins', callback_data: `plugins:list:${page}`, style: 'primary' },
+        { text: '✖ Close', callback_data: 'plugins:close', style: 'danger' },
+      ],
+    ],
+  };
+  return {
+    body: `## 🧩 Plugin · ${esc(plugin.name)}\n<blockquote>${body}</blockquote>`,
+    keyboard,
+  };
+}
+
+/** Render a plugin view into an existing panel message (Fiona edits in place). */
+async function renderPluginView(callback, chatId, view) {
+  const msg = callback?.message;
+  const base = { chat_id: chatId, message_id: msg?.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+  if (msg?.message_id) {
+    if (msg.caption) await api.editMessageCaption({ ...base, caption: view.body, reply_markup: view.keyboard }).catch(() => undefined);
+    else await api.editMessageText({ ...base, text: view.body, reply_markup: view.keyboard }).catch(() => undefined);
+  } else {
+    await sendCard(chatId, view.body, view.keyboard).catch(() => undefined);
+  }
+}
+
+/** Fiona's "Plugin Manager" panel, rebuilt for the built-in Summon plugins. */
+async function showPluginManager(chatId, page = 0, notice = null) {
+  const items = await pluginStates();
+  const view = pluginListView(items, page, notice);
+  await sendCard(chatId, view.body, view.keyboard);
 }
 
 // ------------------------------------------------------------------ dispatch
@@ -1337,33 +1426,45 @@ export async function handleWaifuCommand(name, args, message, user, group) {
   }
 
   if (name === 'plugins' || name === 'plugin') {
-    if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
+    if (!(await isOwner(store, user.id))) { await say(chatId, 'Only the configured bot owner can manage plugins.'); return true; }
     const tokens = String(args ?? '').trim().split(/\s+/).filter(Boolean);
     const action = (tokens[0] ?? 'list').toLowerCase();
-    if (action === 'start' || action === 'stop' || action === 'toggle') {
-      const key = (tokens[1] ?? '').toLowerCase();
-      if (!PLUGINS.some((p) => p.key === key)) {
-        await say(chatId, '## 🧩 Plugin Manager\n<blockquote>Unknown plugin. Try <code>/plugins list</code>.</blockquote>');
-        return true;
-      }
-      const off = (await store.metaGet(`plugin:${key}`).catch(() => null)) === '0';
-      const next = action === 'start' ? '1' : action === 'stop' ? '0' : (off ? '1' : '0');
-      await store.metaSet(`plugin:${key}`, next).catch(() => undefined);
-      await say(chatId, `## 🧩 Plugin Manager\n<blockquote><b>${esc(key)}</b> is now <b>${next === '1' ? 'running' : 'stopped'}</b>.</blockquote>`);
+    const items = await pluginStates();
+    if (action === 'list' || action === 'status') {
+      const page = Number(tokens[1] ?? 0) || 0;
+      await showPluginManager(chatId, page);
+      return true;
+    }
+    if (!['start', 'enable', 'on', 'stop', 'disable', 'off', 'reload', 'info'].includes(action) || tokens.length < 2) {
+      await say(chatId, 'Use <code>/plugins</code>, <code>/plugins start &lt;name&gt;</code>, <code>/plugins stop &lt;name&gt;</code>, <code>/plugins reload &lt;name&gt;</code>, or <code>/plugins info &lt;name&gt;</code>.');
+      return true;
+    }
+    const key = (tokens[1] ?? '').toLowerCase();
+    const plugin = items.find((p) => p.key === key);
+    if (!plugin) {
+      await say(chatId, `Unknown plugin: <code>${esc(key)}</code>`);
       return true;
     }
     if (action === 'info') {
-      const key = (tokens[1] ?? '').toLowerCase();
-      const plugin = PLUGINS.find((p) => p.key === key);
-      if (!plugin) {
-        await say(chatId, '## 🧩 Plugin Manager\n<blockquote>Unknown plugin. Try <code>/plugins list</code>.</blockquote>');
-        return true;
-      }
-      const off = (await store.metaGet(`plugin:${plugin.key}`).catch(() => null)) === '0';
-      await say(chatId, `## 🧩 ${esc(plugin.name)}\n<blockquote><b>State</b> · ${off ? '🔴 Stopped' : '🟢 Running'}\n${esc(plugin.desc)}\n<i>All plugins are built into this bot — stopping one only hides its commands.</i></blockquote>`);
+      const view = pluginInfoView(plugin, 0, null);
+      await sendCard(chatId, view.body, view.keyboard);
       return true;
     }
-    await showPluginManager(chatId);
+    let state;
+    if (action === 'start' || action === 'enable' || action === 'on') {
+      const changed = !plugin.enabled;
+      await store.metaSet(`plugin:${key}`, '1').catch(() => undefined);
+      state = changed ? 'started' : 'already running';
+    } else if (action === 'stop' || action === 'disable' || action === 'off') {
+      const changed = plugin.enabled;
+      await store.metaSet(`plugin:${key}`, '0').catch(() => undefined);
+      state = changed ? 'stopped' : 'already stopped';
+    } else {
+      state = 'reloaded';
+    }
+    const fresh = await pluginStates();
+    const view = pluginListView(fresh, 0, `✅ ${key} ${state}.`);
+    await sendCard(chatId, view.body, view.keyboard);
     return true;
   }
 
@@ -1395,7 +1496,7 @@ export async function handleWaifuCommand(name, args, message, user, group) {
 /** Owner-only plugin toggle, prefix toggle and post-wizard callbacks. */
 export async function handleWaifuCallback(callback, chatId, user, data) {
   if (data.startsWith('plugins:')) {
-    if (!(await isOwner(store, user.id))) { await toast(callback, 'This owner panel is private.', true); return true; }
+    if (!(await isOwner(store, user.id))) { await toast(callback, 'Only the configured bot owner can manage plugins.', true); return true; }
     const parts = data.split(':');
     const action = parts[1];
     if (action === 'close') {
@@ -1404,29 +1505,59 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
         await api.editMessageReplyMarkup({ chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } })
           .catch(() => undefined);
       }
-      await toast(callback, 'Closed.');
+      await toast(callback, 'Plugin panel closed.');
       return true;
     }
+    const items = await pluginStates();
     if (action === 'list') {
-      await showPluginManager(chatId, Number(parts[2] ?? 0) || 0);
+      const page = Number(parts[2] ?? 0) || 0;
+      await renderPluginView(callback, chatId, pluginListView(items, page, null));
       await toast(callback, 'Plugin list refreshed.');
-      return true;
-    }
-    if (action === 'toggle') {
-      const key = parts[2];
-      if (!PLUGINS.some((p) => p.key === key)) { await toast(callback, 'Unknown plugin.', true); return true; }
-      const off = (await store.metaGet(`plugin:${key}`).catch(() => null)) === '0';
-      await store.metaSet(`plugin:${key}`, off ? '1' : '0').catch(() => undefined);
-      await showPluginManager(chatId, Number(parts[3] ?? 0) || 0);
-      await toast(callback, `Plugin ${key}: ${off ? 'on' : 'off'}`);
       return true;
     }
     if (action === 'info') {
       const key = parts[2];
-      const plugin = PLUGINS.find((p) => p.key === key);
-      if (!plugin) { await toast(callback, 'Unknown plugin.', true); return true; }
-      const off = (await store.metaGet(`plugin:${key}`).catch(() => null)) === '0';
-      await toast(callback, `${plugin.name}: ${off ? 'stopped' : 'running'} — ${plugin.desc}`, true);
+      const page = Number(parts[3] ?? 0) || 0;
+      const plugin = items.find((p) => p.key === key);
+      if (!plugin) { await toast(callback, `⚠️ ${key} is no longer available.`, true); return true; }
+      await renderPluginView(callback, chatId, pluginInfoView(plugin, page, null));
+      await toast(callback, 'Plugin details.');
+      return true;
+    }
+    if (action === 'toggle' || action === 'reload') {
+      const key = parts[2];
+      const page = Number(parts[3] ?? 0) || 0;
+      const view = parts[4] === 'info' ? 'info' : 'list';
+      const plugin = items.find((p) => p.key === key);
+      if (!plugin) {
+        await toast(callback, `⚠️ ${key} is no longer available.`, true);
+        await renderPluginView(callback, chatId, pluginListView(items, page, null));
+        return true;
+      }
+      if (action === 'toggle') {
+        const next = plugin.enabled ? '0' : '1';
+        await store.metaSet(`plugin:${key}`, next).catch(() => undefined);
+        plugin.enabled = next === '1';
+        const state = plugin.enabled ? 'started' : 'stopped';
+        await renderPluginView(
+          callback,
+          chatId,
+          view === 'info'
+            ? pluginInfoView(plugin, page, `✅ ${key} ${state}.`)
+            : pluginListView(items, page, `✅ ${key} ${state}.`),
+        );
+        await toast(callback, `✅ ${key} ${state}.`);
+        return true;
+      }
+      // reload — the plugins are built in, so a reload just re-reads the state.
+      await renderPluginView(
+        callback,
+        chatId,
+        view === 'info'
+          ? pluginInfoView(plugin, page, `✅ ${key} reloaded.`)
+          : pluginListView(items, page, `✅ ${key} reloaded.`),
+      );
+      await toast(callback, `✅ ${key} reloaded.`);
       return true;
     }
     return true;
@@ -1444,7 +1575,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       if (msg.caption) await api.editMessageCaption({ ...base, caption: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
       else await api.editMessageText({ ...base, text: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
     }
-    await toast(callback, data === 'prefix:refresh' ? 'Setting saved.' : 'Setting saved.');
+    await toast(callback, data === 'prefix:refresh' ? 'Setting saved.' : '✅ Setting saved.');
     return true;
   }
   if (data.startsWith('post:')) {

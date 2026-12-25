@@ -61,22 +61,22 @@ export function marketRich(listings) {
 }
 
 /** /auction — live auctions. */
+/**
+ * Fiona's "Live auctions" card: one quote with an entry per auction and
+ * her closing line.
+ */
 export function auctionsRich(auctions) {
-  const lines = [cardHeading('Auctions', '🔨')];
+  const lines = [cardHeading('Live auctions', '🏺')];
   if (!auctions.length) {
-    lines.push(quote('No live auctions. Start one with `/auction <card id> <start price>`.'));
+    lines.push('📭 No live auctions right now. List one with `/auction <card id> <start price>`.');
     return lines.join('\n');
   }
-  lines.push(richTable(
-    ['#', 'Character', 'Top bid', 'Ends in'],
-    auctions.map((a) => [
-      `#${a.id}`,
-      `${a.art} ${mde(a.name)}`,
-      a.currentBid > 0 ? `${formatCoins(a.currentBid)}🪙` : `starts ${formatCoins(a.startPrice)}🪙`,
-      formatDuration(a.left),
-    ]),
+  const entries = auctions.map((a) => (
+    `${a.leading ? '👑' : '🔨'} \`#${a.id}\` · **${mde(a.name)}**\n`
+    + `   Bid \`${formatCoins(a.currentBid)}\` 🪙 · ⏳ ${formatDuration(a.left)}`
   ));
-  lines.push('', quote('Bids are escrowed · late bids extend the auction by 2 minutes.'));
+  lines.push('> ' + entries.join('\n> \n'));
+  lines.push('', 'Tap a button to open an auction, or bid with `/bid <auction id> <amount>`.');
   return lines.join('\n');
 }
 

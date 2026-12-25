@@ -228,7 +228,10 @@ describe("rich panels part 2", () => {
     expect(marketRich([{ id: 1, art: "🦊", name: "Velvet Fox", rarityEmoji: "🔵", rarityLabel: "Rare", price: 60000 }]))
       .toContain("Velvet Fox");
     expect(auctionsRich([{ id: 2, art: "🌙", name: "Moon", currentBid: 0, startPrice: 40000, left: 3600 }]))
-      .toContain("starts 40K");
+      .toContain("Live auctions");
+    expect(auctionsRich([{ id: 2, art: "🌙", name: "Moon", currentBid: 0, startPrice: 40000, left: 3600 }]))
+      .toContain("Tap a button to open an auction");
+    expect(auctionsRich([])).toContain("No live auctions right now");
     const gear = gearRich({ premium: true, items: [{ emoji: "💣", name: "Bomb", cost: 100000, uses: 1, max: 1, owned: 0, desc: "Steal a card" }] });
     expect(gear).toContain("FREE");
     expect(gear).toContain("Steal a card");
@@ -482,5 +485,26 @@ describe("Fiona's character card", () => {
     expect(md).toContain("> 🎌 **Anime** · Summon");
     expect(md).toContain("> 🔢 **ID** · `#12`");
     expect(md.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
+  });
+});
+
+describe("Collection Sets dashboard", () => {
+  it("renderSetsPanel filters tabs and keeps the pager inside the card", async () => {
+    const { renderSetsPanel } = await import("../tgcloud/lib/panels.js");
+    const progress = [
+      { series: "River Mile", owned: 3, total: 6, complete: false, bonus: 15_000 },
+      { series: "Night Market", owned: 4, total: 4, complete: true, bonus: 9_000 },
+    ];
+    const inProgress = renderSetsPanel(progress, "progress", 0);
+    expect(inProgress.text).toContain("River Mile");
+    expect(inProgress.text).not.toContain("Night Market");
+    expect(inProgress.text).toContain("In progress");
+    const done = renderSetsPanel(progress, "completed", 0);
+    expect(done.text).toContain("Night Market");
+    expect(done.text).not.toContain("River Mile");
+    const all = JSON.stringify(renderSetsPanel(progress, "all", 0).keyboard);
+    expect(all).toContain("sets:all:0");
+    expect(all).toContain("sets:progress:0");
+    expect(all).toContain("sets:completed:0");
   });
 });

@@ -7,7 +7,7 @@ import {
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
-  collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard,
+  btn, collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard,
   setsKeyboard, setsRich, standingLine,
 } from './ui.js';
 import { cardHeading, section, statTable } from './rich.js';
@@ -261,17 +261,18 @@ export async function renderAuctionsPanel() {
       currentBid: auction.currentBid,
       startPrice: auction.startPrice,
       left: Math.max(0, auction.endsAt - t),
+      leading: Boolean(auction.bidderId),
     });
   }
   const kb = { inline_keyboard: [
     ...auctions.map((a) => {
       const next = minBid(a.currentBid, a.startPrice);
       return [
-        { text: `🔨 Bid ${formatCoins(next)}`, callback_data: `auc:bid:${a.id}:${next}`, style: 'success' },
-        { text: '✏️ Custom', callback_data: `auc:custom:${a.id}` },
+        btn(`Bid ${formatCoins(next)}`, `auc:bid:${a.id}:${next}`, { style: 'primary', icon: 'COIN' }),
+        btn('Custom bid', `auc:custom:${a.id}`, { style: 'primary', icon: 'EDIT_PENCIL' }),
       ];
     }),
-    [{ text: '🏠 Home', callback_data: 'nav:home' }],
+    [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
   return { text: auctionsRich(rows), keyboard: kb };
 }

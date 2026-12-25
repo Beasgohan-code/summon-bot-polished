@@ -1492,12 +1492,13 @@ async function handleCommand(name, args, message, user, group, ctx) {
       }
       const statRows = [
         ['👥 Collectors', String(users)],
-        ['💬 Groups', String(groups)],
+        ['🌐 Active groups', String(groups)],
         ['🎴 Characters', String(characters)],
         ['🃏 Cards owned', String(cards)],
         ...(rankNum ? [['🏅 Your wealth rank', `#${rankNum}`]] : []),
       ];
-      const md = `#### 📊 Summon Bot at a glance\n\n${mdTable(['Metric', 'Value'], statRows)}`;
+      // Fiona's community card: her heading and her METRIC / TOTAL table.
+      const md = `#### 📊 Summon community\n\n${mdTable(['METRIC', 'TOTAL'], statRows)}`;
       await sendRich(chatId, md).catch(async () => {
         await say(chatId, `<blockquote><b>📊 Summon Bot at a glance</b></blockquote>👥 Collectors: <b>${users}</b>\n💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards owned: <b>${cards}</b>${rank}`);
       });

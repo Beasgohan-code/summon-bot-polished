@@ -104,12 +104,17 @@ describe("rich panel builders", () => {
 
   it("pinfoRich renders the premium card (Fiona /pinfo parity)", () => {
     const md = pinfoRich(user, NOW);
-    expect(md).toContain("Premium card");
+    expect(md).toContain("Premium membership");
     expect(md).toContain("Gold");
     expect(md).toContain("Expires");
+    // Fiona shows how much of the 30-day term is left, and the whole ladder.
+    expect(md).toMatch(/🟩*⬛* \d+%/);
+    expect(md).toContain("All tiers");
+    expect(md).toContain("Silver");
+    expect(md).toContain("Diamond");
     const free = pinfoRich({ ...user, premiumUntil: 0, premiumTier: "" }, NOW);
     expect(free).toContain("none");
-    expect(free).toContain("Diamond");
+    expect(free).toContain("What premium unlocks");
   });
 
   it("premiumRich lists every tier with stars and days", () => {

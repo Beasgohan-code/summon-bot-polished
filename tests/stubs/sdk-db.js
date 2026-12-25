@@ -11,10 +11,21 @@ const { DatabaseSync } = require('node:sqlite');
 
 const DDL = [
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS processed_updates (update_id INTEGER PRIMARY KEY, at INTEGER NOT NULL)`,
+  // Mirrors tgcloud/schema.js: the same columns, so the SQL in store.js and
+  // services.js runs unchanged against this stub.
   `CREATE TABLE IF NOT EXISTS users (
-     id INTEGER PRIMARY KEY, tg_id INTEGER, username TEXT, first_name TEXT, lang TEXT,
-     balance INTEGER DEFAULT 0, claims INTEGER DEFAULT 0, premium_until INTEGER DEFAULT 0,
-     banned INTEGER DEFAULT 0, stars INTEGER DEFAULT 0)`,
+     id INTEGER PRIMARY KEY, username TEXT, first_name TEXT NOT NULL DEFAULT '',
+     balance INTEGER NOT NULL DEFAULT 0, premium_until INTEGER NOT NULL DEFAULT 0,
+     premium_tier TEXT NOT NULL DEFAULT '', streak INTEGER NOT NULL DEFAULT 0,
+     best_streak INTEGER NOT NULL DEFAULT 0, last_daily INTEGER NOT NULL DEFAULT 0,
+     last_spin INTEGER NOT NULL DEFAULT 0, claims INTEGER NOT NULL DEFAULT 0,
+     fav_card_id INTEGER, hmode TEXT NOT NULL DEFAULT 'all', banned INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL DEFAULT 0,
+     quest_day TEXT NOT NULL DEFAULT '', quest_catch INTEGER NOT NULL DEFAULT 0,
+     quest_msgs INTEGER NOT NULL DEFAULT 0, quest_catch_claimed INTEGER NOT NULL DEFAULT 0,
+     quest_msgs_claimed INTEGER NOT NULL DEFAULT 0, quest_daily_claimed INTEGER NOT NULL DEFAULT 0,
+     last_hclaim INTEGER NOT NULL DEFAULT 0, market_deals INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS groups (
      chat_id INTEGER PRIMARY KEY, title TEXT, spawn_every INTEGER DEFAULT 0, msg_count INTEGER DEFAULT 0,
      enabled INTEGER DEFAULT 0, welcome TEXT, warn_limit INTEGER DEFAULT 0, spawn_seconds INTEGER DEFAULT 0,
@@ -212,7 +223,7 @@ const db = {
   },
   /** Test helper: wipe every table between cases. */
   async reset() {
-    for (const table of ['meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions', 'sudos', 'user_states',
+    for (const table of ['processed_updates', 'meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions', 'sudos', 'user_states',
       'wordseek_games', 'wordseek_scores', 'wordseek_history', 'wordseek_suggestions',
       'fun_requests', 'ai_memory']) {
       sqlite.exec(`DELETE FROM ${table}`);

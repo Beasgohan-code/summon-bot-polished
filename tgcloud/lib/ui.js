@@ -546,6 +546,14 @@ export function premiumRich() {
   ].join('\n');
 }
 
+/** The 30-day term bar Fiona shows on the membership card. */
+function premiumTermBar(remainingSeconds, days) {
+  const total = Math.max(1, days * 86_400);
+  const fraction = Math.max(0, Math.min(1, remainingSeconds / total));
+  const filled = Math.round(fraction * 10);
+  return `${'🟩'.repeat(filled)}${'⬛'.repeat(10 - filled)} ${Math.round(fraction * 100)}%`;
+}
+
 /** Fiona /pinfo: the premium membership card (tier, time left, expiry, perks). */
 export function pinfoRich(user, nowSec) {
   const on = user.premiumUntil > nowSec;
@@ -560,18 +568,27 @@ export function pinfoRich(user, nowSec) {
     : [['Status', '— none'], ['Tier', 'Free collector']];
   const lines = [
     eyebrow('membership card'),
-    cardHeading('Premium card', '👑'),
+    cardHeading('Premium membership', '👑'),
     quote(`Premium membership for **${mde(user.firstName || 'collector')}**`),
     statTable(rows),
-    '',
-    section(on ? 'Your perks' : 'Perks you would unlock', '✨'),
   ];
+  if (on) {
+    lines.push(premiumTermBar(user.premiumUntil - nowSec, tier?.days ?? 30));
+  }
+  lines.push('', section(on ? 'Your perks' : 'What premium unlocks', '💎'));
   if (on && tier) {
     lines.push(bulletList(tier.perks.split(/[;,]/).map((s) => mde(s.trim())).filter(Boolean)));
   } else {
     lines.push(bulletList(PREMIUM_TIERS.map((x) => `${x.emoji} **${mde(x.label)}** (${x.stars}⭐/${x.days}d) — ${mde(x.perks)}`)));
   }
-  lines.push(quote(on ? 'Renew any time — tiers stack and the higher tier always wins.' : 'Tap a tier below to subscribe with Telegram Stars.'));
+  lines.push('', section('All tiers', '🌸'));
+  lines.push(richTable(
+    ['', 'Tier', 'Stars', 'Days'],
+    PREMIUM_TIERS.map((x) => [x.emoji, `**${mde(x.label)}**`, `${x.stars} ⭐`, `${x.days}d`]),
+  ));
+  lines.push(quote(on
+    ? 'Renew any time — the term extends and the higher tier always wins.'
+    : '⭐ Buy with Telegram Stars using /buypremium, or tap a tier below to subscribe.'));
   return lines.join('\n');
 }
 

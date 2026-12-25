@@ -14,6 +14,7 @@ import {
 } from "../tgcloud/lib/waifuCommands.js";
 import { automationIntent, setAutomationEnabled, setGroupChatEnabled, setSecretaryQuickReplies } from "../tgcloud/lib/ai.js";
 import { parseQuoteOptions, quoteColor } from "../tgcloud/lib/stickers.js";
+import { handleCallback } from "../tgcloud/lib/callbacks.js";
 
 const OWNER_ID = 4242;
 const GROUP_ID = -1001234567890;
@@ -739,5 +740,58 @@ describe("quote options", () => {
     expect(quoteColor('red')).toMatchObject({ hex: '#ff0000' });
     expect(quoteColor('#00ff00')).toMatchObject({ hex: '#00ff00' });
     expect(quoteColor('nonsense')).toBeNull();
+  });
+});
+
+describe("button callbacks match their commands", () => {
+  const ctx = { update: { update_id: 1 } };
+
+  /** The markdown of the card the callback rendered, wherever it went. */
+  function cardMarkdown() {
+    const edit = lastCall('editMessageText');
+    if (edit?.rich_message) return edit.rich_message.markdown;
+    const sent = lastCall('sendRichMessage');
+    return sent?.rich_message?.markdown ?? null;
+  }
+
+  it("renders the home card for nav:home, exactly like /home", async () => {
+    resetCalls();
+    await handleCallback(callback('nav:home', { chatId: OWNER_ID }), ctx);
+    const markdown = cardMarkdown();
+    expect(markdown).toBeTruthy();
+    expect(markdown.split('\n')[0]).toMatch(/^[A-Z][A-Z0-9 &·—-]*$/);
+    expect(markdown).toMatch(/^## /m);
+    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    expect(markdown).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
+  });
+
+  it("renders the premium card for nav:premium, exactly like /premium", async () => {
+    resetCalls();
+    await handleCallback(callback('nav:premium', { chatId: OWNER_ID }), ctx);
+    const markdown = cardMarkdown();
+    expect(markdown).toBeTruthy();
+    expect(markdown).toContain('Summon Premium');
+    expect(markdown).toMatch(/^## /m);
+    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+  });
+
+  it("renders the help card for help:home, exactly like /help", async () => {
+    resetCalls();
+    await handleCallback(callback('help:home', { chatId: OWNER_ID }), ctx);
+    const markdown = cardMarkdown();
+    expect(markdown).toBeTruthy();
+    expect(markdown).toMatch(/^## /m);
+    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+  });
+
+  it("edits the panel in place instead of sending a second card", async () => {
+    resetCalls();
+    await handleCallback(callback('nav:home', { chatId: OWNER_ID }), ctx);
+    const edit = lastCall('editMessageText');
+    expect(edit).toBeTruthy();
+    expect(edit.rich_message).toBeTruthy();
+    expect(edit.text).toBeUndefined();
+    // No duplicate card next to the edited one.
+    expect(lastCall('sendRichMessage')).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import {
   achievementsRich, checkspawnRich, helpRich, homeRich, pinfoRich, premiumRich,
   profileRich, questsRich, rarityRich, setsRich, topRich, walletRich,
 } from "../tgcloud/lib/ui.js";
+import { htmlToRich, isHtmlPanel } from "../tgcloud/lib/core.js";
 
 const NOW = 1_800_000_000;
 const user = {
@@ -26,6 +27,37 @@ describe("rich helpers", () => {
     expect(statTable([["🪙 Coins", "125K"]])).toContain("| 🪙 Coins | 125K |");
     expect(table(["A", "B"], [["1", "2"]])).toContain("| 1 | 2 |");
     expect(card("Title", ["one", "two"])).toBe("**Title**\n> one\n> two");
+  });
+});
+
+describe("classic HTML panels become rich cards", () => {
+  it("turns a title blockquote into the canonical heading", () => {
+    expect(htmlToRich("<blockquote><b>Sticker tools</b></blockquote>")).toBe("## Sticker tools");
+  });
+
+  it("turns a body blockquote into a quote block", () => {
+    const out = htmlToRich("## 💬 Secretary\n<blockquote>Groups · <b>ON</b>\nDMs · <b>OFF</b></blockquote>");
+    expect(out).toBe("## 💬 Secretary\n> Groups · **ON**\n> DMs · **OFF**");
+  });
+
+  it("converts inline markup and decodes entities", () => {
+    const out = htmlToRich('<b>bold</b> · <i>soft</i> · <code>/x &lt;y&gt;</code> · <a href="https://t.me/x">link</a>');
+    expect(out).toBe("**bold** · *soft* · `/x <y>` · [link](https://t.me/x)");
+  });
+
+  it("turns the classic bullet glyph into a markdown list", () => {
+    expect(htmlToRich("• <code>/new</code> for five letters;")).toBe("- `/new` for five letters;");
+  });
+
+  it("leaves plain text and real markdown alone", () => {
+    expect(isHtmlPanel("just a sentence")).toBe(false);
+    expect(isHtmlPanel("## A heading")).toBe(false);
+    expect(htmlToRich("## A heading")).toBe("## A heading");
+  });
+
+  it("keeps markdown tables inside a quote", () => {
+    const out = htmlToRich("| A | B |\n| --- | --- |\n| 1 | 2 |");
+    expect(out).toContain("| A | B |");
   });
 });
 

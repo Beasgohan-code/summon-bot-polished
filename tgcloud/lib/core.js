@@ -90,26 +90,65 @@ function stripIconFields(extra) {
   return { ...extra, reply_markup: markup };
 }
 
-/** Turn a classic HTML panel into the markdown card dialect used by sendRich. */
-export function htmlToRich(html) {
+/** Classic HTML tags that mean "this is a panel, not plain text". */
+const HTML_PANEL_RE = /<\/?(?:b|i|u|s|code|pre|blockquote|a|br|tg-spoiler)\b[^>]*>/i;
+
+/** True when the string carries classic HTML panel markup. */
+export function isHtmlPanel(text) {
+  return HTML_PANEL_RE.test(String(text ?? ''));
+}
+
+/** HTML entities that show up in the classic panel markup. */
+const ENTITIES = {
+  '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"',
+  '&#39;': "'", '&apos;': "'", '&nbsp;': ' ',
+};
+
+/** Convert inline HTML tags inside one chunk of panel text. */
+function richInline(html) {
   return String(html ?? '')
-    .replace(/<blockquote>\s*<b>([\s\S]*?)<\/b>\s*<\/blockquote>/g, '## $1')
+    .replace(/<a href="([^"]+)">([\s\S]*?)<\/a>/g, '[$2]($1)')
     .replace(/<b>([\s\S]*?)<\/b>/g, '**$1**')
     .replace(/<i>([\s\S]*?)<\/i>/g, '*$1*')
+    .replace(/<u>([\s\S]*?)<\/u>/g, '*$1*')
+    .replace(/<s>([\s\S]*?)<\/s>/g, '~~$1~~')
     .replace(/<code>([\s\S]*?)<\/code>/g, '`$1`')
-    .replace(/<a href="([^"]+)">([\s\S]*?)<\/a>/g, '[$2]($1)')
     .replace(/<br\s*\/?>/g, '\n')
     .replace(/<\/?[a-z][^>]*>/gi, '')
-    .trim();
+    .replace(/&(lt|gt|amp|quot|apos|nbsp|#39);/g, (match) => ENTITIES[match] ?? match)
+    // The classic panels use a bullet glyph; markdown wants a list marker.
+    .replace(/^(\s*)•\s+/gm, '$1- ');
+}
+
+/**
+ * Turn a classic HTML panel into the markdown card dialect used by sendRich.
+ *
+ * `<blockquote><b>Title</b></blockquote>` becomes the canonical `## Title`
+ * heading, every other blockquote becomes a `> ` callout, and inline tags
+ * become their markdown equivalents. This is what keeps every surface —
+ * Summon's own panels and the ported Waifu plugins — on one look.
+ */
+export function htmlToRich(html) {
+  let out = String(html ?? '');
+  // Blockquotes first: their bodies need the `> ` prefix, and a lone bold
+  // line inside one is the card title.
+  out = out.replace(/<blockquote>([\s\S]*?)<\/blockquote>/g, (_match, inner) => {
+    const lines = richInline(String(inner).trim()).split('\n');
+    let title = '';
+    if (lines[0] && /^\*\*(.+)\*\*$/.test(lines[0])) title = lines.shift();
+    const body = lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
+    return [title ? `## ${title.replace(/^\*\*|\*\*$/g, '')}` : '', body].filter(Boolean).join('\n\n');
+  });
+  return richInline(out).trim();
 }
 
 export async function say(chatId, text, replyMarkup) {
   // Panels built with lib/rich.js start with a markdown heading; classic HTML
-  // panels open with a blockquote title. Both go out as rich messages so every
-  // command surface shares the Nyxa card look.
+  // panels carry panel markup. Both go out as rich messages so every command
+  // surface shares the Nyxa card look; one-line replies stay plain text.
   const raw = String(text ?? '');
   if (/^#{2,3} /.test(raw)) return sendRich(chatId, raw, replyMarkup);
-  if (/^<blockquote>\s*<b>/.test(raw)) return sendRich(chatId, htmlToRich(raw), replyMarkup);
+  if (isHtmlPanel(raw)) return sendRich(chatId, htmlToRich(raw), replyMarkup);
   return sendTextSafe(chatId, text, replyMarkup ? { reply_markup: replyMarkup } : {});
 }
 
@@ -118,15 +157,18 @@ export async function say(chatId, text, replyMarkup) {
  * `markdown` is built with lib/rich.js helpers.
  */
 export async function sendRich(chatId, markdown, replyMarkup) {
+  // Classic HTML panels are converted first — the rich endpoint speaks
+  // markdown, so raw HTML would be shown to the user as literal tags.
+  const body = isHtmlPanel(markdown) ? htmlToRich(markdown) : String(markdown);
   try {
     return await api.sendRichMessage({
       chat_id: chatId,
-      rich_message: { markdown: String(markdown) },
+      rich_message: { markdown: body },
       ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     });
   } catch {
     // Client/runtime too old or markup rejected — degrade, never fail the user.
-    const plain = String(markdown)
+    const plain = String(body)
       .replace(/^#{1,6}\s*/gm, '')
       .replace(/^>\s?/gm, '')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
@@ -137,29 +179,55 @@ export async function sendRich(chatId, markdown, replyMarkup) {
   }
 }
 
-/** Edit the panel behind a callback, or send a fresh message for commands. */
-export async function showPanel(callback, chatId, text, replyMarkup) {
+/**
+ * Edit a panel in place without changing its look.
+ *
+ * Panels are sent as rich messages, so the edit has to be a rich edit too;
+ * `editMessageText` cannot rewrite one. The chain is: rich edit → classic
+ * edit → fresh rich message. Whatever happens the user ends up looking at
+ * the same card, never at raw HTML tags and never at a dead button.
+ */
+export async function editPanel(callback, chatId, body, replyMarkup) {
   const markup = replyMarkup ? { reply_markup: replyMarkup } : {};
   const msg = callback?.message;
-  if (msg && (msg.text || msg.caption)) {
+  const markdown = isHtmlPanel(body) ? htmlToRich(body) : String(body);
+  if (msg?.message_id) {
     try {
-      const base = { chat_id: msg.chat.id, message_id: msg.message_id, ...HTML_OPTS, ...markup };
-      if (msg.caption) {
-        await api.editMessageCaption({ ...base, caption: text });
-      } else {
-        await api.editMessageText({ ...base, text });
-      }
+      await api.editMessageRichMessage({
+        chat_id: chatId, message_id: msg.message_id, rich_message: { markdown }, ...markup,
+      });
+      return;
+    } catch { /* not a rich message, or the runtime has no rich edit yet */ }
+    const base = { chat_id: chatId, message_id: msg.message_id, ...HTML_OPTS, ...markup };
+    try {
+      if (msg.caption) await api.editMessageCaption({ ...base, caption: String(body) });
+      else await api.editMessageText({ ...base, text: String(body) });
       return;
     } catch (err) {
       if (isEmojiError(err)) {
         disableEmoji();
         try {
-          await api.editMessageText({ chat_id: msg.chat.id, message_id: msg.message_id, text: stripCustomEmoji(text), ...HTML_OPTS, ...stripIconFields(markup) });
+          await api.editMessageText({
+            chat_id: chatId, message_id: msg.message_id, text: stripCustomEmoji(String(body)),
+            ...HTML_OPTS, ...stripIconFields(markup),
+          });
           return;
-        } catch { /* fall through */ }
+        } catch { /* fall through to a fresh message */ }
       }
-      // too old / unchanged — fall through to fresh reply
     }
+  }
+  await sendRich(chatId, markdown, replyMarkup);
+}
+
+/**
+ * Edit the panel behind a callback, or send a fresh message for commands.
+ * Delegates to editPanel so a panel keeps the same look it was sent with.
+ */
+export async function showPanel(callback, chatId, text, replyMarkup) {
+  const msg = callback?.message;
+  if (msg && (msg.text || msg.caption)) {
+    await editPanel(callback, chatId, text, replyMarkup);
+    return;
   }
   await say(chatId, text, replyMarkup);
 }

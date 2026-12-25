@@ -4,7 +4,7 @@
 // `handleWaifuCommand` returns true when it consumed the command.
 import { api } from 'sdk';
 import db from 'sdk/db';
-import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername } from './core.js';
+import { store, say, sendRich, sendTextSafe, toast, now, isOwner, hasPerm, audit, getBotUsername, editPanel } from './core.js';
 import { escapeHtml as esc } from './ui.js';
 import {
   FUN_DIRECT_COMMANDS, FUN_IMAGE_COMMANDS, FUN_REQUEST_COMMANDS, IMAGE_CATEGORIES, ACTION_CATEGORIES,
@@ -882,12 +882,7 @@ export async function handleAiControlCallback(callback, chatId, user, data) {
   const snapshot = await groupSettingsSnapshot(chatId);
   const token = String(data).split(':')[1];
   const panel = aiControlPanel(view, snapshot, token, 0, await aiConfigured());
-  const msg = callback?.message;
-  if (msg?.message_id) {
-    const base = { chat_id: chatId, message_id: msg.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-    if (msg.caption) await api.editMessageCaption({ ...base, caption: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
-    else await api.editMessageText({ ...base, text: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
-  }
+  await editPanel(callback, chatId, panel.body, panel.keyboard);
   await toast(callback, action === 'on' || action === 'off' ? 'Saved.' : '');
   return true;
 }
@@ -1469,14 +1464,7 @@ export async function handleSecretaryQuickInput(message, user) {
 
 /** Render the panel view into the existing message (Fiona edits in place). */
 async function renderSecretaryView(callback, chatId, view) {
-  const msg = callback?.message;
-  const base = { chat_id: chatId, message_id: msg?.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-  if (msg?.message_id) {
-    if (msg.caption) await api.editMessageCaption({ ...base, caption: view.body, reply_markup: view.keyboard }).catch(() => undefined);
-    else await api.editMessageText({ ...base, text: view.body, reply_markup: view.keyboard }).catch(() => undefined);
-  } else {
-    await sendCard(chatId, view.body, view.keyboard).catch(() => undefined);
-  }
+  await editPanel(callback, chatId, view.body, view.keyboard);
 }
 
 /** `/secretary` — personal assistant opt-in, business DM mode and memory. */
@@ -1702,14 +1690,7 @@ function pluginInfoView(plugin, page, notice) {
 
 /** Render a plugin view into an existing panel message (Fiona edits in place). */
 async function renderPluginView(callback, chatId, view) {
-  const msg = callback?.message;
-  const base = { chat_id: chatId, message_id: msg?.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-  if (msg?.message_id) {
-    if (msg.caption) await api.editMessageCaption({ ...base, caption: view.body, reply_markup: view.keyboard }).catch(() => undefined);
-    else await api.editMessageText({ ...base, text: view.body, reply_markup: view.keyboard }).catch(() => undefined);
-  } else {
-    await sendCard(chatId, view.body, view.keyboard).catch(() => undefined);
-  }
+  await editPanel(callback, chatId, view.body, view.keyboard);
 }
 
 /** Fiona's "Plugin Manager" panel, rebuilt for the built-in Summon plugins. */
@@ -2075,12 +2056,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     }
     const on = (await store.metaGet('plaincmd').catch(() => null)) === '1';
     const panel = prefixControlPanel(on);
-    const msg = callback?.message;
-    if (msg?.message_id) {
-      const base = { chat_id: chatId, message_id: msg.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-      if (msg.caption) await api.editMessageCaption({ ...base, caption: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
-      else await api.editMessageText({ ...base, text: panel.body, reply_markup: panel.keyboard }).catch(() => undefined);
-    }
+    await editPanel(callback, chatId, panel.body, panel.keyboard);
     await toast(callback, data === 'prefix:refresh' ? 'Setting saved.' : '✅ Setting saved.');
     return true;
   }
@@ -2222,9 +2198,7 @@ export async function handleFunCallback(callback, chatId, user, data) {
     : requestResultCard(request, decision === 'accept');
   const msg = callback?.message;
   if (msg?.message_id && (msg.text || msg.caption)) {
-    const base = { chat_id: chatId, message_id: msg.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-    if (msg.caption) await api.editMessageCaption({ ...base, caption: result }).catch(() => undefined);
-    else await api.editMessageText({ ...base, text: result }).catch(() => undefined);
+    await editPanel(callback, chatId, result);
   }
   await toast(callback, decision === 'cancel' ? 'Invitation withdrawn.' : decision === 'accept' ? 'Accepted 💛' : 'No problem.');
   if (decision === 'accept') {

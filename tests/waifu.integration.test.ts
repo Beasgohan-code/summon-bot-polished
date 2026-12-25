@@ -253,14 +253,14 @@ describe("waifu command layer", () => {
 
   it("opens the Fiona plugin detail card and toggles from it", async () => {
     await handleWaifuCallback(callback('plugins:info:fonts:0', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:info:fonts:0');
-    const detail = JSON.stringify(lastCall('editMessageText'));
+    const detail = JSON.stringify(lastCall('editMessageRichMessage'));
     expect(detail).toContain('Plugin · Font styler');
     expect(detail).toContain('Disable');
 
     await handleWaifuCallback(callback('plugins:toggle:fonts:0:info', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:toggle:fonts:0:info');
     const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fonts' });
     expect(row.value).toBe('0');
-    expect(JSON.stringify(lastCall('editMessageText'))).toContain('fonts stopped');
+    expect(JSON.stringify(lastCall('editMessageRichMessage'))).toContain('fonts stopped');
   });
 
   it("keeps the plugin manager owner-only", async () => {

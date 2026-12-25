@@ -1,7 +1,7 @@
 // Inline-button navigation: one message edited in place (nav:*, coll:*,
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, showPanel, toast, say, sendRich, badgeLine, now, isOwner } from './core.js';
+import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, now, isOwner, editPanel } from './core.js';
 import { ACHIEVEMENTS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, QUESTS, formatCoins, premiumActive } from './game.js';
 import { bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, syncAchievements } from './services.js';
 import {
@@ -356,14 +356,7 @@ export async function handleCallback(callback, ctx) {
         `${i + 1}. <a href="tg://user?id=${owner.userId}">${esc(owner.firstName)}</a> · x${owner.copies}`
       ));
       const panel = `## 🏆 Collector owners\n<blockquote>${lines.join('\n')}</blockquote>\n<i>Showing up to ${owners.length} collectors for this character.</i>`;
-      const msg = callback?.message;
-      if (msg?.message_id) {
-        const base = { chat_id: chatId, message_id: msg.message_id, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
-        if (msg.caption) await api.editMessageCaption({ ...base, caption: panel }).catch(() => undefined);
-        else await api.editMessageText({ ...base, text: panel }).catch(() => undefined);
-      } else {
-        await say(chatId, panel).catch(() => undefined);
-      }
+      await editPanel(callback, chatId, panel);
       await toast(callback, `${owners.length} collector(s) found.`);
       return;
     }

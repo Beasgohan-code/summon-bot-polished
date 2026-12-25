@@ -344,3 +344,31 @@ describe("every surface shares the card contract", () => {
     for (const [label, markdown] of Object.entries(panels)) expectCardContract(markdown, label);
   });
 });
+
+describe("the sticker cards", () => {
+  const info = {
+    fileId: "AgADfile", fileUniqueId: "BAADunique", setName: "MyPack", emoji: "😀",
+    kind: "static", width: 512, height: 512, mimeType: "image/webp", fileSize: 2048,
+  };
+
+  it("shows the information card as a card", async () => {
+    const { stickerInfoCard } = await import("../tgcloud/lib/stickers.js");
+    const markdown = ensureEyebrow(htmlToRich(stickerInfoCard(info)));
+    expect(markdown.split("\n")[0]).toBe("S T I C K E R   T O O L S");
+    expect(markdown).toContain("## 🏷️ Sticker information");
+    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    expect(markdown).toContain("**Format** · Static sticker");
+    expect(markdown).toContain("[MyPack](https://t.me/addstickers/MyPack)");
+    expect(markdown).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
+  });
+
+  it("shows the ID card with the file IDs, and the pack as a subordinate callout", async () => {
+    const { stickerIdCard } = await import("../tgcloud/lib/stickers.js");
+    const markdown = ensureEyebrow(htmlToRich(stickerIdCard(info)));
+    expect(markdown).toContain("## 🏷️ Sticker IDs");
+    expect(markdown.match(/^## /gm)?.length ?? 0).toBe(1);
+    expect(markdown).toContain("`AgADfile`");
+    expect(markdown).toContain("`BAADunique`");
+    expect(markdown).toContain("**Pack** · MyPack");
+  });
+});

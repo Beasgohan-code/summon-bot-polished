@@ -47,14 +47,14 @@ export function stickerInfoCard(info) {
     ['Size', info.width && info.height ? `${info.width}×${info.height}` : '—'],
     ['File type', info.mimeType || '—'],
     ['File size', info.fileSize ? `${Math.round(info.fileSize / 1024)} KB` : '—'],
-    ['Pack', info.setName ? `https://t.me/addstickers/${info.setName}` : '—'],
+    ['Pack', info.setName ? `<a href="https://t.me/addstickers/${info.setName}">${info.setName}</a>` : 'Not in a named pack'],
   ];
   const body = rows.map(([k, v]) => `<b>${k}</b> · ${v}`).join('\n');
   const ids = [
     `<b>file_id</b> · <code>${info.fileId}</code>`,
     `<b>file_unique_id</b> · <code>${info.fileUniqueId}</code>`,
   ].join('\n');
-  return [eyebrow('sticker tools'), `## 🏷️ Sticker info`, `<blockquote>${body}</blockquote>`, `<blockquote expandable>${ids}</blockquote>`].join('\n');
+  return [eyebrow('sticker tools'), `## 🏷️ Sticker information`, `<blockquote>${body}</blockquote>`, `<blockquote expandable>${ids}</blockquote>`].join('\n');
 }
 
 /** "Open sticker pack" button, mirroring Fiona's pack markup. */
@@ -65,7 +65,7 @@ export function stickerPackKeyboard(info) {
 }
 
 export function stickerIdCard(info) {
-  return [eyebrow('sticker tools'), `## 🏷️ Sticker IDs`, `<blockquote><b>file_id</b> · <code>${info.fileId}</code>\n<b>file_unique_id</b> · <code>${info.fileUniqueId}</code>\n<b>Pack</b> · ${info.setName || '—'}</blockquote>`].join('\n');
+  return [eyebrow('sticker tools'), `## 🏷️ Sticker IDs`, `<blockquote><b>File ID</b>\n<code>${info.fileId}</code>\n\n<b>Unique ID</b>\n<code>${info.fileUniqueId}</code></blockquote>`, `<blockquote expandable><b>Pack</b> · ${info.setName || 'Not in a named pack'}</blockquote>`].join('\n');
 }
 
 function extensionFor(info) {

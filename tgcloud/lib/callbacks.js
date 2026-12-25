@@ -1,16 +1,9 @@
 // Inline-button navigation: one message edited in place (nav:*, coll:*,
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, showPanel, toast, say, sendTextSafe, sendRich, badgeLine, now, isOwner } from './core.js';
-import {
-  ACHIEVEMENTS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS,
-  PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, formatCoins, premiumActive,
-} from './game.js';
-import {
-  bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest,
-  consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay,
-  sellAllDuplicates, sellCard, setFavorite, syncAchievements, grantPremium,
-} from './services.js';
+import { store, prepare, freshUser, showPanel, toast, say, sendRich, badgeLine, now, isOwner } from './core.js';
+import { ACHIEVEMENTS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, QUESTS, formatCoins, premiumActive } from './game.js';
+import { bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, syncAchievements } from './services.js';
 import {
   HELP_HOME, HELP_TOPICS, backKeyboard, checkspawnRich, esc, helpKeyboard, homeKeyboard, homeText,
   premiumKeyboard, premiumText, profileText, questKeyboard, rarityFilterKeyboard,

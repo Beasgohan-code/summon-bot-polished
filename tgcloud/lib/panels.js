@@ -6,9 +6,7 @@ import {
   buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
-import {
-  backKeyboard, collectionKeyboard, esc, mention, ownerKeyboard, rarityLabel,
-} from './ui.js';
+import { collectionKeyboard, esc, mention, ownerKeyboard } from './ui.js';
 import { cardHeading, eyebrow, section, statTable } from './rich.js';
 import {
   auctionsRich, collectionRich, gearRich, inventoryRich, marketRich, sipsRich,

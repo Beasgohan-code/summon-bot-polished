@@ -2,37 +2,14 @@
 // Runs on Telegram's own serverless runtime (tgcloud): payload is the
 // unwrapped Message, ctx.update is the full update.
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeLine, now, clearFlash, loadingFlash, loadingSequence, sendCharacterPhoto, getBotUsername, getUserLang, setUserLang } from './core.js';
+import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeLine, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
 import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './config.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
-import {
-  ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE,
-  JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS,
-  MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS,
-  REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice,
-  premiumActive, rarityFromText, seasonalMultiplier, tierClaims, tierOf, tierOddsBoost, XP_MULTIPLIER,
-} from './game.js';
-import {
-  addStars, bioBonusClaimed, bombTarget, buyItem, buyShop, cancelAuction, cancelListing,
-  claimBioBonus, claimDaily, claimQuest, claimSetBonus, claimWeekly, collectionValue,
-  consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem,
-  generateCodeValue, getClaimWeights, getInventory, getStars, giftCard, grantPremium, hclaim,
-  jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter,
-  pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias,
-  rollJackpot, rollQuestDay, searchCharacters, sellAllDuplicates, sellAllPreview, sellDuplicate,
-  setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch,
-  unpinCharacter, useSkipTicket,
-} from './services.js';
-import {
-  HELP_HOME, HELP_TOPICS, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText,
-  helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, ownerKeyboard, pinfoRich,
-  premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard,
-  questsRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard,
-  spawnCaption, spawnKeyboard, topRich, tourKeyboard, tourRich, tourText, walletKeyboard,
-  walletRich, walletText, achievementsRich,
-} from './ui.js';
+import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
+import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
+import { HELP_HOME, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard, spawnCaption, spawnKeyboard, topRich, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, topText, doBuyListing, doPlaceBid } from './panels.js';
-import { heading, table as mdTable, mdEscape } from './rich.js';
+import { heading, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
   handleSecretaryQuickInput, handleWaifuCommand, handleWordseekGuess, plainCommandName,
@@ -272,7 +249,6 @@ function parseDurationMinutes(raw, fallback = 10) {
   return Math.max(1, Math.round(value * mult));
 }
 
-
 // ------------------------------------------------------------------ FSM
 async function processFsm(message, user, chatId) {
   const text = message.text;
@@ -358,18 +334,7 @@ async function processFsm(message, user, chatId) {
 }
 
 // ------------------------------------------------------------------ premium
-function premiumPayload(tierKey, userId) { return `premium:${tierKey}:${userId}`; }
 
-async function sendPremiumInvoice(chatId, user, tier) {
-  await api.sendInvoice({
-    chat_id: chatId,
-    title: `${tier.emoji} Summon Premium — ${tier.label}`,
-    description: `${tier.perks}. Valid ${tier.days} days.`,
-    payload: premiumPayload(tier.key, user.id),
-    currency: 'XTR',
-    prices: [{ label: `${tier.label} (${tier.days} days)`, amount: tier.stars }],
-  });
-}
 
 async function handleSuccessfulPayment(message, user) {
   const payment = message.successful_payment;

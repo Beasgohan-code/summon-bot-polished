@@ -8,10 +8,7 @@ import {
   formatDuration, shopPrice,
 } from './game.js';
 import { HINT_PRICE, collectorLevel, levelScore, levelThreshold } from './game.js';
-import {
-  bulletList, card, cardHeading, eyebrow, heading, mdEscape, note, progressBar, quote, sansBold,
-  section, sparkBar, statTable, table as richTable,
-} from './rich.js';
+import { bulletList, card, cardHeading, eyebrow, mdEscape, note, quote, section, sparkBar, statTable, table as richTable } from './rich.js';
 import { t } from './i18n.js';
 import { pe } from './emoji.js';
 

@@ -2043,6 +2043,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
         await store.metaSet(`plugin:${key}`, next).catch(() => undefined);
         plugin.enabled = next === '1';
         const state = plugin.enabled ? 'started' : 'stopped';
+        await audit('Plugin toggled', `${key} → ${state} · by ${user.id}`).catch(() => undefined);
         await renderPluginView(
           callback,
           chatId,
@@ -2070,6 +2071,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
     if (!(await isOwner(store, user.id))) { await toast(callback, 'This owner panel is private.', true); return true; }
     if (data !== 'prefix:refresh') {
       await store.metaSet('plaincmd', data === 'prefix:on' ? '1' : '0').catch(() => undefined);
+      await audit('Prefix-free commands', `${data === 'prefix:on' ? 'on' : 'off'} · by ${user.id}`).catch(() => undefined);
     }
     const on = (await store.metaGet('plaincmd').catch(() => null)) === '1';
     const panel = prefixControlPanel(on);
@@ -2108,6 +2110,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       return true;
     }
     await store.deleteState(user.id, chatId).catch(() => undefined);
+    await audit('Post published', `→ ${session.target.id} · by ${user.id}`).catch(() => undefined);
     await say(chatId, '## ✅ Post composer\n<blockquote>Post sent to the selected destination.</blockquote>');
     await toast(callback, 'Published.');
     return true;

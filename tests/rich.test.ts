@@ -39,7 +39,7 @@ describe("classic HTML panels become rich cards", () => {
     const out = htmlToRich(
       "<blockquote><b>Sticker info</b></blockquote>\n<blockquote expandable><b>Quick start</b>\n• Send <code>100</code></blockquote>",
     );
-    expect(out).toBe("## Sticker info\n> **Quick start**\n> - Send `100`");
+    expect(out).toBe("## Sticker info\n\n> **Quick start**\n> - Send `100`");
   });
 
   it("never mistakes two bold runs on one line for a title", () => {

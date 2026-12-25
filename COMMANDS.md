@@ -7,6 +7,7 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | Command | What it does |
 | --- | --- |
 | `/start` | Home panel (referral: `/start <user id>` pays both sides once) |
+| `/start secretary` | Deep link that opens the personal secretary panel |
 | `/help` `/menu` | Illustrated help, by topic |
 | `/ping` | Latency probe |
 | `/balance` `/bal` | Wallet + premium status |
@@ -177,7 +178,7 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/agent <question>` | Read-only research mode |
 | `/tginfo [user\|chat\|@username]` | The Telegram identity fields a bot can see |
 | `/aimemory on\|off\|clear` | Optional private conversation memory |
-| `/secretary` | Private control panel: groups, personal DMs, memory, tone, language, typing, quote, quick replies, stats, test chat |
+| `/secretary` | Private control panel: groups, personal DMs, memory, tone, language, typing, quote, sticker pack, quick replies, stats, test chat |
 | `/secretary on\|off\|status` | Personal assistant opt-in (auto-replies in your DMs) |
 | `/secretary business on\|off\|status` | Telegram Business (personal DM) secretary |
 | `/secretary business memory on\|off\|clear\|status` | Short-lived business memory (10 min) |
@@ -192,8 +193,13 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 
 ## Rich UI notes
 
-- `/start`, `/top` and `/stats` use Bot API rich messages in private chats
-  (headings/tables); they fall back to classic formatting automatically.
+- **Every panel is the same card.** Commands and buttons alike open with the
+  spaced-out eyebrow, a `## Emoji Title` heading, and a body of tables,
+  callouts and lists. Classic HTML panels are converted automatically, so
+  raw tags never reach the chat, and a panel keeps its look when it is
+  edited in place.
+- Rich messages use the Bot API 10.x rich endpoint; they fall back to classic
+  formatting automatically when the runtime or the client cannot render them.
 - Premium emoji appear only when the bot owner has Telegram Premium and an
   id is configured (`/setemoji`); otherwise the normal emoji is always shown.
 - Fiona "Nyxa" parity (round 3): 18 rarities, tiered premium claims, gear

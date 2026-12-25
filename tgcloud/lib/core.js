@@ -152,13 +152,16 @@ export function htmlToRich(html) {
       title = lines.shift();
     }
     const body = lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
-    return [title ? `## ${title.replace(/^\*\*|\*\*$/g, '')}` : '', body].filter(Boolean).join('\n\n');
+    // A blank line after every quote keeps two neighbouring blockquotes two
+    // blocks in markdown instead of one merged quote.
+    return `${[title ? `## ${title.replace(/^\*\*|\*\*$/g, '')}` : '', body].filter(Boolean).join('\n\n')}\n`;
   });
   const rich = richInline(out);
   // A line that is nothing but a bold label is a section title in the card
   // design system, not a paragraph.
   return rich
     .replace(BOLD_ONLY_GM, '### $1')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 

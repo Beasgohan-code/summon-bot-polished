@@ -118,7 +118,9 @@ Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) �
 - **Premium (custom) emoji**: inline button icons (`icon_custom_emoji_id`)
   and `<tg-emoji>` text spans when the **bot owner's account has Telegram
   Premium**. Configure ids with `/setemoji <key> <id>`
-  (keys: `crown, gem, cards, wallet, hammer, dice, gift, star`).
+  (keys: `crown, gem, cards, wallet, hammer, dice, gift, star` for the Summon
+  panels and `wordseek, fun, font, sticker, ai, secretary, plugin, doctor`
+  for the ported plugin keyboards).
   Get an id by forwarding a premium emoji from your own pack to a raw-data
   bot. **Invalid ids fail the whole send**, so the bot validates ids and
   auto-retries once with plain emoji — users always see the normal emoji

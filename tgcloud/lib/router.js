@@ -352,7 +352,7 @@ async function processFsm(message, user, chatId) {
 // ------------------------------------------------------------------ premium
 
 
-async function handleSuccessfulPayment(message, user) {
+async function handleSuccessfulPayment(message, _user) {
   const payment = message.successful_payment;
   if (!payment) return;
   const [kind, tierKey, userIdRaw] = String(payment.invoice_payload).split(':');
@@ -535,7 +535,7 @@ export async function handleMessage(message, ctx) {
   }
 }
 
-async function handleCommand(name, args, message, user, group, ctx) {
+async function handleCommand(name, args, message, user, group, _ctx) {
   const chat = message.chat;
   const chatId = chat.id;
   const isPriv = PRIVATE(chat);

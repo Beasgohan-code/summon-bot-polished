@@ -1868,7 +1868,7 @@ async function showPluginManager(chatId, page = 0, notice = null) {
 }
 
 // ------------------------------------------------------------------ dispatch
-export async function handleWaifuCommand(name, args, message, user, group) {
+export async function handleWaifuCommand(name, args, message, user, _group) {
   const chat = message.chat;
   const chatId = chat?.id;
   if (!chatId || !user) return false;

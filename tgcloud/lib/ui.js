@@ -97,7 +97,7 @@ export function walletKeyboard() {
   ] };
 }
 
-export function helpKeyboard(topic = 'home', lang) {
+export function helpKeyboard(topic = 'home', _lang) {
   const mark = (k) => (topic === k ? '• ' : '');
   return { inline_keyboard: [
     [btn(`${mark('play')}🎴 Play`, 'help:play', { icon: 'GAMEPAD' }), btn(`${mark('trade')}💰 Economy`, 'help:trade', { icon: 'COIN' })],

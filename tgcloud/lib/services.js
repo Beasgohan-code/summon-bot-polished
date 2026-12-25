@@ -436,7 +436,7 @@ export async function createListing(store, seller, cardId, price, now) {
     const listing = await store.addListing({ sellerId: seller.id, cardId, price, createdAt: now });
     return { status: "ok", listing };
 }
-export async function buyListing(store, buyerIn, listingId, now) {
+export async function buyListing(store, buyerIn, listingId, _now) {
     const listing = await store.getListing(listingId);
     if (!listing)
         return { status: "not_found" };

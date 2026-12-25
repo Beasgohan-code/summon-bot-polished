@@ -114,6 +114,9 @@ const ENTITIES = {
 /** Convert inline HTML tags inside one chunk of panel text. */
 function richInline(html) {
   return String(html ?? '')
+    // A card heading is a level-4 heading in the reference bot; the markdown
+    // lane keeps the same level so the hierarchy survives the rewrite.
+    .replace(/<h([1-6])(?:[^>]*)>([\s\S]*?)<\/h\1>/gi, (_match, level, inner) => `${'#'.repeat(Number(level))} ${inner}`)
     .replace(/<a href="([^"]+)">([\s\S]*?)<\/a>/g, '[$2]($1)')
     .replace(/<b>([\s\S]*?)<\/b>/g, '**$1**')
     .replace(/<i>([\s\S]*?)<\/i>/g, '*$1*')

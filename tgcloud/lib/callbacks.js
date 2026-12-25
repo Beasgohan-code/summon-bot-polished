@@ -3,7 +3,7 @@
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
 import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, formatCoins, premiumActive } from './game.js';
-import { bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, syncAchievements } from './services.js';
+import { bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
   helpRich, homeKeyboard, homeRich, premiumKeyboard, premiumRich, profileRich, questKeyboard,
@@ -13,7 +13,7 @@ import {
 import { shopRich } from './ui_rich.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
-import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername } from './core.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
@@ -199,6 +199,16 @@ export async function handleCallback(callback, ctx) {
       return;
     }
 
+    if (data.startsWith('sets:')) {
+      const [, viewRaw, pageRaw] = data.split(':');
+      const view = ['progress', 'completed', 'all'].includes(viewRaw) ? viewRaw : 'progress';
+      const page = Number.parseInt(pageRaw ?? '0', 10) || 0;
+      if (!user) return;
+      const progress = await setsProgress(store, user.id);
+      const panel = renderSetsPanel(progress, view, page);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
+      return;
+    }
     if (data.startsWith('lb:')) {
       const tab = data.slice('lb:'.length);
       if (!user) return;

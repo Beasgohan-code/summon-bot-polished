@@ -7,7 +7,8 @@ import {
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
-  collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard, standingLine,
+  collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard,
+  setsKeyboard, setsRich, standingLine,
 } from './ui.js';
 import { cardHeading, section, statTable } from './rich.js';
 import {
@@ -15,6 +16,35 @@ import {
 } from './ui_rich.js';
 
 const PAGE_SIZE = 10;
+const SETS_PAGE_SIZE = 5;
+
+/**
+ * Fiona's sets dashboard: her card and her view tabs.
+ *
+ * The view (progress / completed / all) and the page travel in the callback
+ * data, so the tabs re-render the same card in place.
+ */
+export function renderSetsPanel(progress, view = 'progress', page = 0) {
+  const rows = progress ?? [];
+  const views = {
+    progress: rows.filter((r) => !r.complete),
+    completed: rows.filter((r) => r.complete),
+    all: rows,
+  };
+  const counts = {
+    progress: views.progress.length,
+    completed: views.completed.length,
+    all: views.all.length,
+  };
+  const selected = views[view] ?? views.progress;
+  const pages = Math.max(1, Math.ceil(selected.length / SETS_PAGE_SIZE));
+  const safePage = Math.min(Math.max(0, page), pages - 1);
+  const slice = selected.slice(safePage * SETS_PAGE_SIZE, (safePage + 1) * SETS_PAGE_SIZE);
+  return {
+    text: setsRich(slice, { view, page: safePage, pages, counts, all: rows }),
+    keyboard: setsKeyboard(view, safePage, pages, counts),
+  };
+}
 
 /**
  * Fiona's leaderboard panel.

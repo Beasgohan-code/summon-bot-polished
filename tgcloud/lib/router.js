@@ -7,8 +7,8 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { HELP_HOME, backKeyboard, characterLine, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, setsRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
-import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { HELP_HOME, backKeyboard, btn, characterInfoRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
+import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
@@ -126,10 +126,26 @@ async function celebrate(result, guesser, chatId, spawnMessageId, guessMessageId
   if (guessMessageId) await react(chatId, guessMessageId, '❤️');
   const badges = await badgeLine(guesser);
   const bonusLines = [
-    result.milestoneBonus > 0 ? `🏅 Catch milestone bonus: +${formatCoins(result.milestoneBonus)}🪙` : '',
-    !isNew && result.duplicateBonus > 0 ? `🎴 Duplicate bonus: +${formatCoins(result.duplicateBonus)}🪙` : '',
-  ].filter(Boolean).join('\n');
-  const caption = `<blockquote><b>🎉 Caught!</b> ${mention(guesser)}</blockquote>\n${character.art} <b>${esc(character.name)}</b> · ${rarityLabel(character.rarity)}\n🎒 Card <code>#${card.id}</code>${isNew ? ' · ✨ New character!' : ''}${badges}${bonusLines ? `\n${bonusLines}` : ''}\n<i>Type /collection to view your album.</i>`;
+    result.milestoneBonus > 0 ? `🏅 <b>Catch milestone bonus</b> · +${formatCoins(result.milestoneBonus)}🪙` : '',
+    !isNew && result.duplicateBonus > 0 ? `🎴 <b>Duplicate bonus</b> · +${formatCoins(result.duplicateBonus)}🪙` : '',
+  ].filter(Boolean);
+  // Fiona's catch card: the character quote, her reward lines and her
+  // closing line naming the catcher.
+  const reward = (result.catchPay ?? 0) + (result.duplicateBonus ?? 0) + (result.milestoneBonus ?? 0);
+  const caption = characterInfoRich({
+    name: character.name,
+    anime: character.series,
+    rarity: rarityLabel(character.rarity),
+    id: character.id,
+    heading: 'Character caught',
+    icon: '🎉',
+    extra: [
+      `🎴 <b>Card</b> · <code>#${card.id}</code>${isNew ? ' · ✨ New character!' : ''}`,
+      `💰 <b>Reward</b> · +${formatCoins(reward)} coins`,
+      ...bonusLines,
+    ],
+    footer: `<i>${mention(guesser)} caught a character!${badges ? ` ${badges}` : ''}</i>`,
+  });
   let edited = false;
   if (spawnMessageId) {
     for (const edit of [
@@ -720,9 +736,9 @@ async function handleCommand(name, args, message, user, group, ctx) {
         return;
       }
       const progress = await setsProgress(store, u.id);
-      const lines = progress.map((p) => `${p.complete ? '✅' : '▫️'} <b>${esc(p.series)}</b> — ${p.owned}/${p.total}${p.complete ? ` · bonus ${formatCoins(p.bonus)}🪙 (/sets ${esc(p.series)})` : ''}`);
-      await sendRich(chatId, setsRich(progress))
-        .catch(async () => { await say(chatId, `<blockquote><b>🗂️ Series sets</b></blockquote>\n${lines.join('\n') || '<i>No series yet.</i>'}`); });
+      // Fiona's sets dashboard: her card plus her view tabs.
+      const panel = renderSetsPanel(progress, 'progress');
+      await say(chatId, panel.text, panel.keyboard);
       return;
     }
     case 'value': case 'networth': case 'net': case 'collectionvalue': case 'colvalue': case 'haremvalue': {
@@ -1339,9 +1355,21 @@ async function handleCommand(name, args, message, user, group, ctx) {
       const character = await findCharacterByGuess(store, args);
       if (!character) { await say(chatId, `No character matching “${esc(args)}”.`); return; }
       const mine = user ? (await store.cardsByUser(user.id)).filter((c) => c.characterId === character.id).length : 0;
-      const text = `${characterLine(character)}\n🎴 Caught ${character.catchCount} times globally${mine ? ` · you own ×${mine}` : ''}`;
+      // Fiona's character card: heading, the label quote and her footer.
+      const text = characterInfoRich({
+        name: character.name,
+        anime: character.series,
+        rarity: rarityLabel(character.rarity),
+        id: character.id,
+        heading: 'Character Info',
+        icon: '🔍',
+        extra: [
+          `🎴 <b>Caught</b> · ${character.catchCount} times globally${mine ? ` · you own ×${mine}` : ''}`,
+        ],
+        footer: '<p><i>Tap the button below to find collectors who own this character.</i></p>',
+      });
       const kb = { inline_keyboard: [[
-        { text: '👥 Find collectors', callback_data: `whohaveit_${character.id}`, style: 'primary' },
+        btn('Find collectors', `whohaveit_${character.id}`, { style: 'primary', icon: 'USERS_GROUP' }),
       ]] };
       await sendCharacterPhoto(chatId, character, text, kb);
       return;
@@ -1400,7 +1428,23 @@ async function handleCommand(name, args, message, user, group, ctx) {
       if (result.status === 'ok') {
         await syncAchievements(store, u, now());
         const left = result.quota - result.usedToday;
-        await say(chatId, `🎁 Free claim ${result.usedToday}/${result.quota}: ${result.character.art} <b>${esc(result.character.name)}</b> · ${rarityLabel(result.character.rarity)}${result.premium ? ' · 👑 premium high-rarity draw' : ''}\n${left > 0 ? `🎟️ ${left} claim(s) left today.` : 'Daily quota used — resets at midnight UTC.'}${await badgeLine(u)}`);
+        // Fiona's claim card: the character quote, her claim counters and
+        // her closing line.
+        const badge = result.premium ? '👑 Premium' : '⭐ Free';
+        const nextLine = left > 0 ? 'Another claim is ready — run /hclaim again!' : 'Your next claim unlocks tomorrow.';
+        const text = characterInfoRich({
+          name: result.character.name,
+          anime: result.character.series,
+          rarity: rarityLabel(result.character.rarity),
+          id: result.character.id,
+          heading: 'Daily character claimed',
+          icon: '🎁',
+          extra: [
+            `${badge} · <b>Claims today</b> <code>${result.usedToday}/${result.quota}</code> · ❖ <b>Total claimed</b> <code>${result.lifetime}</code>`,
+          ],
+          footer: `<i>Congratulations, ${mention(u)}! ${nextLine}</i>`,
+        });
+        await sendCharacterPhoto(chatId, result.character, text, null);
       } else if (result.status === 'quota') {
         await say(chatId, `🎁 Daily quota reached (${result.quota}/day${result.premium ? ' 👑' : ''}). Next free claim in <b>${formatDuration(result.waitSeconds)}</b>.`);
       } else {

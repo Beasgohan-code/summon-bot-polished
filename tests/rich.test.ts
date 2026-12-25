@@ -2,9 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { card, progressBar, section, statTable, table } from "../tgcloud/lib/rich.js";
 import {
-  achievementsRich, checkspawnRich, helpRich, homeRich, leaderboardKeyboard,
-  leaderboardRich, pinfoRich, premiumRich, profileRich, questsRich, rarityRich,
-  rankLine, setsRich, standingLine, topRich, tourRich, walletRich,
+  achievementsRich, characterInfoRich, checkspawnRich, helpRich, homeRich,
+  leaderboardKeyboard, leaderboardRich, pinfoRich, premiumRich, profileRich,
+  questsRich, rarityRich, rankLine, setsRich, standingLine, topRich, tourRich,
+  walletRich,
 } from "../tgcloud/lib/ui.js";
 import { htmlToRich, isHtmlPanel } from "../tgcloud/lib/core.js";
 
@@ -149,7 +150,8 @@ describe("rich panel builders", () => {
   it("setsRich, achievementsRich, questsRich summarize progress", () => {
     expect(setsRich([{ series: "River Mile", owned: 3, total: 6, complete: false, bonus: 15_000 }]))
       .toContain("River Mile");
-    expect(setsRich([])).toContain("No series");
+    // Fiona's empty collection copy.
+    expect(setsRich([])).toContain("Your collection starts here.");
     const ach = achievementsRich(new Set(["first_catch"]));
     expect(ach).toContain("(1/11)");
     expect(ach).toContain("First catch");
@@ -262,7 +264,7 @@ describe("every panel opens like Fiona's", () => {
     ["homeRich", homeRich(user, true)],
     ["pinfoRich", pinfoRich(user, NOW)],
     ["rarityRich", rarityRich([{ emoji: "🌸", label: "Common", price: 100, weight: 1, count: 2, seasonal: 1 }])],
-    ["setsRich", setsRich([{ name: "Series", caught: 3, total: 10 }])],
+    ["setsRich", setsRich([{ series: "Series", owned: 3, total: 10, complete: false, bonus: 1 }])],
     ["checkspawnRich", checkspawnRich({ left: 30, group: { title: "Group", members: 3 } })],
     ["tourRich", tourRich(0)],
     ["walletRich(top)", topRich([], [])],
@@ -438,5 +440,47 @@ describe("Fiona's premium panels", () => {
     expect(md).toContain("🌟 **High rarity claims only**");
     expect(md).toContain("🍀 **3× high-rarity odds**");
     expect(md).toContain("💰 **+25% coins** — boosted spin and weekly coin payouts");
+  });
+});
+
+describe("Fiona's character card", () => {
+  it("keeps her heading, label quote and footer", () => {
+    const html = characterInfoRich({
+      name: "Ada", anime: "Summon", rarity: "✨ Legendary", id: "12",
+      heading: "Character Info", icon: "🔍",
+      extra: ["🎴 <b>Caught</b> · 3 times globally"],
+      footer: "<p><i>Tap the button below to find collectors who own this character.</i></p>",
+    });
+    expect(html).toContain("<h4>🔍 Character Info</h4>");
+    expect(html).toContain("<b>Name</b> · <b>Ada</b>");
+    expect(html).toContain("<b>Anime</b> · Summon");
+    expect(html).toContain("<b>Rarity</b> · <b>✨ Legendary</b>");
+    expect(html).toContain("<b>ID</b> · <code>#12</code>");
+    expect(html).toContain("🎴 <b>Caught</b> · 3 times globally");
+    expect(html).toContain("Tap the button below to find collectors who own this character.");
+    // The collector line is only there when a collector is known.
+    expect(html).not.toContain("Collector");
+  });
+
+  it("adds the owning-collector line when the card knows one", () => {
+    const html = characterInfoRich({
+      name: "Ada", anime: "Summon", rarity: "✨ Legendary", id: "12",
+      heading: "Waifu Character Card", icon: "🎴",
+      collector: { id: 7, name: "Bo", count: 3 },
+    });
+    expect(html).toContain("<b>Collector</b> · <a href=\"tg://user?id=7\">Bo</a> · <code>×3</code>");
+  });
+
+  it("becomes a markdown card in the rich lane", () => {
+    const html = characterInfoRich({
+      name: "Ada", anime: "Summon", rarity: "✨ Legendary", id: "12",
+      heading: "Character Info", icon: "🔍",
+    });
+    const md = htmlToRich(html);
+    expect(md.split("\n")[0]).toBe("#### 🔍 Character Info");
+    expect(md).toContain("> 👤 **Name** · **Ada**");
+    expect(md).toContain("> 🎌 **Anime** · Summon");
+    expect(md).toContain("> 🔢 **ID** · `#12`");
+    expect(md.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
   });
 });

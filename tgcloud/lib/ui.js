@@ -284,6 +284,37 @@ A wild character is hiding in this chat. Type its <b>exact name</b> to claim it 
 <blockquote expandable>⏳ It flees in ${formatDuration(expiresIn)}. Series hints cost 50🪙 with the button below.</blockquote>`;
 }
 
+/**
+ * Fiona's character card.
+ *
+ * A short bold heading over a blockquote of single-emoji label lines — the
+ * Summon-style card: bold name and rarity, a monospace ID chip and, when a
+ * collector is known, the owning-collector line. The footer sits under the
+ * quote, never inside it.
+ *
+ * The card is classic HTML so a photo caption can carry it unchanged; the
+ * rich lane rewrites it into the markdown card dialect.
+ */
+export function characterInfoRich({
+  name, anime, rarity, id, heading, icon = '🔍', collector = null, extra = [], footer = '',
+}) {
+  const lines = [];
+  if (collector) {
+    lines.push(
+      `${em('CROWN_OWNER', '👑')} <b>Collector</b> · <a href="tg://user?id=${Number(collector.id)}">${esc(collector.name || 'Collector')}</a> · <code>×${Number(collector.count) || 0}</code>`,
+    );
+  }
+  lines.push(`${em('USER', '👤')} <b>Name</b> · <b>${esc(name)}</b>`);
+  lines.push(`${em('ANIME', '🎌')} <b>Anime</b> · ${esc(anime)}`);
+  lines.push(`${em('SPARKLES_AI', '✨')} <b>Rarity</b> · <b>${esc(rarity)}</b>`);
+  lines.push(`${em('GRID', '🔢')} <b>ID</b> · <code>#${esc(id)}</code>`);
+  for (const line of extra) if (line) lines.push(line);
+  const body = `<blockquote>${lines.join('\n')}</blockquote>`;
+  const out = [`<h4>${icon ? `${icon} ` : ''}${esc(heading)}</h4>`, body];
+  if (footer) out.push(footer);
+  return out.join('\n');
+}
+
 export function characterLine(character) {
   const rarity = RARITIES.find((r) => r.key === character.rarity);
   return `${character.art} <b>${esc(character.name)}</b> · ${esc(character.series)} · ${rarity ? `${rarity.emoji} ${rarity.label}` : character.rarity}`;
@@ -758,23 +789,80 @@ export function rarityRich(rows) {
   ].join('\n');
 }
 
-export function setsRich(progress) {
-  if (!progress.length) {
+/**
+ * Fiona's "Collection Sets" card.
+ *
+ * Her summary lines, one line per set with the quiet fixed-width bar, the
+ * view/page line and the reward note.
+ */
+export function setsRich(progress, { view = 'progress', page = 0, pages = 1, all = null } = {}) {
+  const rows = progress ?? [];
+  const summary = all ?? rows;
+  if (!rows.length) {
     return [
-      cardHeading('Series sets', '🗂️'),
-      quote('No series in the catalogue yet — catch characters to start a set!'),
+      cardHeading('Collection Sets', '🏅'),
+      '**Your collection starts here.**',
+      'Use `/collection` to catch your first character.',
+      'Set progress and rewards will appear here.',
     ].join('\n');
   }
-  const rows = progress.map((p) => [
-    `${p.complete ? '✅' : '▫️'} ${mde(p.series)}`,
-    `${sparkBar(p.owned, p.total, 8)} ${p.owned}/${p.total}`,
-    p.complete ? `${formatCoins(p.bonus)}🪙 via /sets` : '—',
+  const completed = summary.filter((r) => r.complete);
+  const ownedCount = summary.reduce((sum, r) => sum + r.owned, 0);
+  const catalogCount = summary.reduce((sum, r) => sum + r.total, 0);
+  const selected = view === 'completed'
+    ? rows.filter((r) => r.complete)
+    : view === 'all' ? rows : rows.filter((r) => !r.complete);
+  const viewLabel = { progress: 'In progress', completed: 'Completed', all: 'All sets' }[view] ?? 'In progress';
+  const lines = [
+    `**Sets complete** · \`${completed.length}/${summary.length}\``,
+    `**Characters** · \`${ownedCount}/${catalogCount}\`  ·  **Badges** · \`${completed.length}\``,
+  ];
+  if (!selected.length) {
+    lines.push(view === 'progress'
+      ? 'All tracked sets are complete. Nice work!'
+      : 'No completed sets yet. Check **In progress** for your next goal.');
+  } else {
+    for (const row of selected) {
+      const state = row.complete ? 'Complete' : `${Math.round((row.owned / Math.max(1, row.total)) * 100)}%`;
+      lines.push(`**${mde(row.series)}**`);
+      lines.push(`\`${setBar(row.owned, row.total)}\`  \`${row.owned}/${row.total}\` · ${state}`);
+    }
+  }
+  lines.push(`*${viewLabel} · Page ${page + 1}/${Math.max(1, pages)}*`);
+  lines.push('Complete a set, then run `/sets <series>` to claim its bonus once.');
+  return [cardHeading('Collection Sets', '🏅'), ...lines].join('\n');
+}
+
+/** Fiona's quiet, fixed-width set bar. */
+export function setBar(owned, total) {
+  const filled = total > 0 ? Math.min(8, Math.max(0, Math.round((owned * 8) / total))) : 0;
+  return `${'▰'.repeat(filled)}${'▱'.repeat(8 - filled)}`;
+}
+
+/** Fiona's sets keyboard: the view tabs, the pager and the footer row. */
+export function setsKeyboard(view = 'progress', page = 0, pages = 1, counts = {}) {
+  const tabs = [
+    ['progress', 'In progress', 'TARGET'],
+    ['completed', 'Completed', 'TROPHY'],
+    ['all', 'All sets', 'GRID'],
+  ].map(([key, label, icon]) => btn(
+    `${view === key ? '✓ ' : ''}${label} · ${counts[key] ?? 0}`,
+    `sets:${key}:0`,
+    { style: view === key ? 'success' : 'primary', icon },
+  ));
+  const rows = [tabs];
+  if (pages > 1) {
+    const nav = [];
+    if (page > 0) nav.push(btn('Previous', `sets:${view}:${page - 1}`, { style: 'primary', icon: 'LEFT_CHEVRON' }));
+    nav.push(btn(`Page ${page + 1}/${pages}`, `sets:${view}:${page}`, { style: 'primary', icon: 'GRID' }));
+    if (page + 1 < pages) nav.push(btn('Next', `sets:${view}:${page + 1}`, { style: 'primary', icon: 'RIGHT_CHEVRON' }));
+    rows.push(nav);
+  }
+  rows.push([
+    btn('Open collection', 'nav:collection', { style: 'primary', icon: 'USERS_GROUP' }),
+    btn('Refresh', `sets:${view}:${page}`, { style: 'success', icon: 'REFRESH' }),
   ]);
-  return [
-    cardHeading('Series sets', '🗂️'),
-    richTable(['Series', 'Progress', 'Set bonus'], rows),
-    quote('Complete a series, then run `/sets <series>` to claim its bonus once.'),
-  ].join('\n');
+  return { inline_keyboard: rows };
 }
 
 export function achievementsRich(haveSet) {

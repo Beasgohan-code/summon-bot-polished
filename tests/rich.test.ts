@@ -42,6 +42,17 @@ describe("classic HTML panels become rich cards", () => {
     expect(out).toBe("## Sticker info\n> **Quick start**\n> - Send `100`");
   });
 
+  it("never mistakes two bold runs on one line for a title", () => {
+    const out = htmlToRich(
+      "<blockquote><b>5-letter mode</b>  ·  Level <b>1</b>\n<b>Guesses</b>  0/30</blockquote>",
+    );
+    expect(out).toBe("> **5-letter mode**  ·  Level **1**\n> **Guesses**  0/30");
+  });
+
+  it("lifts a lone bold line into a section heading", () => {
+    expect(htmlToRich("<b>Guess board</b>\n<code>01</code>")).toBe("### Guess board\n`01`");
+  });
+
   it("turns a body blockquote into a quote block", () => {
     const out = htmlToRich("## 💬 Secretary\n<blockquote>Groups · <b>ON</b>\nDMs · <b>OFF</b></blockquote>");
     expect(out).toBe("## 💬 Secretary\n> Groups · **ON**\n> DMs · **OFF**");

@@ -96,6 +96,14 @@ function stripIconFields(extra) {
 /** Classic HTML tags that mean "this is a panel, not plain text". */
 const HTML_PANEL_RE = /<\/?(?:b|i|u|s|code|pre|blockquote|a|br|tg-spoiler)\b[^>]*>/i;
 
+/**
+ * A line that is nothing but one bold run: `**Title**`.
+ * The pattern is deliberately strict so a line like `**A** · **B**` is never
+ * mistaken for a single title.
+ */
+const BOLD_ONLY = /^\*\*((?:[^*]|\*(?!\*))+)\*\*$/;
+const BOLD_ONLY_GM = /^\*\*((?:[^*]|\*(?!\*))+)\*\*$/gm;
+
 /** True when the string carries classic HTML panel markup. */
 export function isHtmlPanel(text) {
   return HTML_PANEL_RE.test(String(text ?? ''));
@@ -140,13 +148,18 @@ export function htmlToRich(html) {
     let title = '';
     // A plain blockquote may open the card; an expandable one is a nested
     // detail, so it stays a callout and never becomes a second heading.
-    if (!/expandable/i.test(String(attrs)) && lines[0] && /^\*\*(.+)\*\*$/.test(lines[0])) {
+    if (!/expandable/i.test(String(attrs)) && lines[0] && BOLD_ONLY.test(lines[0])) {
       title = lines.shift();
     }
     const body = lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n');
     return [title ? `## ${title.replace(/^\*\*|\*\*$/g, '')}` : '', body].filter(Boolean).join('\n\n');
   });
-  return richInline(out).trim();
+  const rich = richInline(out);
+  // A line that is nothing but a bold label is a section title in the card
+  // design system, not a paragraph.
+  return rich
+    .replace(BOLD_ONLY_GM, '### $1')
+    .trim();
 }
 
 export async function say(chatId, text, replyMarkup) {

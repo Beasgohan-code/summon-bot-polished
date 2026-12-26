@@ -828,8 +828,8 @@ describe("button callbacks match their commands", () => {
     await handleCallback(callback('help:home', { chatId: OWNER_ID }), ctx);
     const markdown = cardMarkdown();
     expect(markdown).toBeTruthy();
-    expect(markdown).toMatch(/^#### /m);
-    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
+    expect(markdown).toContain("Command Sanctuary");
+    expect(markdown).toContain("Welcome to the Command Sanctuary!");
   });
 
   it("edits the panel in place instead of sending a second card", async () => {

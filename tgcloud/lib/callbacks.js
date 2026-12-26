@@ -11,6 +11,7 @@ import {
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
+import { helpCaption, helpMenuKeyboard, helpModuleCaption, helpModuleKeyboard } from './ui.js';
 import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
 import { bulletList, cardHeading, note } from './rich.js';
@@ -163,7 +164,7 @@ export async function handleCallback(callback, ctx) {
           await showPanel(callback, chatId, premiumRich(), premiumKeyboard());
           break;
         case 'help':
-          await showPanel(callback, chatId, helpRich('home'), helpKeyboard('home', from?.language_code));
+          await showPanel(callback, chatId, helpCaption('Summon Bot'), helpMenuKeyboard());
           break;
         case 'profile': {
           const cards = await store.cardsByUser(user.id);
@@ -406,8 +407,14 @@ export async function handleCallback(callback, ctx) {
     }
     if (data.startsWith('help:')) {
       const topic = data.slice('help:'.length);
-      if (topic === 'home') await showPanel(callback, chatId, helpRich('home'), helpKeyboard('home', from?.language_code));
+      if (topic === 'home') await showPanel(callback, chatId, helpCaption('Summon Bot'), helpMenuKeyboard());
       else if (HELP_TOPICS[topic]) await showPanel(callback, chatId, helpRich(topic), helpKeyboard(topic, from?.language_code));
+      await toast(callback, 'Help');
+      return;
+    }
+    if (data.startsWith('waifuhelp:')) {
+      const body = helpModuleCaption(data.slice('waifuhelp:'.length));
+      if (body) await showPanel(callback, chatId, body, helpModuleKeyboard());
       await toast(callback, 'Help');
       return;
     }

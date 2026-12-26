@@ -114,6 +114,33 @@ export function helpKeyboard(topic = 'home', _lang) {
   ] };
 }
 
+import { HELP_MODULES } from './helpData.js';
+
+function helpBodyHtml(text) {
+  return htmlEsc(text).replace(/`([^`\n]+)`/g, '<code>$1</code>');
+}
+
+/** Fiona's help module page: "<emoji> <Module>" then the module's help text. */
+export function helpModuleCaption(key) {
+  const m = HELP_MODULES.find((x) => x.key === key);
+  if (!m) return null;
+  return `<b>${m.glyph} ${htmlEsc(m.label)}</b>\n${helpBodyHtml(m.text)}`;
+}
+
+/** Fiona's help menu: one button per module, three per row, then Back. */
+export function helpMenuKeyboard() {
+  const mods = HELP_MODULES.map((m) => btn(m.label, `waifuhelp:${m.key}`, { style: 'success', icon: m.icon }));
+  const rows = [];
+  for (let i = 0; i < mods.length; i += 3) rows.push(mods.slice(i, i + 3));
+  rows.push([btn('Back', 'nav:home', { style: 'primary', icon: 'BACK_ARROW' })]);
+  return { inline_keyboard: rows };
+}
+
+/** Back button under a module page: returns to the help menu. */
+export function helpModuleKeyboard() {
+  return { inline_keyboard: [[btn('Back', 'help:home', { style: 'primary', icon: 'BACK_ARROW' })]] };
+}
+
 /** Fiona's help home (Command Sanctuary). Prefix line lists only the prefix this bot uses. */
 export function helpCaption(botName = 'Summon Bot') {
   return [

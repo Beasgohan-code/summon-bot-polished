@@ -272,11 +272,15 @@ export const store = {
     await run(sql`DELETE FROM code_uses WHERE user_id = ${userId}`);
     await run(sql`DELETE FROM quizzes WHERE user_id = ${userId}`);
     await run(sql`DELETE FROM sudos WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM wordseek_scores WHERE user_id = ${userId}`);
+    await run(sql`DELETE FROM fun_requests WHERE sender_id = ${userId} OR target_id = ${userId}`);
+    await run(sql`DELETE FROM ai_memory WHERE user_id = ${userId}`);
     await run(sql`DELETE FROM users WHERE id = ${userId}`);
     const exact = [
       `stars:${userId}`, `biobonus:${userId}`, `inv:${userId}`, `pinned:${userId}`,
       `lang:${userId}`, `weekly:${userId}`, `claimtotal:${userId}`, `ref:${userId}`,
       `refcount:${userId}`, `cdbomb:${userId}`, `cdsteal:${userId}`,
+      `ai:memory:${userId}`,
     ];
     for (const key of exact) {
       await run(sql`DELETE FROM meta WHERE key = ${key}`);
@@ -314,6 +318,18 @@ export const store = {
   async countCards() {
     const row = await first(sql`SELECT COUNT(*) AS c FROM cards`);
     return n(row?.c);
+  },
+  /** Owners of a character (Fiona's "find collectors"), most copies first. */
+  async cardOwners(characterId, limit = 10) {
+    const lim = Math.max(1, Math.min(25, Math.floor(Number(limit) || 10)));
+    const rows = await all(sql`
+      SELECT c.user_id AS user_id, COUNT(*) AS copies, u.first_name AS first_name, u.username AS username
+      FROM cards c LEFT JOIN users u ON u.id = c.user_id
+      WHERE c.character_id = ${characterId}
+      GROUP BY c.user_id ORDER BY copies DESC, c.user_id ASC LIMIT ${lim}`);
+    return rows.map((r) => ({
+      userId: n(r.user_id), copies: n(r.copies), firstName: s(r.first_name) || 'Collector', username: s(r.username),
+    }));
   },
 
   // ---------------------------------------------------------- spawns / weights
@@ -613,6 +629,9 @@ export const store = {
       sudos: await dump(sql`SELECT * FROM sudos`),
       payments: await dump(sql`SELECT * FROM payments`),
       trades: await dump(sql`SELECT * FROM trades`),
+      wordseekScores: await dump(sql`SELECT * FROM wordseek_scores`),
+      wordseekSuggestions: await dump(sql`SELECT * FROM wordseek_suggestions`),
+      funRequests: await dump(sql`SELECT * FROM fun_requests`),
     };
   },
 };

@@ -7,6 +7,7 @@ Prices can be written plain (`50000`) or compact (`50k`, `2m`, `1b`).
 | Command | What it does |
 | --- | --- |
 | `/start` | Home panel (referral: `/start <user id>` pays both sides once) |
+| `/start secretary` | Deep link that opens the personal secretary panel |
 | `/help` `/menu` | Illustrated help, by topic |
 | `/ping` | Latency probe |
 | `/balance` `/bal` | Wallet + premium status |
@@ -142,6 +143,8 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/setemoji <key> <id>` / `/delemoji <key>` | Premium custom emoji for button icons/text (owner needs Telegram Premium) |
 | `/setlog <chat id>` / `/setsupport <url>` / `/setwebapp <url>` | Audit channel, support link, Mini App URL |
 | `/setowner <user id>` | Transfer ownership |
+| `/settings` | Owner: every runtime setting in one card; tap one, then type its value (secrets are hidden and the message is deleted) |
+| `/set <key> <value>` | Owner: save one setting in a single message. Keys: `owner_id`, `log_channel_id`, `support_url`, `webapp_url`, `claim_group`, `event_mult`, `ai:url`, `ai:model`, `ai:key`. Use `clear` to remove a value |
 | `/synccommands` | Refresh the bot command menu |
 | `/backupstatus` `/startbackup` `/stopbackup` | Daily 04:00 UTC auto-backup to your DM (on by default) |
 | `/blocklist` `/removeblocklist` / `/addblocklistgc` `/removeblocklistgc` | Bot-wide bans + groups the bot refuses to stay in |
@@ -149,10 +152,56 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/removeall <user id>` | Preview, then wipe every trace of a user's data (confirm to run) |
 | `/sublink` | Subscription invite link for your premium chat (run inside it) |
 
+## Waifu plugin suite (Fiona parity)
+
+| Command | What it does |
+| --- | --- |
+| `/wordseek` `/new` `/new4` `/new5` `/new6` | Start a group word puzzle (4, 5 or 6 letters). Difficulty rises with the group's solve count |
+| *(guess in chat)* | Any dictionary word of the right length is a guess — 🟩 right spot · 🟨 wrong spot · 🟥 absent, 30 guesses max |
+| `/hint` | Reveal one letter (−5 points); also available as the board's **💡 Hint** button |
+| `/wordend` | End the current puzzle and reveal the word |
+| `/leaderboard [today\|week\|month\|year\|all]` | Score table for the group or globally (`global` scope, optional 4/5/6 length filter) |
+| `/myscore` `/myscore 5` | Your all-time points (optionally for one length) |
+| `/suggestword <word>` | Suggest a 4–6 letter word; the owner reviews the queue in private |
+| `/couple` | Today's playful pair — reply to a member to pair with someone specific |
+| `/mycouple` | Your own daily partner |
+| `/hug` `/kiss` `/cuddle` | Consent-first invitations: only the recipient can accept or pass |
+| `/pat` `/highfive` `/slap` `/bonk` `/kickk` `/poke` `/wave` | Lighthearted reactions — reply to a member or use `/pat @username` |
+| `/waifus` `/neko` `/shinobu` `/megumin` `/bully` `/cry` `/awoo` `/lick` `/smug` `/yeet` `/blush` `/smile` `/handhold` `/nom` `/bite` `/glomp` `/happy` `/wink` `/dance` `/cringe` | SFW anime image of the day |
+| `/font` `/fonts` | Browse the 34 Unicode styles with a paged button picker (9 per page) |
+| `/style <name> <text>` | Apply one style directly, e.g. `/style bold Hello` |
+| `/stickerid` | A sticker's `file_id` and `file_unique_id` |
+| `/stickerinfo` `/stinfo` | Format, dimensions, emoji, pack and IDs, with an **Open sticker pack** button |
+| `/getsticker` `/stickerfile` | Export the original sticker file (WebP / TGS / WebM) |
+| `/getvidsticker` `/getvideo` | Export a video sticker's file |
+| `/q` `/qr` | Quote a replied-to message as a card |
+| `/mmf top;bottom [-back color]` | Caption a replied-to photo or static sticker (hex colour or colour name) |
+| `/ask <question>` `/chat` | One-shot assistant answer (groups need `/chatbot on`); replies to a message also work |
+| `/agent <question>` | Read-only research mode |
+| `/tginfo [user\|chat\|@username]` | The Telegram identity fields a bot can see |
+| `/aimemory on\|off\|clear` | Optional private conversation memory |
+| `/secretary` | Private control panel: groups, personal DMs, memory, tone, language, typing, quote, sticker pack, quick replies, stats, test chat |
+| `/secretary on\|off\|status` | Personal assistant opt-in (auto-replies in your DMs) |
+| `/secretary business on\|off\|status` | Telegram Business (personal DM) secretary |
+| `/secretary business memory on\|off\|clear\|status` | Short-lived business memory (10 min) |
+| `/secretary ask @username <message>` | Ask an opted-in person's secretary |
+| `/chatbot on\|off` | Group assistant switch — opens the **Chatbot · Control center** panel |
+| `/automation on\|off` | Group automation switch — rename the group, rewrite the description or set the photo from chat |
+| `/aiapi status\|url\|key\|model` | Owner: configure the assistant provider (OpenAI-compatible endpoint) |
+| `/post` | Post composer — draft text (or let the AI write it), image, buttons and destination, preview it, then publish after an explicit confirmation. Publishing needs you and the bot to be admins of the target group/channel. |
+| `/plugins` `/plugin` | Owner: plugin manager (table + toggle/info buttons); `/plugins start\|stop\|reload\|info <name>` from the CLI |
+| `/prefixcontrol on\|off` | Owner: prefix-free commands |
+| `/doctor` | Owner: read-only deployment preflight |
+
 ## Rich UI notes
 
-- `/start`, `/top` and `/stats` use Bot API rich messages in private chats
-  (headings/tables); they fall back to classic formatting automatically.
+- **Every panel is the same card.** Commands and buttons alike open with the
+  spaced-out eyebrow, a `## Emoji Title` heading, and a body of tables,
+  callouts and lists. Classic HTML panels are converted automatically, so
+  raw tags never reach the chat, and a panel keeps its look when it is
+  edited in place.
+- Rich messages use the Bot API 10.x rich endpoint; they fall back to classic
+  formatting automatically when the runtime or the client cannot render them.
 - Premium emoji appear only when the bot owner has Telegram Premium and an
   id is configured (`/setemoji`); otherwise the normal emoji is always shown.
 - Fiona "Nyxa" parity (round 3): 18 rarities, tiered premium claims, gear

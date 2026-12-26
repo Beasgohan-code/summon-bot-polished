@@ -1,20 +1,182 @@
 // Panel renderers shared by message commands and callback navigation.
 import {
-  ACHIEVEMENTS, MARKET_ITEM, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
+  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
 } from './game.js';
 import {
   buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
-  backKeyboard, collectionKeyboard, esc, mention, ownerKeyboard, rarityLabel,
+  btn, collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard,
+  setsKeyboard, setsRich, standingLine,
 } from './ui.js';
-import { cardHeading, eyebrow, section, statTable } from './rich.js';
+import { cardHeading, section, statTable } from './rich.js';
 import {
   auctionsRich, collectionRich, gearRich, inventoryRich, marketRich, sipsRich,
 } from './ui_rich.js';
 
 const PAGE_SIZE = 10;
+const SETS_PAGE_SIZE = 5;
+
+/**
+ * Fiona's sets dashboard: her card and her view tabs.
+ *
+ * The view (progress / completed / all) and the page travel in the callback
+ * data, so the tabs re-render the same card in place.
+ */
+export function renderSetsPanel(progress, view = 'progress', page = 0) {
+  const rows = progress ?? [];
+  const views = {
+    progress: rows.filter((r) => !r.complete),
+    completed: rows.filter((r) => r.complete),
+    all: rows,
+  };
+  const counts = {
+    progress: views.progress.length,
+    completed: views.completed.length,
+    all: views.all.length,
+  };
+  const selected = views[view] ?? views.progress;
+  const pages = Math.max(1, Math.ceil(selected.length / SETS_PAGE_SIZE));
+  const safePage = Math.min(Math.max(0, page), pages - 1);
+  const slice = selected.slice(safePage * SETS_PAGE_SIZE, (safePage + 1) * SETS_PAGE_SIZE);
+  return {
+    text: setsRich(slice, { view, page: safePage, pages, counts, all: rows }),
+    keyboard: setsKeyboard(view, safePage, pages, counts),
+  };
+}
+
+/**
+ * Fiona's leaderboard panel.
+ *
+ * Every tab is her rank card: the heading, the subtitle quote, the personal
+ * standing callout, the ranked rows inside one quote and her closing line.
+ * The tabs under it are her small-caps buttons.
+ */
+export async function renderLeaderboardPanel(tab = 'cards', userId = null) {
+  const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `<code>${String(i + 1).padStart(2, '0')}</code>`);
+  const number = (value) => Number(value || 0).toLocaleString('en-US');
+  const nameCell = (u, you) => (you ? `👉 **${esc(u.firstName || 'collector')}** _(you)_` : `**${esc(u.firstName || 'collector')}**`);
+  const views = {
+    cards: {
+      title: 'GLOBAL COLLECTOR RANK',
+      subtitle: 'The top 10 Summon collectors',
+      empty: 'No collectors yet. Be the first to claim the crown!',
+      footer: 'Every character counts. Keep collecting and climb the leaderboard! ✨',
+      symbol: '💠',
+      noun: 'cards',
+    },
+    groups: {
+      title: 'GROUP LEADERBOARD',
+      subtitle: 'Communities collecting together',
+      empty: 'No group rankings available yet.',
+      footer: 'Invite your friends and grow your collection together 💫',
+    },
+    coins: {
+      title: 'COIN CHAMPIONS',
+      subtitle: 'The richest collectors',
+      empty: 'No coin rankings available yet.',
+      footer: 'Keep playing to stack up more coins 💸',
+      symbol: '💰',
+      noun: 'coins',
+    },
+    stars: {
+      title: 'STAR LEADERBOARD',
+      subtitle: 'Top holders of Summon stars',
+      empty: 'No star rankings available yet.',
+      footer: 'Keep collecting stars to climb the leaderboard ✨',
+      symbol: '⭐',
+      noun: 'stars',
+    },
+  };
+  const view = views[tab] ?? views.cards;
+  const rows = [];
+  let standing = '';
+
+  if (tab === 'groups') {
+    const groups = (await store.metaList('gscore:').catch(() => []))
+      .map((r) => ({ cid: Number(r.key.slice('gscore:'.length)), n: Number(r.value) || 0 }))
+      .filter((r) => Number.isFinite(r.cid) && r.n > 0)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 10);
+    for (const [index, group] of groups.entries()) {
+      const g = await store.getGroup(group.cid).catch(() => null);
+      rows.push(`${medal(index)} **${esc(g?.title || `Group ${group.cid}`)}** · **${number(group.n)}**`);
+    }
+  } else if (tab === 'coins') {
+    const users = await store.topUsers('balance', 10);
+    for (const [index, u] of users.entries()) {
+      rows.push(`${medal(index)} ${nameCell(u, u.id === userId)} · **💰 ${number(u.balance)}**`);
+    }
+    standing = await standingFor('balance', userId, view.symbol, view.noun);
+  } else if (tab === 'stars') {
+    const starRows = (await store.metaList('stars:').catch(() => []))
+      .map((r) => ({ uid: Number(r.key.slice('stars:'.length)), n: Number(r.value) || 0 }))
+      .filter((r) => Number.isInteger(r.uid) && r.n > 0)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 10);
+    for (const [index, row] of starRows.entries()) {
+      const u = await store.getUser(row.uid).catch(() => null);
+      const label = u ? nameCell(u, u.id === userId) : `\`${row.uid}\``;
+      rows.push(`${medal(index)} ${label} · **⭐ ${number(row.n)}**`);
+    }
+    standing = await starsStanding(userId, view.symbol, view.noun);
+  } else {
+    const users = await store.topUsers('claims', 10);
+    for (const [index, u] of users.entries()) {
+      rows.push(`${medal(index)} ${nameCell(u, u.id === userId)} · **${number(u.claims)}**`);
+    }
+    standing = await standingFor('claims', userId, view.symbol, view.noun);
+  }
+
+  return {
+    text: leaderboardRich({
+      title: view.title,
+      subtitle: view.subtitle,
+      rows,
+      standing,
+      empty: view.empty,
+      footer: view.footer,
+    }),
+    keyboard: leaderboardKeyboard(tab),
+  };
+}
+
+/** Fiona's personal standing for a user-ranked board. */
+async function standingFor(by, userId, symbol, noun) {
+  if (!userId) return '';
+  const all = await store.topUsers(by, 1000);
+  const index = all.findIndex((u) => u.id === userId);
+  if (index < 0) return '';
+  const me = all[index];
+  return standingLine({
+    position: index + 1,
+    total: all.length,
+    value: Number(by === 'claims' ? me.claims : me.balance || 0).toLocaleString('en-US'),
+    symbol,
+    noun,
+  });
+}
+
+/** Fiona's personal standing on the stars board. */
+async function starsStanding(userId, symbol, noun) {
+  if (!userId) return '';
+  const stars = Number((await store.metaGet(`stars:${userId}`).catch(() => 0)) ?? 0) || 0;
+  if (!stars) return '';
+  const rows = (await store.metaList('stars:').catch(() => []))
+    .map((r) => ({ uid: Number(r.key.slice('stars:'.length)), n: Number(r.value) || 0 }))
+    .filter((r) => Number.isInteger(r.uid) && r.n > 0)
+    .sort((a, b) => b.n - a.n);
+  const position = rows.findIndex((r) => r.uid === userId);
+  if (position < 0) return '';
+  return standingLine({
+    position: position + 1,
+    total: rows.length,
+    value: stars.toLocaleString('en-US'),
+    symbol,
+    noun,
+  });
+}
 
 export async function renderCollectionPanel(target, page, filter) {
   const [entriesAll, catalogue] = await Promise.all([
@@ -99,20 +261,41 @@ export async function renderAuctionsPanel() {
       currentBid: auction.currentBid,
       startPrice: auction.startPrice,
       left: Math.max(0, auction.endsAt - t),
+      leading: Boolean(auction.bidderId),
     });
   }
   const kb = { inline_keyboard: [
     ...auctions.map((a) => {
       const next = minBid(a.currentBid, a.startPrice);
       return [
-        { text: `🔨 Bid ${formatCoins(next)}`, callback_data: `auc:bid:${a.id}:${next}`, style: 'success' },
-        { text: '✏️ Custom', callback_data: `auc:custom:${a.id}` },
+        btn(`Bid ${formatCoins(next)}`, `auc:bid:${a.id}:${next}`, { style: 'primary', icon: 'COIN' }),
+        btn('Custom bid', `auc:custom:${a.id}`, { style: 'primary', icon: 'EDIT_PENCIL' }),
       ];
     }),
-    [{ text: '🏠 Home', callback_data: 'nav:home' }],
+    [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
   return { text: auctionsRich(rows), keyboard: kb };
 }
+/** Aggregate counters shown on the owner dashboard. */
+async function ownerStats() {
+  const t = now();
+  const [users, premium, groups, characters, cards, auctions] = await Promise.all([
+    store.countUsers(),
+    store.premiumCount(t),
+    store.listGroups(),
+    store.countCharacters(),
+    store.countCards(),
+    store.listOpenAuctions(100),
+  ]);
+  const eventMult = Number((await store.metaGet('event_mult').catch(() => null)) ?? '1') || 1;
+  const backupOn = (await store.metaGet('backup_enabled').catch(() => null)) !== '0';
+  const backupLast = Number((await store.metaGet('backup_lastrun').catch(() => null)) ?? '0') || 0;
+  return {
+    users, premium, groups: groups.length, characters, cards,
+    openAuctions: auctions.length, eventMult, backupOn, backupLast,
+  };
+}
+
 export async function renderOwnerPanel() {
   const s = await ownerStats();
   const text = `<blockquote><b>🕹️ Owner panel — Summon Bot</b></blockquote>`
@@ -128,7 +311,6 @@ export async function renderOwnerPanel() {
 export async function renderOwnerRich() {
   const s = await ownerStats();
   return [
-    eyebrow('owner console'),
     cardHeading('Owner panel — Summon Bot', '🕹️'),
     statTable([
       ['👥 Users', `${s.users}${s.premium ? ` (👑 ${s.premium} premium)` : ''}`],
@@ -258,15 +440,23 @@ export async function renderInventoryPanel(user) {
 export async function performSpin(user) {
   const result = await markSpin(store, user, now());
   if (result.status === 'wait') {
-    return { wait: true, waitSeconds: result.waitSeconds, text: `🎲 Spin is ready in <b>${formatDuration(result.waitSeconds)}</b>.` };
+    return {
+      wait: true,
+      waitSeconds: result.waitSeconds,
+      text: `#### 🎲 Daily spin\n> Ready in **${formatDuration(result.waitSeconds)}**.`,
+    };
   }
   const fresh = (await store.getUser(user.id)) ?? user;
   const wheel = [50, 100, 250, 500, 1000, 2500]
-    .map((v) => (v === result.baseReward ? `👉 <b>${formatCoins(v)}</b> 👈` : formatCoins(v)))
+    .map((v) => (v === result.baseReward ? `👉 **${formatCoins(v)}** 👈` : formatCoins(v)))
     .join(' · ');
   return {
     wait: false,
-    text: `🎲 <b>Today's spin</b>\n${wheel}\n\n+<b>${formatCoins(result.reward)}🪙</b>${result.reward !== result.baseReward ? ' (👑 premium boost)' : ''} · Balance ${formatCoins(fresh.balance)}`,
+    text: [
+      cardHeading("Today's spin", '🎲'),
+      `> ${wheel}`,
+      `> Won **+${formatCoins(result.reward)}🪙**${result.reward !== result.baseReward ? ' 👑 premium boost' : ''} · Balance ${formatCoins(fresh.balance)}`,
+    ].join('\n'),
   };
 }
 

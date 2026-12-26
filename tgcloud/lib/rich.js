@@ -39,9 +39,15 @@ export function mdEscape(text) {
   return String(text ?? '').replace(/([\\`*_[\]()>#+.!=-])/g, '\\$1');
 }
 
-/** Section heading (###) with optional leading emoji — Fiona rich_section parity. */
-export function section(title, emoji = '') {
-  return `### ${emoji ? `${emoji} ` : ''}${title}`;
+/**
+ * In-card section label — Fiona's `rich_section`.
+ *
+ * The reference bot marks a section with a bold line (`<b>🌸 Title</b>`), not
+ * with another heading: a card has exactly ONE heading, and everything below
+ * it is a bold label.
+ */
+export function section(title, emoji = '🌸') {
+  return `**${emoji ? `${emoji} ` : ''}${title}**`;
 }
 
 /**
@@ -84,23 +90,33 @@ export function sansBold(text) {
   return out;
 }
 
-/** Small tracked label above a heading, e.g. `C O L L E C T I O N`. */
+/** Small tracked label, e.g. `C O L L E C T I O N` — used inside a card body. */
 export function eyebrow(text) {
   return String(text ?? '').toUpperCase().split('').join(' ');
 }
 
-/** Spark-framed progress bar: `✨●●●●○○○○✨ 4/8`. */
+/**
+ * Spark-framed progress bar: `✨●●●●◦◦◦◦✨` — Fiona's `rich_progress_bar`.
+ * The empty cells are the faint circle Fiona uses, not the hollow circle.
+ */
 export function sparkBar(current, maximum, width = 12) {
-  const max = Math.max(1, Number(maximum) || 0);
-  const cur = Math.min(max, Math.max(0, Number(current) || 0));
+  const max = Number(maximum) || 0;
+  const cur = Math.max(0, Number(current) || 0);
   const w = Math.min(24, Math.max(4, Math.floor(Number(width) || 12)));
-  const filled = Math.round((cur / max) * w);
-  return `✨${'●'.repeat(filled)}${'○'.repeat(w - filled)}✨ ${cur}/${max}`;
+  const filled = max <= 0 ? w : Math.min(w, Math.round((cur / max) * w));
+  return `✨${'●'.repeat(filled)}${'◦'.repeat(w - filled)}✨`;
 }
 
-/** Canonical card heading: `## ✨ Title` — one look for every panel. */
+/**
+ * Canonical card heading: `#### ✨ Title`.
+ *
+ * The reference bot opens every card with an `<h4>` heading, which is the
+ * fourth heading level — the same level every card in the reference bot
+ * uses. A card has exactly one heading; the bold labels below it are
+ * sections, not headings.
+ */
 export function cardHeading(title, emoji = '✨') {
-  return `## ${emoji ? `${emoji} ` : ''}${title}`;
+  return `#### ${emoji ? `${emoji} ` : ''}${title}`;
 }
 
 /** A labelled callout line used for tips and footers. */

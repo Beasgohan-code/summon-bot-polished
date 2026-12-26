@@ -4,14 +4,14 @@
 // the Bot API token is held by the platform itself. Owner-only settings live
 // in the `meta` table instead and are cached briefly per isolate:
 //
-//   owner_id        numeric Telegram user id of the bot owner (bootstrap:
-//                   run /claimowner in a private chat before anyone else does,
-//                   or paste your id into OWNER_ID below before pushing)
+//   owner_id        numeric Telegram user id of the bot owner. Defaults to
+//                   OWNER_ID below; change it with /settings or /setowner.
 //   log_channel_id  optional channel/group id for audit logs
 //   support_url     optional support link shown on the home panel
 //   webapp_url      optional Mini App URL (defaults to the tgcloud static host)
 
-export const OWNER_ID = 0; // TODO: paste your numeric Telegram id here (optional — see /claimowner)
+// Default owner. A value saved in the DB (/setowner or /settings) takes precedence.
+export const OWNER_ID = 6265999542;
 
 const cache = new Map();
 const TTL_MS = 60_000;

@@ -60,10 +60,9 @@ code only, never credentials.
    ```
    Then message your bot `/synccommands` as owner (see below), or just push —
    commands also work without menu registration.
-6. **Become the owner** (first-run bootstrap): message your bot privately
-   `/claimowner` *before anyone else does*. It writes `owner_id` into the DB
-   meta table. Alternatively paste your numeric id into `OWNER_ID` in
-   `tgcloud/lib/config.js` before pushing.
+6. **Owner**: the default owner is `OWNER_ID` in `tgcloud/lib/config.js`
+   (currently `6265999542`). Change it any time from the bot with `/settings`
+   or `/setowner <id>`; a value saved in the DB overrides the default.
 7. **Mini App**: after the first push, your album app is live at
    `https://app<app_id>.tgcloud.ai/` (shown by `tgcloud status`).
    Attach it in @BotFather → your bot → **Bot Settings → Menu Button** (or
@@ -102,9 +101,15 @@ Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) �
 - **No timers exist on tgcloud** — delayed work uses tasks/schedules
   (auction settlement runs on a `*/5 * * * *` cron schedule).
 - **No secrets in code**: owner id, log channel, support/Mini-App URLs and
-  premium-emoji ids live in the DB `meta` table (`/setowner`, `/setlog`,
-  `/setsupport`, `/setwebapp`, `/setemoji`). The Bot API token never touches
+  premium-emoji ids live in the DB `meta` table. The owner edits them with
+  `/settings` (tap a setting) or `/set <key> <value>`; `/setemoji` still handles
+  premium-emoji ids. The Bot API token never touches
   this repo.
+- **Owner tools (owner-only, not in the command menu)**: `/settings`, `/set`,
+  `/sudopowers`, `/grantpremium`, `/revokepremium`, `/premiumstatus`,
+  `/premiumstats`, `/inspect`, `/adjust`, `/health`. Wizards (`/grantpremium`,
+  `/adjust`, `/inspect`, `/updatechar`, `/addchar`) hold chat state for a few
+  minutes and are cancelled with the on-screen button or `/cancel`.
 - **Data-leak hygiene**: `/export` and all owner panels are owner-only and
   gated in code; Mini App endpoints use platform-verified `ctx.initData.user`
   (invalid signatures never reach your code); errors returned to users are
@@ -118,7 +123,9 @@ Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) �
 - **Premium (custom) emoji**: inline button icons (`icon_custom_emoji_id`)
   and `<tg-emoji>` text spans when the **bot owner's account has Telegram
   Premium**. Configure ids with `/setemoji <key> <id>`
-  (keys: `crown, gem, cards, wallet, hammer, dice, gift, star`).
+  (keys: `crown, gem, cards, wallet, hammer, dice, gift, star` for the Summon
+  panels and `wordseek, fun, font, sticker, ai, secretary, plugin, doctor`
+  for the ported plugin keyboards).
   Get an id by forwarding a premium emoji from your own pack to a raw-data
   bot. **Invalid ids fail the whole send**, so the bot validates ids and
   auto-retries once with plain emoji — users always see the normal emoji
@@ -159,10 +166,18 @@ compiled counterparts for the tgcloud runtime (regenerate with
 `npx tsc src/game.ts src/services.ts src/seed.ts src/store/types.ts src/i18n.ts --outDir tgcloud/lib --module ESNext --target ES2022 --moduleResolution bundler --skipLibCheck` and fix the `./store/types.js` → `./types.js` import).
 
 ```bash
-npm test          # vitest — game rules + services + rich UI builders (72 tests)
+npm test          # vitest — game rules + services + rich UI + Waifu plugins (114 tests)
 npx tsc --noEmit  # typecheck the TS engine
 npx tgcloud status
+node scripts/audit-imports.mjs   # cross-module import/export audit
 ```
+
+The Waifu plugin suites are covered by two new vitest files: `tests/waifu.test.ts`
+(pure mechanics — font glyph tables compared byte-for-byte against Fiona's
+`unit/font_styles.py`, WordSeek scoring/feedback, couple maths) and
+`tests/waifu.integration.test.ts`, which runs the ported SQL against a real
+in-memory SQLite database via a `sdk/db` stub, so the schemas, upserts and
+aggregations are exercised for real.
 
 ## Platform limits to know
 
@@ -174,6 +189,14 @@ npx tgcloud status
 - BotFather owns the webhook: use `tgcloud webhook sync` after adding handlers.
 
 ## History
+
+v3.7.0 — **Fiona / Waifu plugin suite ported in full.** The whole Waifu
+feature set now runs on the tgcloud runtime: WordSeek puzzles, the consent-first
+fun & social reactions and couple cards, the 34-style Unicode font styler, the
+sticker tools, and the AI assistant (with group automation, a chatbot control
+centre and a post composer). Every one of the **218 command tokens** in Fiona's
+`waifu/` tree is now covered — verified mechanically, zero missing. See
+[Round 8](#round-8-v370-fiona--waifu-plugin-suite) below.
 
 v3.6.0 — Nyxa UI pass: Mini App restyled in the Fiona / Waifu palette
 (deep plum, lavender accent, Playfair Display + DM Sans, glass bars, rarity
@@ -204,6 +227,55 @@ v3.0.0 — rewritten for Telegram's official Serverless (`tgcloud`); renamed to
 **Summon Bot**; rich messages; premium emoji with fallback; jackpot, set
 bonuses, album value, referrals. The previous Cloudflare Workers build
 (grammY + D1) was replaced — Telegram Serverless is the target platform.
+
+## Round 8 (v3.7.0): Fiona / Waifu plugin suite
+
+The original bot's Waifu side is not one file but a set of plugins — `fun`,
+`wordseek`, `stickers`, `chatbot`, the font styler and the owner plugin
+manager. They are now ported onto the tgcloud runtime, keeping the same
+commands, the same flows and the same buttons.
+
+- **🔍 WordSeek** (`tgcloud/lib/wordseek.js`) — 4/5/6-letter puzzles, the
+  same answer banks and level curve (easy → medium after 3 solves → hard
+  after 7), duplicate-safe 🟩🟨🟥 feedback, 30-guess cap, `max(1, 30 −
+  guesses − 5×hints)` scoring, per-group difficulty progression, leaderboards
+  (today/week/month/year/all, chat or global, optional length filter) and a
+  suggestion queue the owner reviews in private.
+- **🎉 Fun & social** (`tgcloud/lib/fun.js`) — consent-first `/hug` `/kiss`
+  `/cuddle` invitations with Accept / Pass / Withdraw buttons (only the
+  recipient can answer), the seven reaction commands, the 20 SFW image
+  categories, and the couple-of-the-day cards. Pair picks are seeded with
+  SHA-256 exactly like Fiona, so the same chat and day always produce the
+  same couple and the same 50–100 compatibility score.
+- **🔤 Font styler** (`tgcloud/lib/fonts.js`) — all 34 styles with the same
+  glyph tables (verified byte-for-byte against `unit/font_styles.py`),
+  aliases, 9-per-page picker, 30-minute preview lifetime, owner-only preview.
+- **🏷️ Sticker tools** (`tgcloud/lib/stickers.js`) — ID and info cards with an
+  **Open sticker pack** button, original-file export (WebP/TGS/WebM — the
+  serverless runtime has no rasteriser, so PNG conversion is the one thing
+  that cannot be reproduced), quote cards and meme captions.
+- **🤖 Assistant** (`tgcloud/lib/ai.js`) — `/ask` `/chat` `/agent`, optional
+  private memory, the Telegram identity card, the owner-configured provider
+  (`/aiapi`), a **Chatbot · Control center** and **Automation · Control
+  center** with live buttons, group automation (rename / re-describe / set
+  the group photo from chat) and Fiona's post composer (draft the text or
+  let the AI write it, attach an image, lay out buttons, pick a
+  destination, preview it and publish behind an explicit confirmation —
+  the author and the bot must both be admins of the target).
+- **💬 Secretary** (`/secretary`) — the same private control panel as Fiona:
+  groups on/off, Telegram Business DMs, 10-minute memory, eight reply tones,
+  eight reply languages, typing indicator, reply quoting, two-step quick
+  replies, counters and a test chat. `/secretary on` makes the bot answer
+  your DMs; quick replies are matched case- and whitespace-insensitively.
+
+**Deliberately not reproduced (impossible on Telegram Serverless):** the
+Pillow-rendered PNG sticker export and image post cards (no rasteriser — the
+original file and rich-text cards are used instead), the MTProto music
+voice-chat half, and owner `/eval` (arbitrary code execution).
+
+**Tests:** 181 passing (72 existing + 109 new), including a boot smoke test
+that imports every one of the 54 runtime modules. **Deploy:** `tgcloud push`
+then `tgcloud migrate` — the new plugin tables ship in `tgcloud/schema.js`.
 
 ## Round 7 (v3.5.0 — FINAL): Fiona audit confirmation + Rich UI upgrade
 

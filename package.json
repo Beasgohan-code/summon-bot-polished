@@ -1,8 +1,8 @@
 {
   "name": "summon-bot",
-  "version": "3.5.0",
+  "version": "3.7.0",
   "private": true,
-  "description": "Summon Bot \u2014 waifu collector running entirely on Telegram's official Serverless (tgcloud). No servers, no polling.",
+  "description": "Summon Bot — waifu collector running entirely on Telegram's official Serverless (tgcloud). No servers, no polling.",
   "type": "module",
   "scripts": {
     "deploy": "tgcloud push",
@@ -10,7 +10,8 @@
     "status": "tgcloud status",
     "diff": "tgcloud diff",
     "webhook": "tgcloud webhook sync",
-    "test": "vitest run",
+    "test": "NODE_OPTIONS=--experimental-sqlite vitest run",
+    "test:unit": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {},

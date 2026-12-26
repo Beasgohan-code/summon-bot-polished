@@ -1,9 +1,9 @@
 // Rich panel builders, part 2 — collection, market, auctions, gear, inventory,
-// catalogue search, shop and the command index. Same eyebrow + heading + table
-// rhythm as the panels in ui.js; kept in their own module so each file stays
-// small and easy to read.
+// catalogue search, shop and the command index. Same heading + table rhythm as
+// the panels in ui.js; kept in their own module so each file stays small and
+// easy to read.
 import {
-  bulletList, cardHeading, eyebrow, mdEscape, quote, section, sparkBar, statTable,
+  bulletList, cardHeading, mdEscape, quote, section, sparkBar, statTable,
   table as richTable,
 } from './rich.js';
 import { formatCoins, formatDuration } from './game.js';
@@ -13,7 +13,6 @@ const mde = mdEscape;
 /** /collection — album grouped by series, with per-series progress. */
 export function collectionRich({ ownerName, totalCopies, entries, page, pages, filter, seriesProgress }) {
   const lines = [
-    eyebrow('your album'),
     cardHeading(`${mde(ownerName || 'Collector')}'s Collection`, '🎴'),
     statTable([
       ['🃏 Total cards', totalCopies],
@@ -30,7 +29,7 @@ export function collectionRich({ ownerName, totalCopies, entries, page, pages, f
     lines.push('', section('Series progress', '🗂️'));
     lines.push(richTable(
       ['Series', 'Progress'],
-      seriesProgress.map((s) => [mde(s.series), sparkBar(s.owned, s.total, 8)]),
+      seriesProgress.map((s) => [mde(s.series), `${sparkBar(s.owned, s.total, 8)} ${s.owned}/${s.total}`]),
     ));
   }
   lines.push('', section('Cards on this page', '🎴'));
@@ -43,7 +42,7 @@ export function collectionRich({ ownerName, totalCopies, entries, page, pages, f
 
 /** /marketlist — player listings. */
 export function marketRich(listings) {
-  const lines = [eyebrow('trading floor'), cardHeading('Player market', '🏷️')];
+  const lines = [cardHeading('Player market', '🏷️')];
   if (!listings.length) {
     lines.push(quote('No listings right now. List one with `/sellcard <card id> <price>`.'));
     return lines.join('\n');
@@ -62,29 +61,28 @@ export function marketRich(listings) {
 }
 
 /** /auction — live auctions. */
+/**
+ * Fiona's "Live auctions" card: one quote with an entry per auction and
+ * her closing line.
+ */
 export function auctionsRich(auctions) {
-  const lines = [eyebrow('live auctions'), cardHeading('Auctions', '🔨')];
+  const lines = [cardHeading('Live auctions', '🏺')];
   if (!auctions.length) {
-    lines.push(quote('No live auctions. Start one with `/auction <card id> <start price>`.'));
+    lines.push('📭 No live auctions right now. List one with `/auction <card id> <start price>`.');
     return lines.join('\n');
   }
-  lines.push(richTable(
-    ['#', 'Character', 'Top bid', 'Ends in'],
-    auctions.map((a) => [
-      `#${a.id}`,
-      `${a.art} ${mde(a.name)}`,
-      a.currentBid > 0 ? `${formatCoins(a.currentBid)}🪙` : `starts ${formatCoins(a.startPrice)}🪙`,
-      formatDuration(a.left),
-    ]),
+  const entries = auctions.map((a) => (
+    `${a.leading ? '👑' : '🔨'} \`#${a.id}\` · **${mde(a.name)}**\n`
+    + `   Bid \`${formatCoins(a.currentBid)}\` 🪙 · ⏳ ${formatDuration(a.left)}`
   ));
-  lines.push('', quote('Bids are escrowed · late bids extend the auction by 2 minutes.'));
+  lines.push('> ' + entries.join('\n> \n'));
+  lines.push('', 'Tap a button to open an auction, or bid with `/bid <auction id> <amount>`.');
   return lines.join('\n');
 }
 
 /** /market — gear shop. */
 export function gearRich({ items, premium }) {
   const lines = [
-    eyebrow('gear shop'),
     cardHeading('Market', '🛍️'),
     quote(premium ? '👑 Premium: **all items free** · expire in 24h' : 'Items expire 24h after purchase. Premium members pay nothing.'),
     '',
@@ -106,7 +104,7 @@ export function gearRich({ items, premium }) {
 
 /** /inv — gear inventory. */
 export function inventoryRich({ rows, premium }) {
-  const lines = [eyebrow('your gear'), cardHeading('Inventory', '🎒')];
+  const lines = [cardHeading('YOUR INVENTORY', '🎒')];
   if (!rows.length) {
     lines.push(quote('Empty — gear up in `/market`.'));
   } else {
@@ -122,10 +120,9 @@ export function inventoryRich({ rows, premium }) {
 /** /sips — paginated catalogue search. */
 export function sipsRich({ query, results, slice, page, pages, owned, offset }) {
   const lines = [
-    eyebrow('catalogue search'),
     cardHeading('Search', '🔍'),
     quote(`**${results}** match(es) for “${mde(String(query).slice(0, 60))}”`),
-    sparkBar(page + 1, Math.max(1, pages), 10),
+    `${sparkBar(page + 1, Math.max(1, pages), 10)} ${page + 1}/${pages}`,
   ];
   if (!slice.length) {
     lines.push('', quote('No characters match that search.'));
@@ -147,7 +144,6 @@ export function sipsRich({ query, results, slice, page, pages, owned, offset }) 
 /** /shop — rarity storefront. */
 export function shopRich({ balance, premium, rarities }) {
   return [
-    eyebrow('storefront'),
     cardHeading('Shop', '🛍️'),
     statTable([
       ['🪙 Balance', formatCoins(balance)],
@@ -169,7 +165,7 @@ export function shopRich({ balance, premium, rarities }) {
 
 /** /commands — the full command index, grouped. */
 export function commandsRich(groups) {
-  const lines = [eyebrow('command index'), cardHeading('All commands', '📖')];
+  const lines = [cardHeading('All commands', '📖')];
   for (const g of groups) {
     lines.push('', section(g.title, g.emoji));
     lines.push(bulletList(g.items.map(([cmd, desc]) => `\`/${cmd}\` — ${mde(desc)}`)));

@@ -73,7 +73,7 @@ export function card(title, lines) {
   return `**${title}**\n${body}`;
 }
 
-// ---------------------------------------------------------------- Nyxa kit
+// ---------------------------------------------------------------- Summon Bot kit
 // Shared with the Fiona / Waifu web UI: a small, deliberate set of typographic
 // helpers so every panel opens the same way and reads the same way.
 

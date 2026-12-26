@@ -7,8 +7,8 @@
 import { api, fetch } from 'sdk';
 import db, { sql } from 'sdk/db';
 
-const DEFAULT_SYSTEM = 'You are Nyxa, a warm and concise Telegram assistant. Answer directly and keep it short.';
-const RESEARCH_SYSTEM = 'You are Nyxa\'s research agent. You can only read and summarise; you cannot send messages or change anything. Give a sourced, factual answer.';
+const DEFAULT_SYSTEM = 'You are Summon Bot, a warm and concise Telegram assistant. Answer directly and keep it short.';
+const RESEARCH_SYSTEM = 'You are Summon Bot\'s research agent. You can only read and summarise; you cannot send messages or change anything. Give a sourced, factual answer.';
 const MAX_HISTORY = 10;
 const REQUEST_TIMEOUT_MSG = 'The assistant took too long to answer — try again.';
 

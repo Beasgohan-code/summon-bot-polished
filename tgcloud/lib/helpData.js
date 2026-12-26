@@ -41,7 +41,7 @@ export const HELP_MODULES = [
     "label": "Feature Plugins",
     "icon": "SETTINGS",
     "glyph": "⚙️",
-    "text": "The bot owner can control reviewed built-in features without restarting Nyxa:\n\n• `/plugins` — List plugins and see their lifecycle state\n• `/plugins start <name>` / `/plugins stop <name>` — Enable or disable a feature\n• `/plugins reload <name>` / `/plugins info <name>` — Reload or inspect a feature\n• Plugin switches are persisted in MongoDB; only bundled code is eligible for hot start/stop"
+    "text": "The bot owner can control reviewed built-in features without restarting Summon Bot:\n\n• `/plugins` — List plugins and see their lifecycle state\n• `/plugins start <name>` / `/plugins stop <name>` — Enable or disable a feature\n• `/plugins reload <name>` / `/plugins info <name>` — Reload or inspect a feature\n• Plugin switches are persisted in MongoDB; only bundled code is eligible for hot start/stop"
   },
   {
     "key": "font_styler",
@@ -62,14 +62,14 @@ export const HELP_MODULES = [
     "label": "Profile",
     "icon": "USER",
     "glyph": "👤",
-    "text": "View collector stats and rankings:\n\n• `/profile`, `/me`, or `/hstats` — View your visual profile, featured favourite, collection progress, daily streak, and rarity breakdown\n• `/rank` or `/top` — View global top collectors\n• `/achievements` — Track collection, rarity, coin, and referral milestones\n• `/ctop` — Top collectors in the current group\n• `/TopGroups` — Top 10 groups globally\n• `/server` — View Nyxa community totals"
+    "text": "View collector stats and rankings:\n\n• `/profile`, `/me`, or `/hstats` — View your visual profile, featured favourite, collection progress, daily streak, and rarity breakdown\n• `/rank` or `/top` — View global top collectors\n• `/achievements` — Track collection, rarity, coin, and referral milestones\n• `/ctop` — Top collectors in the current group\n• `/TopGroups` — Top 10 groups globally\n• `/server` — View Summon Bot community totals"
   },
   {
     "key": "balance",
     "label": "Economy",
     "icon": "WALLET",
     "glyph": "👛",
-    "text": "Manage your coins and rewards:\n\n• `/balance` or `/bal` — Check your Coins & Stars\n• `/dailygift` or `/daily` — Claim your daily coin reward and build a streak\n• `/streak` — View your current and longest daily reward streak\n• `/spin` — Claim one 24-hour coin spin\n• `/jackpot` — Roll 3 jackpot dice: score 16+ (6-6-4 or better) for a 2,000-coin jackpot, otherwise win 5× your dice score (2 plays per day)\n• `/sets` — Interactive set dashboard with in-progress/completed tabs, pagination, character progress, and a 2,500-coin reward plus permanent badge per completed set\n• `/weekly` — Claim your weekly coin reward\n• `/bio` — Put Nyxa's @username in your Telegram bio, run `/bio`: one-time +8 ⭐ + 20,000 💰\n• `/exchange <stars>` (alias `/exch`) — Convert Stars to coins (1 ⭐ = 1,000 💰, min 100 ⭐)\n• `/pay <amount>` — Send coins to another user (reply or pass ID/@username)\n• `/shop` — Buy characters with coins\n• `/sell <character_id>` — Sell one extra copy while keeping your last copy safe\n• `/sellall` — Preview duplicate-sale value; `/sellall confirm` sells duplicates only\n• `/hclaim` or `/claim` — Claim your daily character (in the claim group set by the owner)"
+    "text": "Manage your coins and rewards:\n\n• `/balance` or `/bal` — Check your Coins & Stars\n• `/dailygift` or `/daily` — Claim your daily coin reward and build a streak\n• `/streak` — View your current and longest daily reward streak\n• `/spin` — Claim one 24-hour coin spin\n• `/jackpot` — Roll 3 jackpot dice: score 16+ (6-6-4 or better) for a 2,000-coin jackpot, otherwise win 5× your dice score (2 plays per day)\n• `/sets` — Interactive set dashboard with in-progress/completed tabs, pagination, character progress, and a 2,500-coin reward plus permanent badge per completed set\n• `/weekly` — Claim your weekly coin reward\n• `/bio` — Put Summon Bot's @username in your Telegram bio, run `/bio`: one-time +8 ⭐ + 20,000 💰\n• `/exchange <stars>` (alias `/exch`) — Convert Stars to coins (1 ⭐ = 1,000 💰, min 100 ⭐)\n• `/pay <amount>` — Send coins to another user (reply or pass ID/@username)\n• `/shop` — Buy characters with coins\n• `/sell <character_id>` — Sell one extra copy while keeping your last copy safe\n• `/sellall` — Preview duplicate-sale value; `/sellall confirm` sells duplicates only\n• `/hclaim` or `/claim` — Claim your daily character (in the claim group set by the owner)"
   },
   {
     "key": "store",

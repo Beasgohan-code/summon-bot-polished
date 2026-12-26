@@ -176,7 +176,7 @@ export function isRichCard(text) {
 export async function say(chatId, text, replyMarkup) {
   // Panels built with lib/rich.js are markdown cards; classic HTML panels
   // carry panel markup. Both go out as rich messages so every command
-  // surface shares the Nyxa card look; one-line replies stay plain text.
+  // surface shares the Summon Bot card look; one-line replies stay plain text.
   const raw = String(text ?? '');
   if (isHtmlPanel(raw)) return sendRich(chatId, htmlToRich(raw), replyMarkup);
   if (isRichCard(raw)) return sendRich(chatId, raw, replyMarkup);

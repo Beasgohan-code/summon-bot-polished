@@ -105,7 +105,7 @@ export const STICKER_USAGE = `#### 🏷️ Sticker tools
 <b>/mmf top;bottom [-back color]</b> — caption a photo or static sticker</blockquote>
 <i>Reply to a sticker (or photo) with the command. The serverless runtime has no rasteriser, so exports keep their original WebP/WebM container and quotes are rich-text cards.</i>`;
 
-export const AI_USAGE = `#### 🤖 Nyxa assistant
+export const AI_USAGE = `#### 🤖 Summon Bot assistant
 <blockquote><b>/ask &lt;question&gt;</b> · <b>/chat</b> — one-shot answer (groups need <code>/chatbot on</code>)
 <b>/agent &lt;question&gt;</b> — read-only research mode
 <b>/tginfo</b> — show the Telegram identity fields a bot can see
@@ -817,20 +817,20 @@ async function aiAskCommand(message, user, chat, args, mode) {
     return;
   }
   if (!(await aiConfigured())) {
-    await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>The assistant is not configured yet. The owner sets it with <code>/aiapi</code>.</blockquote>');
+    await say(chatId, '#### 🤖 Summon Bot assistant\n<blockquote>The assistant is not configured yet. The owner sets it with <code>/aiapi</code>.</blockquote>');
     return;
   }
   const history = (await memoryEnabled(user.id)) ? await memorySnapshot(user.id) : [];
   const result = mode === 'agent' ? await researchAsk(prompt, history) : await askAI({ prompt, history });
   if (!result.ok) {
-    await say(chatId, `#### ⚠️ Nyxa assistant\n<blockquote>${esc(result.error)}</blockquote>`);
+    await say(chatId, `#### ⚠️ Summon Bot assistant\n<blockquote>${esc(result.error)}</blockquote>`);
     return;
   }
   if (await memoryEnabled(user.id)) {
     await memoryAppend(user.id, { role: 'user', content: prompt }).catch(() => undefined);
     await memoryAppend(user.id, { role: 'assistant', content: result.answer }).catch(() => undefined);
   }
-  await say(chatId, `#### 🤖 Nyxa assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
+  await say(chatId, `#### 🤖 Summon Bot assistant\n<blockquote>${esc(result.answer)}</blockquote>`);
 }
 
 async function aiMemoryCommand(chatId, user, args) {
@@ -858,12 +858,12 @@ async function aiMemoryCommand(chatId, user, args) {
 async function aiGroupToggle(message, user, chat, args) {
   const chatId = chat.id;
   if (!isGroupChat(chat)) {
-    await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote><code>/chatbot</code> toggles assistant replies in a group.</blockquote>');
+    await say(chatId, '#### 🤖 Summon Bot assistant\n<blockquote><code>/chatbot</code> toggles assistant replies in a group.</blockquote>');
     return;
   }
   const action = String(args ?? '').trim().split(/\s+/)[0].toLowerCase() || 'status';
   if (!['on', 'off', 'status'].includes(action)) {
-    await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>Use <code>/chatbot on</code>, <code>/chatbot off</code>, or <code>/chatbot status</code>.</blockquote>');
+    await say(chatId, '#### 🤖 Summon Bot assistant\n<blockquote>Use <code>/chatbot on</code>, <code>/chatbot off</code>, or <code>/chatbot status</code>.</blockquote>');
     return;
   }
   if (action === 'on' || action === 'off') {
@@ -1486,7 +1486,7 @@ export async function handleGroupChatbot(message, user, chat) {
     await say(chatId, `#### ⚠️ Chatbot\n<blockquote>${esc(result.error)}</blockquote>`).catch(() => undefined);
     return true;
   }
-  await say(chatId, `#### 🤖 Nyxa\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
+  await say(chatId, `#### 🤖 Summon Bot\n<blockquote>${esc(result.answer)}</blockquote>`).catch(() => undefined);
   return true;
 }
 
@@ -1673,7 +1673,7 @@ async function secretaryCommand(message, user, chat, args) {
       await setBusinessMemoryEnabled(user.id, false);
     }
     const on = await businessSecretaryEnabled(user.id);
-    await say(chatId, `#### 🤖 Personal DM secretary\n<blockquote><b>Personal DM opt-in</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nThe bot owner must enable <b>Secretary Mode</b> in BotFather. Then connect Nyxa in <b>Telegram Settings → Telegram Business → Chatbots</b> (or <b>Chat Automation</b>), select the chats you want, and allow replies. Telegram Business availability depends on your account. This panel does not verify the connection.\n\nWhen enabled, selected incoming text messages are sent to your configured AI provider. Nyxa automatically replies without an AI label. Optional short-term memory is controlled by <code>/secretary business memory on|off|clear|status</code>. Only recent text messages are handled; replies are rate-limited per chat. To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.</blockquote>`);
+    await say(chatId, `#### 🤖 Personal DM secretary\n<blockquote><b>Personal DM opt-in</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nThe bot owner must enable <b>Secretary Mode</b> in BotFather. Then connect Summon Bot in <b>Telegram Settings → Telegram Business → Chatbots</b> (or <b>Chat Automation</b>), select the chats you want, and allow replies. Telegram Business availability depends on your account. This panel does not verify the connection.\n\nWhen enabled, selected incoming text messages are sent to your configured AI provider. Summon Bot automatically replies without an AI label. Optional short-term memory is controlled by <code>/secretary business memory on|off|clear|status</code>. Only recent text messages are handled; replies are rate-limited per chat. To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.</blockquote>`);
     return;
   }
 
@@ -1719,7 +1719,7 @@ async function secretaryCommand(message, user, chat, args) {
   }
   const on = await secretaryEnabled(user.id);
   const memory = await memoryEnabled(user.id);
-  await say(chatId, `#### 🤖 Your secretary\n<blockquote><b>Your secretary</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nWhen on, Nyxa may automatically answer text replies to you or text @mentions of you in groups with <code>/chatbot on</code>. People can also use <code>/secretary ask @username message</code> in my private chat.\n\nReplies are clearly labeled as AI, sent from my bot account, and are not your words. For personal DM auto-replies, see <code>/secretary business</code>; that feature needs a separate Telegram Business connection and opt-in.\n\n<b>Memory</b> · <b>${memory ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/aimemory on|off|clear</code> controls the private conversation memory.</blockquote>`);
+  await say(chatId, `#### 🤖 Your secretary\n<blockquote><b>Your secretary</b> · <b>${on ? 'ON' : 'OFF'}</b>\n\nWhen on, Summon Bot may automatically answer text replies to you or text @mentions of you in groups with <code>/chatbot on</code>. People can also use <code>/secretary ask @username message</code> in my private chat.\n\nReplies are clearly labeled as AI, sent from my bot account, and are not your words. For personal DM auto-replies, see <code>/secretary business</code>; that feature needs a separate Telegram Business connection and opt-in.\n\n<b>Memory</b> · <b>${memory ? 'on' : 'off'}</b> · Model: <code>${esc(await aiModel() || 'default')}</code>\n<code>/aimemory on|off|clear</code> controls the private conversation memory.</blockquote>`);
 }
 
 
@@ -1923,12 +1923,12 @@ export async function handleWaifuCommand(name, args, message, user, _group) {
   }
 
   if (name === 'tginfo') {
-    if (!(await pluginEnabled('ai'))) { await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('ai'))) { await say(chatId, '#### 🤖 Summon Bot assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     await tginfoCommand(message, chatId, args);
     return true;
   }
   if (name === 'ask' || name === 'chat' || name === 'agent') {
-    if (!(await pluginEnabled('ai'))) { await say(chatId, '#### 🤖 Nyxa assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
+    if (!(await pluginEnabled('ai'))) { await say(chatId, '#### 🤖 Summon Bot assistant\n<blockquote>This plugin is switched off.</blockquote>'); return true; }
     await aiAskCommand(message, user, chat, args, name);
     return true;
   }
@@ -2093,7 +2093,7 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
       await toast(callback, `Replies held: ${stats.replies} · quick replies: ${stats.quickReplies}.`, true);
       return true;
     } else if (action === 'premium') {
-      await toast(callback, 'Use /pinfo to view your tier or /buypremium for Nyxa Premium. Secretary controls do not require a separate plan.', true);
+      await toast(callback, 'Use /pinfo to view your tier or /buypremium for Summon Bot Premium. Secretary controls do not require a separate plan.', true);
       return true;
     } else if (action === 'pack') {
       await saveSecretarySession(user.id, { ...session, version: session.version + 1, pending: 'pack' });

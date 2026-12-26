@@ -179,7 +179,7 @@ describe("rich panel builders", () => {
   });
 });
 
-describe("Nyxa typographic kit", () => {
+describe("Summon Bot typographic kit", () => {
   it("sansBold maps ASCII to mathematical sans-serif bold", async () => {
     const { sansBold } = await import("../tgcloud/lib/rich.js");
     expect(sansBold("Aa1")).toBe("\u{1D5D4}\u{1D5EE}\u{1D7ED}");

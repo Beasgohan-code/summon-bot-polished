@@ -1215,6 +1215,53 @@ export function editCollectorPowersRich(name, powers) {
     quote([`**Target:** ${mdEscape(name)}`, ...rows].join('\n'))].join('\n');
 }
 
+/** Upload wizard step card (1/3 name, 2/3 series, 3/3 rarity). */
+export function uploadStepRich(step, text) {
+  return [cardHeading(`Upload wizard · ${step}/3`, '🎴'), quote(text)].join('\n');
+}
+
+export function uploadCancelKeyboard() {
+  return { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'up:x' }]] };
+}
+
+/** Fiona's "Review character details" card before the character is saved. */
+export function uploadReviewRich({ name, series, rarity }) {
+  return [cardHeading('Review character details', '🔎'),
+    quote([`🎴 **${mdEscape(name)}**`, `📚 **Series:** ${mdEscape(series)}`, `✨ **Rarity:** ${mdEscape(rarity)}`,
+      '', 'Confirm to add it, or cancel.'].join('\n'))].join('\n');
+}
+
+export function uploadDoneRich({ id, name, series, rarity }) {
+  return [cardHeading('Character added', '✅'),
+    quote(`🎴 **${mdEscape(name)}** · ${mdEscape(series || '—')} · ${mdEscape(rarity)} (id \`${id}\`)`)].join('\n');
+}
+
+export function uploadCancelledRich() {
+  return [cardHeading('Upload cancelled', 'ℹ️'), quote('No media was downloaded or published.')].join('\n');
+}
+
+export function uploadFailedRich(message) {
+  return [cardHeading('Upload failed', '⚠️'), quote(mdEscape(message))].join('\n');
+}
+
+/** Inline toggles for one sudo's powers (/sudopowers). */
+export function sudoPowersKeyboard(userId, powers) {
+  const flag = (key, label) => ({ text: `${powers[key] ? '✅' : '⬜'} ${label}`, callback_data: `spw:${userId}:${key}` });
+  return { inline_keyboard: [
+    [flag('moderate', 'Moderate'), flag('spawn', 'Spawn')],
+    [flag('chars', 'Characters'), flag('economy', 'Economy')],
+    [{ text: '✔ Done', callback_data: 'spw:done' }],
+  ] };
+}
+
+export function sudoClosedRich() {
+  return [cardHeading('Sudo controls closed', 'ℹ️'), quote('No pending change remains.')].join('\n');
+}
+
+export function staffChangeFailedRich() {
+  return [cardHeading('Staff change failed', '❌'), quote('No success was reported. Nothing was saved.')].join('\n');
+}
+
 /** Fiona's Done card after an owner grant. */
 export function premiumGrantDoneRich({ tierLabel, name, until }) {
   return [cardHeading('Done', '✅'),

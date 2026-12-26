@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { grantStepRich, premiumGrantDoneRich } from './ui.js';
+import { grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
@@ -279,7 +279,39 @@ async function processFsm(message, user, chatId) {
   const clear = () => store.deleteState(user.id, chatId);
 
   // Pending update/bulk/grant states wait for a button tap; let text pass through.
-  if (state.action.startsWith('upd:pending:') || state.action === 'bulk:pending' || state.action === 'gp:tier') return false;
+  if (state.action.startsWith('upd:pending:') || state.action === 'bulk:pending' || state.action === 'gp:tier' || state.action === 'up:review') return false;
+
+  if (state.action.startsWith('up:')) {
+    const step = state.action.slice('up:'.length);
+    const draft = JSON.parse(state.data || '{}');
+    const value = text.trim();
+    const keep = (action) => store.setState({ userId: user.id, chatId, action, data: JSON.stringify(draft), expiresAt: now() + 300 });
+    if (step === 'name') {
+      if (!value) { await say(chatId, 'Send a name for the character.'); return true; }
+      if (await store.getCharacterByKey(normalizeName(value))) { await say(chatId, '❌ A character with that name already exists.'); return true; }
+      draft.name = value;
+      await keep('up:series');
+      await sendRich(chatId, uploadStepRich(2, 'Send the series, or `-` to leave it blank.'), uploadCancelKeyboard());
+      return true;
+    }
+    if (step === 'series') {
+      draft.series = value === '-' ? '' : value;
+      await keep('up:rarity');
+      await sendRich(chatId, uploadStepRich(3, 'Send the rarity: a number from 1 to 18, or a rarity name.'), uploadCancelKeyboard());
+      return true;
+    }
+    if (step === 'rarity') {
+      const key = parseRarityInput(value);
+      if (!key) { await say(chatId, '❌ Invalid rarity — use 1–18 or a rarity name.'); return true; }
+      draft.rarity = key;
+      await keep('up:review');
+      await sendRich(chatId, uploadReviewRich({ name: draft.name, series: draft.series || '—', rarity: rarityLabel(key) }), {
+        inline_keyboard: [[{ text: '✅ Add character', callback_data: 'up:ok', style: 'success' }, { text: '✖ Cancel', callback_data: 'up:x' }]],
+      });
+      return true;
+    }
+    return false;
+  }
 
   if (state.action === 'gp:target') {
     await clear();
@@ -1920,6 +1952,16 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const photoFileId = reply?.photo?.at(-1)?.file_id;
       let spec = args;
       if (!spec && reply?.caption) spec = reply.caption.replace(/^\/addchar\s*/, '');
+      if (photoFileId && !spec.includes('|')) {
+        // Fiona's upload wizard: a photo reply starts name, series, rarity, then review.
+        const name = spec.trim();
+        const draft = JSON.stringify({ photo: photoFileId, name });
+        if (name && (await store.getCharacterByKey(normalizeName(name)))) { await say(chatId, '❌ A character with that name already exists.'); return; }
+        const action = name ? 'up:series' : 'up:name';
+        await store.setState({ userId: from.id, chatId, action, data: draft, expiresAt: now() + 300 });
+        await sendRich(chatId, uploadStepRich(name ? 2 : 1, name ? 'Send the series, or `-` to leave it blank.' : 'Send the character name.'), uploadCancelKeyboard());
+        return;
+      }
       const parts = spec.split('|').map((x) => x.trim());
       let photo = photoFileId ?? null;
       if (parts[0]?.startsWith('http')) photo = parts.shift() ?? null;
@@ -2158,6 +2200,15 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       if (isPriv) return;
       const g = await ensureGroup(store, chatId, chat.title ?? '');
       await say(chatId, `✅ Group registered: <b>${esc(g.title || 'group')}</b>\nSpawns every ${g.spawnEvery} messages. Tune with <code>/setspawn</code> and <code>/changetime</code>.`);
+      return;
+    }
+    case 'sudopowers': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const target = await resolveTarget(message, args);
+      if (!target) { await say(chatId, 'Usage: <code>/sudopowers &lt;@user|id&gt;</code>'); return; }
+      const sudo = await store.getSudo(target.id);
+      if (!sudo) { await say(chatId, 'ℹ️ Not a sudo user yet — add them with /addsudo first.'); return; }
+      await sendRich(chatId, editCollectorPowersRich(target.firstName || String(target.id), sudo), sudoPowersKeyboard(target.id, sudo));
       return;
     }
     case 'sudolist': case 'waifusudolist': {

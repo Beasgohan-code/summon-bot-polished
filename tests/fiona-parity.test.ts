@@ -245,3 +245,23 @@ describe("owner premium grant wizard", () => {
     expect(Object.keys(s.GRANT_DURATIONS)).toEqual(["12h", "1d", "7d", "30d"]);
   });
 });
+
+describe("upload wizard and staff power cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.uploadStepRich(1, "x")).toContain("#### 🎴 Upload wizard · 1/3");
+    expect(m.uploadStepRich(3, "x")).toContain("Upload wizard · 3/3");
+    expect(m.uploadReviewRich({ name: "A", series: "B", rarity: "Rare" })).toContain("#### 🔎 Review character details");
+    expect(m.uploadCancelledRich()).toContain("No media was downloaded or published.");
+    expect(m.uploadFailedRich("x")).toContain("#### ⚠️ Upload failed");
+    expect(m.sudoClosedRich()).toContain("#### ℹ️ Sudo controls closed");
+    expect(m.staffChangeFailedRich()).toContain("#### ❌ Staff change failed");
+    const kb = m.sudoPowersKeyboard(7, { moderate: true, spawn: false, chars: false, economy: false });
+    expect(kb.inline_keyboard[0][0]).toEqual({ text: "✅ Moderate", callback_data: "spw:7:moderate" });
+  });
+
+  it("the router module loads with the new wizards wired in", async () => {
+    const router = await import("../tgcloud/lib/router.js");
+    expect(router).toBeTruthy();
+  });
+});

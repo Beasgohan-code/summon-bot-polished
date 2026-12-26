@@ -2,7 +2,7 @@
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
-import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, premiumActive } from './game.js';
+import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
 import { GRANT_DURATIONS, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
@@ -19,7 +19,7 @@ import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInve
 import { getBotUsername, hasPerm, audit } from './core.js';
 import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
-import { grantStepRich, grantCancelledRich } from './ui.js';
+import { grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
   handleWordseekCallback, handleWordseekReviewCallback,
@@ -546,6 +546,49 @@ export async function handleCallback(callback, ctx) {
         ? 'Already claimed — thanks for repping Summon Bot!'
         : 'Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.'}`,
         backKeyboard('nav:wallet'));
+      return;
+    }
+    if (data === 'up:x') {
+      if (!user) return;
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, uploadCancelledRich(), undefined);
+      return;
+    }
+    if (data === 'up:ok') {
+      if (!user) return;
+      if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
+      const state = await store.getState(user.id, chatId);
+      if (state?.action !== 'up:review' || state.expiresAt <= now()) { await toast(callback, 'This upload expired. Run /addchar again.', true); return; }
+      const draft = JSON.parse(state.data);
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      if (await store.getCharacterByKey(normalizeName(draft.name))) { await showPanel(callback, chatId, uploadFailedRich('A character with that name already exists.'), undefined); return; }
+      try {
+        const character = await store.addCharacter({ name: draft.name, nameKey: normalizeName(draft.name), series: draft.series ?? '', rarity: draft.rarity, photo: draft.photo, catchCount: 0, art: '✨' });
+        await audit('Character added', `${character.name} · ${character.rarity} · by ${user.id}`);
+        await showPanel(callback, chatId, uploadDoneRich({ id: character.id, name: character.name, series: character.series, rarity: rarityLabel(character.rarity) }), undefined);
+      } catch {
+        await showPanel(callback, chatId, uploadFailedRich('Could not save the character. Try again shortly.'), undefined);
+      }
+      return;
+    }
+    if (data.startsWith('spw:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      if (data === 'spw:done') { await showPanel(callback, chatId, sudoClosedRich(), undefined); return; }
+      const [, idRaw, key] = data.split(':');
+      const targetId = Number(idRaw);
+      if (!['moderate', 'spawn', 'chars', 'economy'].includes(key) || !Number.isInteger(targetId)) { await toast(callback, 'Unknown power.', true); return; }
+      const sudo = await store.getSudo(targetId);
+      if (!sudo) { await showPanel(callback, chatId, staffChangeFailedRich(), undefined); return; }
+      try {
+        const next = { ...sudo, [key]: !sudo[key] };
+        await store.putSudo(next);
+        await audit('Sudo powers', `${targetId} ${key} -> ${next[key]} by ${user.id}`);
+        const target = await store.getUser(targetId);
+        await showPanel(callback, chatId, editCollectorPowersRich(target?.firstName || String(targetId), next), sudoPowersKeyboard(targetId, next));
+      } catch {
+        await showPanel(callback, chatId, staffChangeFailedRich(), undefined);
+      }
       return;
     }
     if (data.startsWith('gp:')) {

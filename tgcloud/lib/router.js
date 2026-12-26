@@ -10,6 +10,8 @@ import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
 import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivateCaption, startGroupCaption, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
+import { requireCharacterMediaUrl, hostsForKind, hostKeys } from './hosts.js';
+import { uploadHostPromptHtml, uploadHostKeyboard } from './ui.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
@@ -126,6 +128,16 @@ export const BOT_COMMANDS = [
 ];
 
 // ------------------------------------------------------------------ helpers
+/** The uploadable media in a message: a photo, GIF/animation, or video. */
+function mediaFromMessage(msg) {
+  if (!msg) return null;
+  if (msg.photo?.length) return { fileId: msg.photo.at(-1).file_id, kind: 'photo' };
+  if (msg.animation) return { fileId: msg.animation.file_id, kind: 'animation' };
+  if (msg.video) return { fileId: msg.video.file_id, kind: 'video' };
+  if (msg.document && String(msg.document.mime_type ?? '').startsWith('video/')) return { fileId: msg.document.file_id, kind: 'video' };
+  return null;
+}
+
 async function celebrate(result, guesser, chatId, spawnMessageId, guessMessageId, reactionText = 'Unknown time') {
   const { character } = result;
   if (guessMessageId) await react(chatId, guessMessageId, '❤️');
@@ -359,6 +371,7 @@ async function processFsm(message, user, chatId) {
       await sendRich(chatId, uploadStepRich(3, 'Send the rarity: a number from 1 to 18, or a rarity name.'), uploadCancelKeyboard());
       return true;
     }
+    if (step === 'host') { await say(chatId, 'Pick a host with the buttons above, or cancel with /cancel.'); return true; }
     if (step === 'rarity') {
       const key = parseRarityInput(value);
       if (!key) { await say(chatId, '❌ Invalid rarity — use 1–18 or a rarity name.'); return true; }
@@ -1290,12 +1303,15 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         await audit('Admin /add', `${kind} ${amount} -> ${target.id} by ${from.id}`);
         return;
       }
-      // character form: /add <name> <series...> <rarity> <image-url>
+      // character form: /add <name> <series...> <rarity> <direct host link>
       if (!(await requirePerm(chatId, from.id, 'chars', 'Only character admins can add characters.'))) return;
-      const url = parts[parts.length - 1] ?? '';
+      const rawUrl = parts[parts.length - 1] ?? '';
       const rarityToken = parts[parts.length - 2] ?? '';
       const rarity = /^\d+$/.test(rarityToken) ? RARITIES[Number(rarityToken) - 1] : rarityFromText(rarityToken);
-      if (parts.length < 4 || !/^https?:\/\//.test(url) || !rarity) { await say(chatId, usage); return; }
+      if (parts.length < 4 || !/^https?:\/\//.test(rawUrl) || !rarity) { await say(chatId, usage); return; }
+      let media;
+      try { media = requireCharacterMediaUrl(rawUrl); } catch (err) { await say(chatId, `❌ ${esc(err.message)}`); return; }
+      const url = media.url;
       const charName = parts[0];
       const series = parts.slice(1, -2).join(' ') || 'Summon Originals';
       const nameKey = normalizeName(charName);
@@ -2036,22 +2052,26 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'addchar': case 'gupload': case 'upload': case 'u': {
       if (!(await requirePerm(chatId, from.id, 'chars', 'Only character admins (owner / sudo+chars) can add characters.'))) return;
       const reply = message.reply_to_message;
-      const photoFileId = reply?.photo?.at(-1)?.file_id;
+      const media = mediaFromMessage(reply);
+      const photoFileId = media?.kind === 'photo' ? media.fileId : null;
       let spec = args;
       if (!spec && reply?.caption) spec = reply.caption.replace(/^\/addchar\s*/, '');
-      if (photoFileId && !spec.includes('|')) {
-        // Fiona's upload wizard: a photo reply starts name, series, rarity, then review.
+      if (media && !spec.includes('|')) {
+        // Fiona's upload wizard: a media reply picks a host, then name, series, rarity, review.
         const name = spec.trim();
-        const draft = JSON.stringify({ photo: photoFileId, name });
         if (name && (await store.getCharacterByKey(normalizeName(name)))) { await say(chatId, '❌ A character with that name already exists.'); return; }
-        const action = name ? 'up:series' : 'up:name';
-        await store.setState({ userId: from.id, chatId, action, data: draft, expiresAt: now() + 300 });
-        await sendRich(chatId, uploadStepRich(name ? 2 : 1, name ? 'Send the series, or `-` to leave it blank.' : 'Send the character name.'), uploadCancelKeyboard());
+        const draft = { photo: media.fileId, source: media.fileId, mediaKind: media.kind, host: 'telegram', name };
+        // Every media reply asks where it lives: videos and GIFs can only go to a host.
+        const offers = hostsForKind(media.kind, await hostKeys(store));
+        await store.setState({ userId: from.id, chatId, action: 'up:host', data: JSON.stringify(draft), expiresAt: now() + 300 });
+        await say(chatId, uploadHostPromptHtml(media.kind), uploadHostKeyboard(offers));
         return;
       }
       const parts = spec.split('|').map((x) => x.trim());
       let photo = photoFileId ?? null;
-      if (parts[0]?.startsWith('http')) photo = parts.shift() ?? null;
+      if (parts[0]?.startsWith('http')) {
+        try { photo = requireCharacterMediaUrl(parts.shift()).url; } catch (err) { await say(chatId, `❌ ${esc(err.message)}`); return; }
+      }
       const [charName, series = '', rarityText = 'common', alias] = parts;
       if (!photo || !charName) {
         await say(chatId, 'Usage: reply to a <b>photo</b> with\n<code>/addchar Name | Series | Rarity | alias</code>\nRarities: common, rare, special, legendary, mythic, valentine, summer, halloween, christmas, celestial, limited.\n(Or first field = image URL.)');

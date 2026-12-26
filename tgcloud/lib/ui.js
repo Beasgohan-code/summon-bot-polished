@@ -1390,6 +1390,20 @@ export function editCollectorPowersRich(name, powers) {
 }
 
 /** Upload wizard step card (1/3 name, 2/3 series, 3/3 rarity). */
+/** Host question asked after a media reply to /gupload (HTML). */
+export function uploadHostPromptHtml(kind) {
+  const what = kind === 'photo' ? 'image' : kind === 'animation' ? 'GIF' : 'video';
+  return `<blockquote><b>📤 Where should this ${what} be hosted?</b></blockquote>\nTelegram keeps the file as it is. A host returns a permanent link instead.`;
+}
+
+/** One button per host this owner can use, plus cancel. */
+export function uploadHostKeyboard(hosts) {
+  const labels = { telegram: 'Telegram', imgbb: 'ImgBB', catbox: 'Catbox', endtrz: 'Endtrz' };
+  const rows = hosts.map((h) => [{ text: labels[h] ?? h, callback_data: `up:host:${h}`, style: 'primary' }]);
+  rows.push([{ text: '✖ Cancel', callback_data: 'up:x' }]);
+  return { inline_keyboard: rows };
+}
+
 export function uploadStepRich(step, text) {
   return [cardHeading(`Upload wizard · ${step}/3`, '🎴'), quote(text)].join('\n');
 }

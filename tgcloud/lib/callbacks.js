@@ -4,6 +4,8 @@ import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
 import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { uploadStepRich, uploadCancelKeyboard } from './ui.js';
+import { hostsForKind, hostKeys, uploadToHost } from './hosts.js';
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
   helpRich, homeKeyboard, homeRich, premiumKeyboard, premiumRich, profileRich, questKeyboard,
@@ -597,6 +599,22 @@ export async function handleCallback(callback, ctx) {
       await showPanel(callback, chatId, adjustCancelledRich(), undefined);
       return;
     }
+    if (data.startsWith('up:host:')) {
+      if (!user) return;
+      if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
+      const state = await store.getState(user.id, chatId);
+      if (state?.action !== 'up:host' || state.expiresAt <= now()) { await toast(callback, 'This upload expired. Run /gupload again.', true); return; }
+      const host = data.slice('up:host:'.length);
+      const draft = JSON.parse(state.data);
+      const offers = hostsForKind(draft.mediaKind, await hostKeys(store));
+      if (!offers.includes(host)) { await toast(callback, 'That host is not available for this file.', true); return; }
+      draft.host = host;
+      const action = draft.name ? 'up:series' : 'up:name';
+      await store.setState({ userId: user.id, chatId, action, data: JSON.stringify(draft), expiresAt: now() + 300 });
+      const prompt = draft.name ? 'Send the series, or `-` to leave it blank.' : 'Send the character name.';
+      await showPanel(callback, chatId, uploadStepRich(draft.name ? 2 : 1, prompt), uploadCancelKeyboard());
+      return;
+    }
     if (data === 'up:x') {
       if (!user) return;
       await store.deleteState(user.id, chatId).catch(() => undefined);
@@ -611,8 +629,18 @@ export async function handleCallback(callback, ctx) {
       const draft = JSON.parse(state.data);
       await store.deleteState(user.id, chatId).catch(() => undefined);
       if (await store.getCharacterByKey(normalizeName(draft.name))) { await showPanel(callback, chatId, uploadFailedRich('A character with that name already exists.'), undefined); return; }
+      let photo = draft.photo;
+      if (draft.host && draft.host !== 'telegram') {
+        try {
+          const hosted = await uploadToHost(draft.host, { fileId: draft.source, kind: draft.mediaKind ?? 'photo', store });
+          photo = hosted.url;
+        } catch (err) {
+          await showPanel(callback, chatId, uploadFailedRich(`Could not host the file: ${String(err?.message ?? err).slice(0, 200)}`), undefined);
+          return;
+        }
+      }
       try {
-        const character = await store.addCharacter({ name: draft.name, nameKey: normalizeName(draft.name), series: draft.series ?? '', rarity: draft.rarity, photo: draft.photo, catchCount: 0, art: '✨' });
+        const character = await store.addCharacter({ name: draft.name, nameKey: normalizeName(draft.name), series: draft.series ?? '', rarity: draft.rarity, photo, catchCount: 0, art: '✨' });
         await audit('Character added', `${character.name} · ${character.rarity} · by ${user.id}`);
         await showPanel(callback, chatId, uploadDoneRich({ id: character.id, name: character.name, series: character.series, rarity: rarityLabel(character.rarity) }), undefined);
       } catch {

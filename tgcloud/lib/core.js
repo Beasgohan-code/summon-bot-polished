@@ -8,6 +8,7 @@ import { nowSec } from './game.js';
 import { getLogChannelId, getOwnerId, isOwner } from './config.js';
 import { disableEmoji, emojiOverrides, isEmojiError, stripCustomEmoji } from './emoji.js';
 import { setIcons } from './ui.js';
+import { storedMediaKind } from './hosts.js';
 
 export { store };
 
@@ -276,8 +277,11 @@ export async function toast(callback, text, alert = false) {
 export async function sendCharacterPhoto(chatId, character, caption, replyMarkup) {
   const markup = replyMarkup ? { reply_markup: replyMarkup } : {};
   if (character.photo) {
+    // Hosted or uploaded media keeps its kind: GIFs as animations, videos as videos.
+    const kind = storedMediaKind(character.photo);
+    const send = kind === 'video' ? ['sendVideo', 'video'] : kind === 'animation' ? ['sendAnimation', 'animation'] : ['sendPhoto', 'photo'];
     try {
-      const sent = await api.sendPhoto({ chat_id: chatId, photo: character.photo, caption, ...HTML_OPTS, ...markup });
+      const sent = await api[send[0]]({ chat_id: chatId, [send[1]]: character.photo, caption, ...HTML_OPTS, ...markup });
       return { messageId: sent.message_id };
     } catch (err) {
       if (isEmojiError(err)) disableEmoji();

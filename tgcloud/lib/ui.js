@@ -114,6 +114,45 @@ export function helpKeyboard(topic = 'home', _lang) {
   ] };
 }
 
+/** Fiona's help home (Command Sanctuary). Prefix line lists only the prefix this bot uses. */
+export function helpCaption(botName = 'Summon Bot') {
+  return [
+    `<b>🌸 ${htmlEsc(botName)}</b> ✦ <i>Command Sanctuary</i>`,
+    '',
+    '✨ <b>Welcome to the Command Sanctuary!</b>',
+    '',
+    'Choose any category below to view detailed command usage.',
+    'All commands can be used with prefix: <code>/</code>',
+  ].join('\n');
+}
+
+/** Fiona's wallet card. Energy and reset lines are left out: this bot has no energy system. */
+export function walletCaption({ botName = 'Summon Bot', name, coins, stars }) {
+  return [
+    `<b>🌸 ${htmlEsc(botName)}</b> ✦ <i>Wallet</i>`,
+    ` 👤 ${htmlEsc(name)}`,
+    '',
+    ` 💰 Coins: ${Number(coins).toLocaleString('en-US')}`,
+    ` ⭐ Stars: ${Number(stars).toLocaleString('en-US')}`,
+  ].join('\n');
+}
+
+/** Fiona's daily gift message. */
+export function dailyGiftCaption({ name, amount, total }) {
+  return [
+    `🎁 ${htmlEsc(name)}, you received your daily gift!`,
+    `💰 +${Number(amount).toLocaleString('en-US')} coins (Total: ${Number(total).toLocaleString('en-US')} coins)`,
+  ].join('\n');
+}
+
+/** Fiona's weekly gift message. */
+export function weeklyGiftCaption({ name, amount, total }) {
+  return [
+    `🎉 ${htmlEsc(name)}, you received your weekly gift!`,
+    `💰 +${Number(amount).toLocaleString('en-US')} coins (Total: ${Number(total).toLocaleString('en-US')} coins)`,
+  ].join('\n');
+}
+
 export const HELP_HOME = `<blockquote><b>✨ Summon Bot — Waifu Collector</b></blockquote>
 Chat in a group until a character spawns, then type its exact name to catch it. First correct guess wins the card.
 

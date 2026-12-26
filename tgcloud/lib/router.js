@@ -12,7 +12,7 @@ import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivat
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
-import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
+import { helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, mdEscape, table as mdTable } from './rich.js';
 import {
@@ -773,7 +773,12 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'help': case 'menu': case 'commands': {
       const topicArg = args.trim().toLowerCase().split(/\s+/)[0];
       const topic = ['play', 'trade', 'staff', 'waifu'].includes(topicArg) ? topicArg : 'home';
-      await sendRich(chatId, helpRich(topic), helpKeyboard(topic === 'home' ? 'home' : topic, from?.language_code))
+      if (topic === 'home') {
+        await sendTextSafe(chatId, helpCaption('Summon Bot'), { reply_markup: helpKeyboard('home') })
+          .catch(async () => { await say(chatId, HELP_HOME, helpKeyboard('home', from?.language_code)); });
+        return;
+      }
+      await sendRich(chatId, helpRich(topic), helpKeyboard(topic, from?.language_code))
         .catch(async () => { await say(chatId, HELP_HOME, helpKeyboard('home', from?.language_code)); });
       return;
     }
@@ -790,7 +795,9 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'balance': case 'bal': case 'wallet': {
       const u = needUser();
       const fresh = (await freshUser(u)) ?? u;
-      await sendRich(chatId, walletRich(fresh, now()), walletKeyboard())
+      await sendTextSafe(chatId, walletCaption({
+        name: fresh.firstName || 'collector', coins: fresh.balance, stars: await getStars(store, u.id),
+      }), { reply_markup: walletKeyboard() })
         .catch(async () => { await say(chatId, walletText(fresh, now()), walletKeyboard()); });
       return;
     }
@@ -817,6 +824,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         }
       }
       const freezeNote = result.freezeUsed ? '\n> ❄️ **Streak freeze used!** Your streak was saved.' : '';
+      await sendTextSafe(chatId, dailyGiftCaption({ name: u.firstName || 'collector', amount: result.payout, total: result.balance }));
       await say(chatId, [
         cardHeading('Daily claimed', '📅'),
         `> **+${formatCoins(result.payout)}🪙**`,
@@ -943,6 +951,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const result = await claimWeekly(store, u, now());
       if (result.status === 'ok') {
         const tier = tierOf(u.premiumTier, u.premiumUntil, now());
+        await sendTextSafe(chatId, weeklyGiftCaption({ name: u.firstName || 'collector', amount: result.amount, total: result.balance }));
         await say(chatId, `📅 <b>Weekly payout claimed!</b> +${formatCoins(result.amount)}🪙${tier ? ' (👑 premium boosted)' : ''}\nBalance ${formatCoins(result.balance)} · Come back next week!`, walletKeyboard());
       } else {
         // Days until the next Monday (UTC), never below one.

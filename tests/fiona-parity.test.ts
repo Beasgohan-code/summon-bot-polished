@@ -414,3 +414,32 @@ describe("schema indexes", () => {
     expect(problems).toEqual([]);
   });
 });
+
+describe("help, wallet and gift cards match Fiona's wording", () => {
+  it("help home: Command Sanctuary caption", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.helpCaption("Summon Bot");
+    expect(out.startsWith("<b>🌸 Summon Bot</b> ✦ <i>Command Sanctuary</i>")).toBe(true);
+    expect(out).toContain("✨ <b>Welcome to the Command Sanctuary!</b>");
+    expect(out).toContain("Choose any category below to view detailed command usage.");
+  });
+
+  it("wallet: Coins and Stars lines in Fiona's layout", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.walletCaption({ botName: "Summon Bot", name: "Ann", coins: 12500, stars: 7 });
+    expect(out.split("\n")[0]).toBe("<b>🌸 Summon Bot</b> ✦ <i>Wallet</i>");
+    expect(out).toContain(" 👤 Ann");
+    expect(out).toContain(" 💰 Coins: 12,500");
+    expect(out).toContain(" ⭐ Stars: 7");
+  });
+
+  it("daily and weekly gift messages use Fiona's two lines", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.dailyGiftCaption({ name: "Ann", amount: 500, total: 9000 })).toBe(
+      "🎁 Ann, you received your daily gift!\n💰 +500 coins (Total: 9,000 coins)",
+    );
+    expect(m.weeklyGiftCaption({ name: "Ann", amount: 2000, total: 11000 })).toBe(
+      "🎉 Ann, you received your weekly gift!\n💰 +2,000 coins (Total: 11,000 coins)",
+    );
+  });
+});

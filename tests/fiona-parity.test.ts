@@ -327,3 +327,25 @@ describe("ping health card", () => {
     expect(out).toContain("Online");
   });
 });
+
+describe("staff confirm step", () => {
+  it("add and remove prompts show confirm and cancel buttons with short callback codes", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const add = m.staffChangeKeyboard("sc:add:123456789:msce");
+    const rm = m.staffChangeKeyboard("sc:rm:123456789");
+    expect(add.inline_keyboard[0].map((b) => b.callback_data)).toEqual(["sc:add:123456789:msce", "sc:x"]);
+    expect(rm.inline_keyboard[0][0].callback_data).toBe("sc:rm:123456789");
+    for (const b of [...add.inline_keyboard[0], ...rm.inline_keyboard[0]]) {
+      expect(Buffer.byteLength(b.callback_data, "utf8")).toBeLessThanOrEqual(64);
+    }
+    expect(m.staffChangePromptRich("add", "Ann", ["moderate", "spawn"])).toContain("Add staff?");
+    expect(m.staffChangePromptRich("remove", "Ann")).toContain("Remove staff?");
+  });
+
+  it("cancel shows Fiona's card and changes nothing", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.staffChangeCancelledRich();
+    expect(out).toContain("Staff change cancelled");
+    expect(out).toContain("No sudo records were changed.");
+  });
+});

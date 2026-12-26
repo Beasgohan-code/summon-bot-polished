@@ -1310,6 +1310,33 @@ export function sudoPowersKeyboard(userId, powers) {
   ] };
 }
 
+/** Fiona's confirm card before a staff add or removal is applied. */
+export function staffChangePromptRich(kind, name, flags = []) {
+  const who = mdEscape(name);
+  const detail = kind === 'remove'
+    ? `${who} will lose all sudo powers.`
+    : `${who} will get: ${flags.join(' · ') || 'moderate · spawn'}.`;
+  return [cardHeading(kind === 'remove' ? 'Remove staff?' : 'Add staff?', '🛡️'), quote(detail)].join('\n');
+}
+
+/** Confirm / cancel buttons. Callback codes stay well under Telegram's 64-byte limit. */
+export function staffChangeKeyboard(confirmData) {
+  return { inline_keyboard: [[
+    { text: '✔ Confirm', callback_data: confirmData },
+    { text: '✖ Cancel', callback_data: 'sc:x' },
+  ]] };
+}
+
+export function staffChangeCancelledRich() {
+  return [cardHeading('Staff change cancelled', 'ℹ️'), quote('No sudo records were changed.')].join('\n');
+}
+
+export function staffChangeDoneRich(kind, name, flags = []) {
+  const who = mdEscape(name);
+  const detail = kind === 'remove' ? `${who} is no longer staff.` : `${who} is now staff: ${flags.join(' · ') || 'moderate · spawn'}.`;
+  return [cardHeading('Staff updated', '✅'), quote(detail)].join('\n');
+}
+
 export function sudoClosedRich() {
   return [cardHeading('Sudo controls closed', 'ℹ️'), quote('No pending change remains.')].join('\n');
 }

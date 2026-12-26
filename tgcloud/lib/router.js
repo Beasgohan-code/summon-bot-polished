@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { pingHealthHtml, startPrivateRich, startGroupRich, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
+import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivateRich, startGroupRich, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
@@ -2326,8 +2326,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         return;
       }
       if (removing) {
-        await store.deleteSudo(target.id);
-        await say(chatId, `Sudo removed for ${mention(target)}.`);
+        await sendRich(chatId, staffChangePromptRich('remove', target.firstName || String(target.id)), staffChangeKeyboard(`sc:rm:${target.id}`));
         return;
       }
       const tokens = args.toLowerCase();
@@ -2340,13 +2339,15 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       };
       // Bare /addsudo @user defaults to moderate+spawn flags (Fiona behaviour).
       if (!/moderate|mod|spawn|chars|economy/.test(tokens)) { sudo.moderate = true; sudo.spawn = true; }
-      await store.putSudo(sudo);
       if (name === 'editsudo' || name === 'seditsudo') {
+        await store.putSudo(sudo);
         await sendRich(chatId, editCollectorPowersRich(target.firstName || String(target.id), sudo));
         return;
       }
+      // Adding staff waits for a confirm tap. The code carries the flags as letters: m s c e.
       const flags = [sudo.moderate && 'moderate', sudo.spawn && 'spawn', sudo.chars && 'chars', sudo.economy && 'economy'].filter(Boolean);
-      await say(chatId, `🛡️ Sudo saved for ${mention(target)} (${flags.join(' ') || 'moderate spawn'}).`);
+      const code = `${sudo.moderate ? 'm' : ''}${sudo.spawn ? 's' : ''}${sudo.chars ? 'c' : ''}${sudo.economy ? 'e' : ''}`;
+      await sendRich(chatId, staffChangePromptRich('add', target.firstName || String(target.id), flags), staffChangeKeyboard(`sc:add:${target.id}:${code}`));
       return;
     }
     case 'givemoney': case 'addmoney': case 'rmmoney': case 'takemoney': {

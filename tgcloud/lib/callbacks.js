@@ -11,7 +11,7 @@ import {
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
-import { collectionResetDoneRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
+import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
@@ -610,6 +610,35 @@ export async function handleCallback(callback, ctx) {
         await showPanel(callback, chatId, uploadDoneRich({ id: character.id, name: character.name, series: character.series, rarity: rarityLabel(character.rarity) }), undefined);
       } catch {
         await showPanel(callback, chatId, uploadFailedRich('Could not save the character. Try again shortly.'), undefined);
+      }
+      return;
+    }
+    if (data.startsWith('sc:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      if (data === 'sc:x') { await showPanel(callback, chatId, staffChangeCancelledRich(), undefined); return; }
+      const [, kind, idRaw, code = ''] = data.split(':');
+      const targetId = Number(idRaw);
+      if (!['add', 'rm'].includes(kind) || !Number.isInteger(targetId) || !/^[msce]*$/.test(code)) {
+        await toast(callback, 'Unknown staff change.', true);
+        return;
+      }
+      try {
+        const target = await store.getUser(targetId);
+        const name = target?.firstName || String(targetId);
+        if (kind === 'rm') {
+          await store.deleteSudo(targetId);
+          await audit('Sudo removed', `${targetId} by ${user.id}`);
+          await showPanel(callback, chatId, staffChangeDoneRich('remove', name), undefined);
+          return;
+        }
+        const sudo = { userId: targetId, moderate: code.includes('m'), spawn: code.includes('s'), chars: code.includes('c'), economy: code.includes('e') };
+        await store.putSudo(sudo);
+        await audit('Sudo saved', `${targetId} ${code} by ${user.id}`);
+        const flags = [sudo.moderate && 'moderate', sudo.spawn && 'spawn', sudo.chars && 'chars', sudo.economy && 'economy'].filter(Boolean);
+        await showPanel(callback, chatId, staffChangeDoneRich('add', name, flags), undefined);
+      } catch {
+        await showPanel(callback, chatId, staffChangeFailedRich(), undefined);
       }
       return;
     }

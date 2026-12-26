@@ -314,3 +314,16 @@ describe("start command cards", () => {
     expect(last).toEqual(["nav:help", "nav:home"]);
   });
 });
+
+describe("ping health card", () => {
+  it("shows response time, uptime, memory, CPU and online status", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.pingHealthHtml({ responseMs: 12.3456, uptime: "1h 2m 3s", rssMb: 120.04, cpuPct: 4.56 });
+    expect(out).toContain("Summon Bot service health");
+    expect(out).toContain("Telegram response: <code>12.35 ms</code>");
+    expect(out).toContain("Process uptime: <code>1h 2m 3s</code>");
+    expect(out).toContain("Memory (RSS): <code>120.0 MB</code>");
+    expect(out).toContain("CPU (process): <code>4.6%</code>");
+    expect(out).toContain("Online");
+  });
+});

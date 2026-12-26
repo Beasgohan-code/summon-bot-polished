@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { startPrivateRich, startGroupRich, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
+import { pingHealthHtml, startPrivateRich, startGroupRich, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
@@ -271,6 +271,17 @@ function parseDurationMinutes(raw, fallback = 10) {
 
 // ------------------------------------------------------------------ FSM
 const BOT_STARTED_AT = Date.now();
+// CPU% is measured since the previous call, like Fiona's psutil cpu_percent(interval=None).
+let cpuSample = { usage: process.cpuUsage(), at: process.hrtime.bigint() };
+function processHealth() {
+  const at = process.hrtime.bigint();
+  const usage = process.cpuUsage();
+  const wallUs = Number(at - cpuSample.at) / 1000;
+  const cpuUs = (usage.user - cpuSample.usage.user) + (usage.system - cpuSample.usage.system);
+  cpuSample = { usage, at };
+  const cpuPct = wallUs > 0 ? Math.min(100, (cpuUs / wallUs) * 100) : 0;
+  return { uptime: formatUptime(), rssMb: process.memoryUsage().rss / (1024 * 1024), cpuPct };
+}
 /** Fiona's uptime label: "2h 5m 3s". */
 function formatUptime() {
   const total = Math.floor((Date.now() - BOT_STARTED_AT) / 1000);
@@ -747,9 +758,13 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       return;
     }
     case 'ping': {
-      const t0 = Date.now();
-      const probe = await api.sendMessage({ chat_id: chatId, text: '…' });
-      await api.editMessageText({ chat_id: chatId, message_id: probe.message_id, text: `🏓 Pong — ${Date.now() - t0} ms`, parse_mode: 'HTML' }).catch(() => undefined);
+      // Fiona's /ping: time the Telegram round trip, then edit the placeholder into a health table.
+      const t0 = performance.now();
+      const probe = await api.sendMessage({ chat_id: chatId, text: '🏓 Pinging…' });
+      const responseMs = performance.now() - t0;
+      const health = processHealth();
+      await api.editMessageText({ chat_id: chatId, message_id: probe.message_id, text: pingHealthHtml({ responseMs, ...health }), parse_mode: 'HTML' })
+        .catch(() => undefined);
       return;
     }
     case 'help': case 'menu': case 'commands': {

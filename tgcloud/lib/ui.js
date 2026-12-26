@@ -413,6 +413,21 @@ export function tourText(index) {
 const mde = mdEscape;
 const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`);
 
+/** Fiona's /ping health card as HTML (the ping command edits its own message). */
+export function pingHealthHtml({ responseMs, uptime, rssMb, cpuPct }) {
+  const row = (label, value) => `${label}: <code>${value}</code>`;
+  return [
+    '📶 <b>Summon Bot service health</b>',
+    '<blockquote>',
+    row('Telegram response', `${responseMs.toFixed(2)} ms`),
+    row('Process uptime', uptime),
+    row('Memory (RSS)', `${rssMb.toFixed(1)} MB`),
+    row('CPU (process)', `${cpuPct.toFixed(1)}%`),
+    '<b>Bot status</b>: <b>Online</b>',
+    '</blockquote>',
+  ].join('\n');
+}
+
 /** Fiona's /start caption for private chats (How To Play, latency, uptime). */
 export function startPrivateRich({ botName, pingMs, uptime }) {
   return [

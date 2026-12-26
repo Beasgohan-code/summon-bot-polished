@@ -19,7 +19,7 @@ import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInve
 import { getBotUsername, hasPerm, audit } from './core.js';
 import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
-import { grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
+import { deletingRich, applyingUpdateRich, applyingBulkRich, grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
   handleWordseekCallback, handleWordseekReviewCallback,
@@ -640,6 +640,7 @@ export async function handleCallback(callback, ctx) {
       const character = await store.getCharacter(Number(m[1]));
       const rarityKey = field === 'rarity' ? parseRarityInput(state.data) : null;
       if (!character || (field === 'rarity' && !rarityKey)) { await toast(callback, 'Character not found.', true); return; }
+      await showPanel(callback, chatId, applyingUpdateRich(character.id), undefined);
       const updated = await applyFieldUpdate(store, character, field, state.data, rarityKey);
       await store.deleteState(user.id, chatId).catch(() => undefined);
       if (!updated) { await toast(callback, 'Update failed.', true); return; }
@@ -664,6 +665,7 @@ export async function handleCallback(callback, ctx) {
       if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
       const job = JSON.parse(state.data);
       await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, applyingBulkRich(job.ids.length), undefined);
       let updated = 0; let skipped = 0;
       for (const id of job.ids) {
         const ch = await store.getCharacter(id);
@@ -687,6 +689,7 @@ export async function handleCallback(callback, ctx) {
       const characterId = Number(data.slice('delchar:confirm:'.length));
       const character = Number.isInteger(characterId) ? await store.getCharacter(characterId) : null;
       if (!character) { await toast(callback, 'Character not found.', true); return; }
+      await showPanel(callback, chatId, deletingRich(character.id), undefined);
       await store.deleteCharacter(character.id);
       await audit('Character deleted', `${character.name} by ${user.id}`);
       await showPanel(callback, chatId, characterDeletedRich(character.name), undefined);

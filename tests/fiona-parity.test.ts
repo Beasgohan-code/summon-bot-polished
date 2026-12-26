@@ -265,3 +265,14 @@ describe("upload wizard and staff power cards", () => {
     expect(router).toBeTruthy();
   });
 });
+
+describe("progress and cancel cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.deletingRich(3)).toContain("#### 🗑️ DELETING");
+    expect(m.applyingUpdateRich(3)).toContain("#### ⏳ APPLYING UPDATE");
+    expect(m.applyingBulkRich(4)).toContain("#### ⏳ APPLYING BULK UPDATE");
+    expect(m.submissionCancelledRich()).toContain("#### ℹ️ Submission cancelled");
+    expect(m.giftCancelledRich()).toContain("#### ℹ️ Gift cancelled");
+  });
+});

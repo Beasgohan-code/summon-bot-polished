@@ -1262,6 +1262,28 @@ export function staffChangeFailedRich() {
   return [cardHeading('Staff change failed', '❌'), quote('No success was reported. Nothing was saved.')].join('\n');
 }
 
+/** Progress cards Fiona shows while a change is being applied. */
+export function deletingRich(id) {
+  return [cardHeading('DELETING', '🗑️'), quote(`⏳ Removing character #${id}…`)].join('\n');
+}
+
+export function applyingUpdateRich(id) {
+  return [cardHeading('APPLYING UPDATE', '⏳'), quote(`⏳ Updating character #${id}…`)].join('\n');
+}
+
+export function applyingBulkRich(count) {
+  return [cardHeading('APPLYING BULK UPDATE', '⏳'), quote(`⏳ Updating ${count} character(s)…`)].join('\n');
+}
+
+/** Fiona's card when /cancel ends an upload. */
+export function submissionCancelledRich() {
+  return [cardHeading('Submission cancelled', 'ℹ️'), quote('No media was downloaded or published.')].join('\n');
+}
+
+export function giftCancelledRich() {
+  return [cardHeading('Gift cancelled', 'ℹ️'), quote('Nothing was sent.')].join('\n');
+}
+
 /** Fiona's Done card after an owner grant. */
 export function premiumGrantDoneRich({ tierLabel, name, until }) {
   return [cardHeading('Done', '✅'),

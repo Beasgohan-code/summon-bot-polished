@@ -1048,6 +1048,8 @@ export function wishlistAlertRich(name) {
  * card instead of a generic apology.
  */
 const UNAVAILABLE = {
+  sudolist: ['Staff roster unavailable', 'Could not load the sudo collection. Try again shortly.'],
+  waifusudolist: ['Staff roster unavailable', 'Could not load the sudo collection. Try again shortly.'],
   claim: ['Claim unavailable', 'Something went wrong while processing this claim. Please retry shortly.'],
   hclaim: ['Claim unavailable', 'Something went wrong while processing this claim. Please retry shortly.'],
   search: ['Search unavailable', 'Could not load these results. Please try again.'],
@@ -1156,6 +1158,14 @@ export function adminCreditRich({ amount, unit, targetName, newBalance, negative
 /** Fiona's Runtime health card (/health), from [metric, value] pairs. */
 export function runtimeHealthRich(pairs) {
   return [cardHeading('Runtime health', '📈'), statTable(pairs), '', note('Sampled just now.')].join('\n');
+}
+
+/** Fiona's Edit collector powers card: each permission and its state. */
+export function editCollectorPowersRich(name, powers) {
+  const labels = [['moderate', 'Moderate'], ['spawn', 'Spawn'], ['chars', 'Characters'], ['economy', 'Economy']];
+  const rows = labels.map(([key, label]) => `${powers[key] ? '✅' : '⬜'} **${label}**`);
+  return [cardHeading('Edit collector powers', '🛡️'),
+    quote([`**Target:** ${mdEscape(name)}`, ...rows].join('\n'))].join('\n');
 }
 
 /** Fiona's broadcast progress card, shown before delivery starts. */

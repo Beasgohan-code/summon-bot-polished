@@ -197,3 +197,14 @@ describe("admin credit and runtime health cards", () => {
     expect(health).toContain("Sampled just now.");
   });
 });
+
+describe("collector powers and roster fallback cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.editCollectorPowersRich("Ada", { moderate: true, spawn: false, chars: false, economy: true });
+    expect(out).toContain("#### 🛡️ Edit collector powers");
+    expect(out).toContain("✅ **Moderate**");
+    expect(out).toContain("⬜ **Spawn**");
+    expect(m.unavailableRich("sudolist")).toContain("#### ⚠️ Staff roster unavailable");
+  });
+});

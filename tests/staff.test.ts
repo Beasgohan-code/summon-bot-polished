@@ -1,3 +1,4 @@
+// @ts-nocheck — staff confirm flow: drives the router and callbacks with plain objects.
 // Staff confirm step: /addsudo and /delsudo only change sudo records after a tap on Confirm.
 import { beforeEach, describe, expect, it } from "vitest";
 import db from "./stubs/sdk-db.js";

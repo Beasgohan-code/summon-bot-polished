@@ -173,3 +173,14 @@ describe("delete and premium admin cards", () => {
     expect(m.premiumStatsRich(3, [{ label: "Gold", count: 2 }])).toContain("#### 📊 Premium stats");
   });
 });
+
+describe("character update card", () => {
+  it("shows changed fields like Fiona's CHARACTER UPDATED card", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.characterUpdatedRich(42, [{ label: "name", old: "Old", new: "New" }]);
+    expect(out).toContain("#### ✅ CHARACTER UPDATED");
+    expect(out).toContain("Character #42 updated!");
+    expect(out).toContain("`name`");
+    expect(m.updateCancelledRich(42)).toContain("#### ℹ️ Update cancelled");
+  });
+});

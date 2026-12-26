@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -1906,6 +1906,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const [lookup, newName = '', series = '', rarityText = '', alias = ''] = parts;
       const character = lookup ? await findCharacterByGuess(store, lookup) : null;
       if (!character) { await say(chatId, 'Usage: <code>/updatechar OldName | NewName | Series | Rarity | alias</code> (empty field = keep).'); return; }
+      const before = { name: character.name, series: character.series, rarity: character.rarity };
       const patch = {};
       if (newName) { patch.name = newName; patch.nameKey = normalizeName(newName); }
       if (series) patch.series = series;
@@ -1914,9 +1915,16 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         if (!rarity) { await say(chatId, 'Unknown rarity.'); return; }
         patch.rarity = rarity.key;
       }
+      if (Object.keys(patch).length === 0 && !alias) { await sendRich(chatId, updateCancelledRich(character.id)); return; }
       const updated = await store.patchCharacter(character.id, patch);
       if (alias && updated) await registerAlias(store, alias, updated.id);
-      await say(chatId, updated ? `✅ Updated <b>${esc(updated.name)}</b>.` : '❌ Update failed.');
+      if (!updated) { await say(chatId, '❌ Update failed.'); return; }
+      const changes = [];
+      if (patch.name) changes.push({ label: 'name', old: before.name, new: updated.name });
+      if (patch.series) changes.push({ label: 'series', old: before.series, new: updated.series });
+      if (patch.rarity) changes.push({ label: 'rarity', old: rarityLabel(before.rarity), new: rarityLabel(updated.rarity) });
+      if (alias) changes.push({ label: 'alias', old: '—', new: alias });
+      await sendRich(chatId, characterUpdatedRich(updated.id, changes));
       return;
     }
     case 'delchar': case 'deletechar': case 'removechar': case 'gdelete': {

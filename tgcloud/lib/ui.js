@@ -1133,6 +1133,19 @@ export function premiumStatsRich(total, byTier) {
     quote([`**Active premium users:** ${total}`, ...rows].join('\n'))].join('\n');
 }
 
+/** Fiona's CHARACTER UPDATED card: one block per changed field. */
+export function characterUpdatedRich(id, changes) {
+  const clip = (v) => { const t = String(v ?? '—'); return mdEscape(t.length > 80 ? `${t.slice(0, 77)}…` : t); };
+  const blocks = changes.map((c) => [`🔧 **Field:** \`${mdEscape(c.label)}\``, `↤ **Old:** \`${clip(c.old)}\``, `↦ **New:** \`${clip(c.new)}\``].join('\n'));
+  return [cardHeading('CHARACTER UPDATED', '✅'),
+    quote([`🎴 **Character #${id} updated!**`, '', ...blocks.flatMap((b) => [b, ''])].join('\n').trimEnd())].join('\n');
+}
+
+/** Fiona's "Update cancelled" card when nothing was changed. */
+export function updateCancelledRich(id) {
+  return [cardHeading('Update cancelled', 'ℹ️'), quote(`No changes were made to **#${id}**.`)].join('\n');
+}
+
 /** Fiona's broadcast progress card, shown before delivery starts. */
 export function broadcastProgressRich(total) {
   return [cardHeading('Broadcast in progress', '📢'),

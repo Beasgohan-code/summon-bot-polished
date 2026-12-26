@@ -288,3 +288,29 @@ describe("owner inspect and adjust wizard cards", () => {
     expect(m.adjustCancelledRich()).toContain("Nothing was changed.");
   });
 });
+
+describe("start command cards", () => {
+  it("private /start uses Fiona's How To Play card with latency and uptime", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.startPrivateRich({ botName: "Summon Bot", pingMs: 42, uptime: "1h 2m 3s" });
+    expect(out).toContain("#### 🌸 Your Ultimate Waifu Catcher");
+    expect(out).toContain("✦ **How To Play** ✦");
+    expect(out).toContain("`42 ms`");
+    expect(out).toContain("`1h 2m 3s`");
+  });
+
+  it("group /start names the group and points at /grab", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.startGroupRich({ groupTitle: "Lounge" });
+    expect(out).toContain("#### 🌸 Blooming in Lounge");
+    expect(out).toContain("/grab character name");
+  });
+
+  it("start keyboard has add-to-group, help and home for private chats", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "", privateChat: true });
+    expect(kb.inline_keyboard[0][0]).toEqual({ text: "➕ Add to Group", url: "https://t.me/summonbot?startgroup=true" });
+    const last = kb.inline_keyboard[kb.inline_keyboard.length - 1].map((b) => b.callback_data);
+    expect(last).toEqual(["nav:help", "nav:home"]);
+  });
+});

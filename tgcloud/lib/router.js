@@ -7,11 +7,11 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
+import { startPrivateRich, startGroupRich, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
-import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
+import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, mdEscape, table as mdTable } from './rich.js';
 import {
@@ -270,6 +270,13 @@ function parseDurationMinutes(raw, fallback = 10) {
 }
 
 // ------------------------------------------------------------------ FSM
+const BOT_STARTED_AT = Date.now();
+/** Fiona's uptime label: "2h 5m 3s". */
+function formatUptime() {
+  const total = Math.floor((Date.now() - BOT_STARTED_AT) / 1000);
+  return `${Math.floor(total / 3600)}h ${Math.floor((total % 3600) / 60)}m ${total % 60}s`;
+}
+
 /** Owner snapshot of one user's wallet and premium (Fiona's User snapshot). */
 async function snapshotCard(target) {
   const tier = tierOf(target.premiumTier, target.premiumUntil, now());
@@ -723,15 +730,20 @@ async function handleCommand(name, args, message, user, group, _ctx) {
           }
         }
       }
-      const fresh = (await freshUser(u)) ?? u;
-      const kb = homeKeyboard({
-        lang: from?.language_code, botUsername: await getBotUsername(), privateChat: isPriv,
-        supportUrl: await getSupportUrl(store), webappUrl: await getWebappUrl(store),
-      });
-      // Rich home panel (Bot API 10.x) with automatic HTML fallback.
-      await sendRich(chatId, homeRich(fresh, isPriv), kb)
-        .catch(async () => { await say(chatId, homeText(fresh, isPriv), kb); });
-      await audit('Start', `${fresh.id} · ${fresh.username ? '@' + fresh.username : fresh.firstName}`);
+      // Fiona's /start: a group gets the group caption, a private chat gets
+      // the How To Play card with latency and uptime.
+      if (!isPriv) {
+        await sendRich(chatId, startGroupRich({ groupTitle: chat.title || 'your group' }), startKeyboard({
+          botUsername: await getBotUsername(), supportUrl: await getSupportUrl(store), privateChat: false,
+        })).catch(async () => { await say(chatId, `Summon Bot is active in ${esc(chat.title || 'this group')}. Use /harem or /help.`); });
+        return;
+      }
+      const sentAt = Number(message.date) * 1000;
+      const pingMs = Number.isFinite(sentAt) && sentAt > 0 ? Math.max(1, Date.now() - sentAt) : 0;
+      await sendRich(chatId, startPrivateRich({ botName: 'Summon Bot', pingMs, uptime: formatUptime() }), startKeyboard({
+        botUsername: await getBotUsername(), supportUrl: await getSupportUrl(store), privateChat: true,
+      })).catch(async () => { await say(chatId, '<b>Summon Bot</b> — use /harem, /profile, /grab or /help.'); });
+      await audit('Start', `${from.id} · ${from.username ? '@' + from.username : from.first_name ?? ''}`);
       return;
     }
     case 'ping': {

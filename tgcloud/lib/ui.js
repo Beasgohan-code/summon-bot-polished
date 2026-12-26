@@ -413,6 +413,45 @@ export function tourText(index) {
 const mde = mdEscape;
 const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`);
 
+/** Fiona's /start caption for private chats (How To Play, latency, uptime). */
+export function startPrivateRich({ botName, pingMs, uptime }) {
+  return [
+    cardHeading('Your Ultimate Waifu Catcher', '🌸'),
+    quote(`🌸 **Konnichiwa!** I am **${mdEscape(botName)}** ✦\nI wander through your chats dropping rare waifus & husbandos for collectors to claim!`),
+    '',
+    '✦ **How To Play** ✦',
+    '• 💠 **Spawn:** Waifus appear as members chat in groups',
+    '• 🎯 **Catch:** Be first to use **/grab character name**',
+    '• 🎴 **Harem:** View your collection via /harem',
+    '• 👤 **Profile:** Check your dossier via /profile',
+    '• 🎮 **Games:** Open 🎮 Games & rewards from the home panel',
+    '• 🎁 **Refer:** Invite friends via /refer',
+    '',
+    `⚡ **Latency:** \`${pingMs} ms\`    ⏳ **Uptime:** \`${uptime}\``,
+  ].join('\n');
+}
+
+/** Fiona's /start caption for groups. */
+export function startGroupRich({ groupTitle }) {
+  return [
+    cardHeading(`Blooming in ${mdEscape(groupTitle)}`, '🌸'),
+    quote('✨ Keep the conversation flowing — rare anime characters spawn as you chat.\nWhen a waifu appears, use **/grab character name** to capture them!'),
+    '',
+    quote('🎴 Use /harem to see your collection, or /help for all commands.'),
+  ].join('\n');
+}
+
+/** Buttons under /start: add to group, support, help, and back to home (private). */
+export function startKeyboard({ botUsername, supportUrl, privateChat }) {
+  const rows = [];
+  if (botUsername) rows.push([urlBtn('➕ Add to Group', `https://t.me/${botUsername}?startgroup=true`)]);
+  if (supportUrl) rows.push([urlBtn('💬 Support', supportUrl)]);
+  const nav = [btn('📖 Help', 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' })];
+  if (privateChat) nav.push(btn('🏠 Home', 'nav:home', { icon: 'HOME' }));
+  rows.push(nav);
+  return { inline_keyboard: rows };
+}
+
 export function homeRich(user, privateChat) {
   const premium = user.premiumUntil > Date.now() / 1000
     ? '👑 active'

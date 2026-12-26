@@ -135,3 +135,16 @@ describe("owner and admin confirmation cards", () => {
     expect(m.broadcastDoneRich(3, 1)).toContain("#### ✅ Broadcast complete");
   });
 });
+
+describe("premium, staff and reset cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.premiumGrantedRich({ tierLabel: "Gold", until: "2027-01-01 00:00 UTC", perks: "coins" })).toContain("#### 👑 PREMIUM GRANTED");
+    expect(m.staffRosterRich([{ name: "Ada", flags: "moderate" }])).toContain("#### 🛡️ Live staff roster");
+    expect(m.sudoNotFoundRich()).toContain("#### ⚠️ Sudo account not found");
+    expect(m.collectionResetPreviewRich({ cards: 2, coins: "5K", claims: 1 })).toContain("#### 🧹 Collection reset");
+    expect(m.collectionResetCancelledRich()).toContain("#### ✅ Collection reset cancelled");
+    expect(m.collectionResetDoneRich(7)).toContain("Full data for user `7` deleted.");
+    expect(m.collectorNotFoundRich()).toContain("#### ⚠️ Collector not found");
+  });
+});

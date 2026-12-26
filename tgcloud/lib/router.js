@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -360,9 +360,9 @@ async function processFsm(message, user, chatId) {
   if (state.action.startsWith('removeall:')) {
     const targetId = Number(state.action.slice('removeall:'.length));
     await clear();
-    if (text.trim().toLowerCase() !== 'yes') { await say(chatId, 'Reset cancelled — nothing deleted.'); return true; }
+    if (text.trim().toLowerCase() !== 'yes') { await sendRich(chatId, collectionResetCancelledRich()); return true; }
     await store.deleteUserFull(targetId);
-    await say(chatId, `🧹 Full data for user <code>${targetId}</code> deleted.`);
+    await sendRich(chatId, collectionResetDoneRich(targetId));
     await audit('Removeall', `${targetId} by ${user.id}`);
     return true;
   }
@@ -389,7 +389,8 @@ async function handleSuccessfulPayment(message, _user) {
   const granted = await grantPremium(store, userId, tier.key, now());
   if (granted) {
     await syncAchievements(store, granted, now());
-    await say(message.chat.id, `👑 <b>${esc(tier.label)} Premium activated!</b> ${tier.emoji}\nEnjoy ${tier.perks}.`);
+    const until = granted.premiumUntil ? new Date(granted.premiumUntil * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
+    await sendRich(message.chat.id, premiumGrantedRich({ tierLabel: tier.label, emoji: tier.emoji, until, perks: tier.perks }));
     await audit('Premium purchase', `${userId} · ${tier.label} · ${payment.total_amount} XTR`);
   }
 }
@@ -2037,23 +2038,26 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     }
     case 'sudolist': case 'waifusudolist': {
       const sudos = await store.listSudos();
-      if (sudos.length === 0) { await say(chatId, 'No sudo users. Owner can add one with <code>/addsudo &lt;id&gt;</code>.'); return; }
-      const lines = ['<blockquote><b>🛡️ Sudo users</b></blockquote>'];
+      const entries = [];
       for (const entry of sudos) {
         const u = await store.getUser(entry.userId);
         const flags = [
           entry.moderate && 'moderate', entry.spawn && 'spawn', entry.chars && 'chars', entry.economy && 'economy',
         ].filter(Boolean).join(' · ');
-        lines.push(`${u ? mention(u) : `<code>${entry.userId}</code>`} — ${flags || 'no flags'}`);
+        entries.push({ name: u?.firstName || String(entry.userId), flags });
       }
-      await say(chatId, lines.join('\n'));
+      await sendRich(chatId, staffRosterRich(entries));
       return;
     }
     case 'addsudo': case 'editsudo': case 'rmsudo': case 'delsudo': case 'saddsudo': case 'seditsudo': case 'sremovesudo': {
       if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
       const removing = name.startsWith('rm') || name.startsWith('del') || name.includes('remove');
       const { target } = await parseTarget(message, args);
-      if (!target) { await say(chatId, `Usage: <code>/${name} &lt;@user|id&gt; [moderate spawn chars economy]</code>`); return; }
+      if (!target) {
+        if (args.trim()) await sendRich(chatId, sudoNotFoundRich());
+        else await say(chatId, `Usage: <code>/${name} &lt;@user|id&gt; [moderate spawn chars economy]</code>`);
+        return;
+      }
       if (removing) {
         await store.deleteSudo(target.id);
         await say(chatId, `Sudo removed for ${mention(target)}.`);
@@ -2254,10 +2258,10 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const targetId = Number(args.trim().split(/\s+/)[0]);
       if (!Number.isInteger(targetId) || targetId <= 0) { await say(chatId, 'Usage: <code>/removeall &lt;user_id&gt;</code> — preview first, then confirm.'); return; }
       const target = await store.getUser(targetId);
-      if (!target) { await say(chatId, `❌ No collector profile for user ${targetId}.`); return; }
+      if (!target) { await sendRich(chatId, collectorNotFoundRich()); return; }
       const cards = await store.cardsByUser(targetId);
       await store.setState({ userId: from.id, chatId, action: `removeall:${targetId}`, data: '', expiresAt: now() + 60 });
-      await say(chatId, `⚠️ <b>Full reset preview</b> for ${mention(target)} (<code>${targetId}</code>):\n🎴 ${cards.length} card(s) · 💰 ${formatCoins(target.balance)}🪙 · 🎁 ${target.claims} claim(s) — ALL will be deleted.\nReply <code>yes</code> within 60s, or tap below.`, {
+      await sendRich(chatId, collectionResetPreviewRich({ cards: cards.length, coins: formatCoins(target.balance), claims: target.claims }), {
         inline_keyboard: [[{ text: '🧹 Yes, delete all their data', callback_data: `removeall:confirm:${targetId}`, style: 'danger' }]],
       });
       return;

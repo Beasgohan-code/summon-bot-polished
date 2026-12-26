@@ -1097,6 +1097,46 @@ export function broadcastDoneRich(sent, failed) {
     quote(`📣 **${sent}** delivered · **${failed}** failed (blocked the bot?).`)].join('\n');
 }
 
+/** Fiona's premium-granted card: tier, expiry and the perks unlocked. */
+export function premiumGrantedRich({ tierLabel, emoji = '👑', until, perks = '' }) {
+  const lines = [`👑 **${mdEscape(tierLabel)} Premium activated!** ${emoji}`];
+  if (until) lines.push(`📅 **Valid until** · \`${until}\``);
+  if (perks) lines.push(`💎 **Your perks** · ${mdEscape(perks)}`);
+  lines.push('', 'Use `/pinfo` any time to check your membership.');
+  return [cardHeading('PREMIUM GRANTED', '👑'), quote(lines.join('\n'))].join('\n');
+}
+
+/** Fiona's live staff roster (/sudolist). */
+export function staffRosterRich(entries) {
+  const lines = entries.map((e) => `${mdEscape(e.name)} — ${e.flags || 'no flags'}`);
+  return [cardHeading('Live staff roster', '🛡️'),
+    quote([`**Stored roles:** \`${entries.length}\``, ...lines].join('\n'))].join('\n');
+}
+
+export function sudoNotFoundRich() {
+  return [cardHeading('Sudo account not found', '⚠️'),
+    quote('No collector profile matches that user. They need to /start the bot first.')].join('\n');
+}
+
+/** Fiona's collection-reset preview: what will be deleted, before confirming. */
+export function collectionResetPreviewRich({ cards, coins, claims }) {
+  return [cardHeading('Collection reset', '🧹'),
+    quote(`⚠️ **Full reset preview**\n🎴 ${cards} card(s) · 💰 ${coins} coins · 🎁 ${claims} claim(s) — **all will be deleted.**\nReply \`yes\` within 60 seconds, or tap the button.`)].join('\n');
+}
+
+export function collectionResetCancelledRich() {
+  return [cardHeading('Collection reset cancelled', '✅'), quote('No collector data was changed.')].join('\n');
+}
+
+export function collectionResetDoneRich(targetId) {
+  return [cardHeading('Collection reset', '🧹'),
+    quote(`Full data for user \`${targetId}\` deleted.`)].join('\n');
+}
+
+export function collectorNotFoundRich() {
+  return [cardHeading('Collector not found', '⚠️'), quote('No collection was changed.')].join('\n');
+}
+
 /** Fiona's quiet, fixed-width set bar. */
 export function setBar(owned, total) {
   const filled = total > 0 ? Math.min(8, Math.max(0, Math.round((owned * 8) / total))) : 0;

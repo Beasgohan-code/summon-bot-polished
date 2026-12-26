@@ -11,7 +11,7 @@ import {
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
-import { favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
+import { collectionResetDoneRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
@@ -552,7 +552,8 @@ export async function handleCallback(callback, ctx) {
       if (!Number.isInteger(targetId)) { await toast(callback, 'Invalid user id.', true); return; }
       await store.deleteUserFull(targetId);
       await store.deleteState(user.id, chatId).catch(() => undefined);
-      await toast(callback, `🧹 Deleted all data for user ${targetId}.`);
+      await showPanel(callback, chatId, collectionResetDoneRich(targetId), undefined);
+      await toast(callback, `Deleted all data for user ${targetId}.`);
       return;
     }
     if (data.startsWith('sips:p:')) {

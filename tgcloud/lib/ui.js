@@ -1048,6 +1048,8 @@ export function wishlistAlertRich(name) {
  * card instead of a generic apology.
  */
 const UNAVAILABLE = {
+  claim: ['Claim unavailable', 'Something went wrong while processing this claim. Please retry shortly.'],
+  hclaim: ['Claim unavailable', 'Something went wrong while processing this claim. Please retry shortly.'],
   search: ['Search unavailable', 'Could not load these results. Please try again.'],
   find: ['Search unavailable', 'Could not load these results. Please try again.'],
   sips: ['Search unavailable', 'Could not load these results. Please try again.'],
@@ -1092,6 +1094,18 @@ export function claimGroupRich(chatIdValue) {
 }
 
 /** Fiona's broadcast completion card. */
+/** Fiona's broadcast progress card, shown before delivery starts. */
+export function broadcastProgressRich(total) {
+  return [cardHeading('Broadcast in progress', '📢'),
+    quote(`Delivering to **${total}** user(s). This can take a while.`)].join('\n');
+}
+
+/** Fiona's "not found" card for a gift, trade or receiver lookup. */
+export function targetNotFoundRich(raw) {
+  return [cardHeading('Target not found', '❌'),
+    quote(`Couldn't resolve \`${mdEscape(String(raw))}\`. Send a numeric user ID or a @username they've used with the bot.`)].join('\n');
+}
+
 export function broadcastDoneRich(sent, failed) {
   return [cardHeading('Broadcast complete', '✅'),
     quote(`📣 **${sent}** delivered · **${failed}** failed (blocked the bot?).`)].join('\n');

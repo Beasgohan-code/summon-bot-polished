@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -320,7 +320,7 @@ async function processFsm(message, user, chatId) {
     const cardId = Number(state.action.slice('gift:'.length));
     const token = text.trim().split(/\s+/)[0];
     const target = /^-?\d+$/.test(token) ? await store.getUser(Number(token)) : await store.getUserByUsername(token);
-    if (!target) { await say(chatId, '❌ Receiver not found — they must /start the bot first. Gift cancelled.'); return true; }
+    if (!target) { await sendRich(chatId, targetNotFoundRich(token)); return true; }
     const result = await giftCard(store, user, target.id, cardId);
     if (result.status === 'ok') {
       await say(chatId, `🎁 Gifted card <code>#${cardId}</code>!`);
@@ -333,6 +333,7 @@ async function processFsm(message, user, chatId) {
   if (state.action === 'broadcast') {
     await clear();
     const users = await store.listUsers(100_000);
+    await sendRich(chatId, broadcastProgressRich(users.length)).catch(() => undefined);
     let sent = 0; let failed = 0;
     for (const recipient of users) {
       try { await sendTextSafe(recipient.id, text); sent += 1; } catch { failed += 1; }
@@ -1791,7 +1792,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         return;
       }
       const target = /^-?\d+$/.test(targetArg) ? await store.getUser(Number(targetArg)) : await store.getUserByUsername(targetArg);
-      if (!target) { await say(chatId, '❌ Receiver not found — they need to /start the bot first, or use their numeric id.'); return; }
+      if (!target) { await sendRich(chatId, targetNotFoundRich(targetArg)); return; }
       const result = await giftCard(store, u, target.id, cardId);
       if (result.status === 'ok') {
         await say(chatId, `🎁 Gifted card <code>#${cardId}</code> to ${mention(target)}!`);
@@ -1822,7 +1823,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         return;
       }
       const target = /^-?\d+$/.test(parts[1]) ? await store.getUser(Number(parts[1])) : await store.getUserByUsername(parts[1]);
-      if (!target) { await say(chatId, '❌ Trade partner not found — they need to /start the bot first.'); return; }
+      if (!target) { await sendRich(chatId, targetNotFoundRich(parts[1])); return; }
       const result = await proposeTrade(store, u, target.id, Number(parts[0]), Number(parts[2]), now());
       if (result.status === 'ok') {
         const mine = await store.getCharacter((await store.getCard(Number(parts[0])))?.characterId ?? 0);

@@ -148,3 +148,14 @@ describe("premium, staff and reset cards", () => {
     expect(m.collectorNotFoundRich()).toContain("#### ⚠️ Collector not found");
   });
 });
+
+describe("target, claim and broadcast cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.targetNotFoundRich("@ghost")).toContain("#### ❌ Target not found");
+    expect(m.targetNotFoundRich("@ghost")).toContain("Couldn't resolve `@ghost`");
+    expect(m.broadcastProgressRich(12)).toContain("#### 📢 Broadcast in progress");
+    expect(m.unavailableRich("hclaim")).toContain("#### ⚠️ Claim unavailable");
+    expect(m.unavailableRich("claim")).toContain("Please retry shortly.");
+  });
+});

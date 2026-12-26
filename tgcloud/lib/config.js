@@ -51,6 +51,10 @@ export async function getSupportUrl(store) {
   return ((await metaCached(store, 'support_url')) ?? '').trim();
 }
 
+export async function getUpdatesUrl(store) {
+  return ((await metaCached(store, 'updates_url')) ?? '').trim();
+}
+
 export async function getWebappUrl(store) {
   const raw = ((await metaCached(store, 'webapp_url')) ?? '').trim();
   return raw.replace(/\/$/, '');

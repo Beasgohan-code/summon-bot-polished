@@ -81,7 +81,7 @@ describe("readSettings and saveSetting", () => {
 
   it("reports every setting with a tap button", async () => {
     const rows = await readSettings(store);
-    expect(rows.length).toBe(11);
+    expect(rows.length).toBe(12);
     const buttons = settingsKeyboard(rows).inline_keyboard.flat().map((b) => b.callback_data);
     for (const row of rows) expect(buttons).toContain(`cfg:${row.key}`);
   });

@@ -290,28 +290,40 @@ describe("owner inspect and adjust wizard cards", () => {
 });
 
 describe("start command cards", () => {
-  it("private /start uses Fiona's How To Play card with latency and uptime", async () => {
+  it("private /start matches Fiona's caption, with the bot's own name", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const out = m.startPrivateRich({ botName: "Summon Bot", pingMs: 42, uptime: "1h 2m 3s" });
-    expect(out).toContain("#### 🌸 Your Ultimate Waifu Catcher");
-    expect(out).toContain("✦ **How To Play** ✦");
-    expect(out).toContain("`42 ms`");
-    expect(out).toContain("`1h 2m 3s`");
+    const out = m.startPrivateCaption({ botName: "Summon Bot", botUsername: "summonbot", pingMs: 3, uptime: "96h 52m 5s" });
+    expect(out.startsWith("<b>🌸 Summon Bot</b> ✦ <i>Your Ultimate Waifu Catcher</i>")).toBe(true);
+    expect(out).toContain("<b>Konnichiwa!</b> I am <b>Summon Bot</b> ✦");
+    expect(out).toContain("I wander through your chats dropping rare waifus &amp; husbandos");
+    expect(out).toContain("✦ <b>How To Play</b> ✦");
+    expect(out).toContain("• 🎮 <b>Games:</b> Play mini-games via <code>@summonbot games</code>");
+    expect(out).toContain("⚡ <b>Latency:</b> <code>3 ms</code>    ⏳ <b>Uptime:</b> <code>96h 52m 5s</code>");
+    expect(out).not.toContain("Nyxa");
   });
 
-  it("group /start names the group and points at /grab", async () => {
+  it("group /start matches Fiona's caption and names the group", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const out = m.startGroupRich({ groupTitle: "Lounge" });
-    expect(out).toContain("#### 🌸 Blooming in Lounge");
-    expect(out).toContain("/grab character name");
+    const out = m.startGroupCaption({ botName: "Summon Bot", groupTitle: "Lounge" });
+    expect(out.startsWith("<b>🌸 Summon Bot</b> ✦ <i>Blooming in Lounge</i>")).toBe(true);
+    expect(out).toContain("use <b>/grab character name</b> to capture them!");
+    expect(out).toContain("🎴 Use /harem to see your collection");
   });
 
-  it("start keyboard has add-to-group, help and home for private chats", async () => {
+  it("start buttons follow Fiona's order: Add to Group, Support/Updates, Help, Owner", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "", privateChat: true });
-    expect(kb.inline_keyboard[0][0]).toEqual({ text: "➕ Add to Group", url: "https://t.me/summonbot?startgroup=true" });
-    const last = kb.inline_keyboard[kb.inline_keyboard.length - 1].map((b) => b.callback_data);
-    expect(last).toEqual(["nav:help", "nav:home"]);
+    const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "https://t.me/s", updatesUrl: "https://t.me/u", ownerId: 6265999542 });
+    const rows = kb.inline_keyboard.map((r) => r.map((b) => b.text));
+    expect(rows).toEqual([["Add to Group"], ["Support", "Updates"], ["Help"], ["Owner"]]);
+    expect(kb.inline_keyboard[0][0].url).toBe("https://t.me/summonbot?startgroup=true");
+    expect(kb.inline_keyboard[2][0].callback_data).toBe("nav:help");
+    expect(kb.inline_keyboard[3][0].url).toBe("tg://user?id=6265999542");
+  });
+
+  it("buttons without a configured link are left out", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "", updatesUrl: "", ownerId: 0 });
+    expect(kb.inline_keyboard.map((r) => r.map((b) => b.text))).toEqual([["Add to Group"], ["Help"]]);
   });
 });
 

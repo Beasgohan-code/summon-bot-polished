@@ -19,6 +19,7 @@ export const SETTINGS = [
   { key: 'log_channel_id', label: 'Audit log channel', icon: '📜', kind: 'int', negative: true,
     hint: 'channel or group id (e.g. -1001234567890)' },
   { key: 'support_url', label: 'Support link', icon: '🆘', kind: 'url', hint: 'https://… link shown on the home panel' },
+  { key: 'updates_url', label: 'Updates channel', icon: '📣', kind: 'url', hint: 'https://… link shown as the Updates button on /start' },
   { key: 'webapp_url', label: 'Mini App URL', icon: '🌐', kind: 'url', hint: 'https://… Mini App address' },
   { key: 'claim_group', label: 'Claim group', icon: '🎁', kind: 'int', negative: true,
     hint: 'chat id where /hclaim is allowed' },

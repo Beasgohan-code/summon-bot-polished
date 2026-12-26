@@ -3,12 +3,12 @@
 // unwrapped Message, ctx.update is the full update.
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeLine, badgeRich, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
-import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './config.js';
+import { getOwnerId, metaInvalidate, getSupportUrl, getUpdatesUrl, getWebappUrl } from './config.js';
 import { nowMs, memoryUsage, processUptimeSec, processVersion, cpuPercent } from './runtime.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivateRich, startGroupRich, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
+import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivateCaption, startGroupCaption, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
@@ -281,6 +281,16 @@ function processHealth() {
 function formatUptime() {
   const total = Math.floor((Date.now() - BOT_STARTED_AT) / 1000);
   return `${Math.floor(total / 3600)}h ${Math.floor((total % 3600) / 60)}m ${total % 60}s`;
+}
+
+/** Buttons for /start: Add to Group, Support, Updates, Help and Owner, in Fiona's order. */
+async function startButtons(store) {
+  return startKeyboard({
+    botUsername: await getBotUsername(),
+    supportUrl: await getSupportUrl(store),
+    updatesUrl: await getUpdatesUrl(store),
+    ownerId: await getOwnerId(store),
+  });
 }
 
 /** Owner snapshot of one user's wallet and premium (Fiona's User snapshot). */
@@ -739,16 +749,14 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       // Fiona's /start: a group gets the group caption, a private chat gets
       // the How To Play card with latency and uptime.
       if (!isPriv) {
-        await sendRich(chatId, startGroupRich({ groupTitle: chat.title || 'your group' }), startKeyboard({
-          botUsername: await getBotUsername(), supportUrl: await getSupportUrl(store), privateChat: false,
-        })).catch(async () => { await say(chatId, `Summon Bot is active in ${esc(chat.title || 'this group')}. Use /harem or /help.`); });
+        await sendTextSafe(chatId, startGroupCaption({ botName: 'Summon Bot', groupTitle: chat.title || 'your group' }), { reply_markup: await startButtons(store) })
+          .catch(async () => { await say(chatId, `Summon Bot is active in ${esc(chat.title || 'this group')}. Use /harem or /help.`); });
         return;
       }
       const sentAt = Number(message.date) * 1000;
       const pingMs = Number.isFinite(sentAt) && sentAt > 0 ? Math.max(1, Date.now() - sentAt) : 0;
-      await sendRich(chatId, startPrivateRich({ botName: 'Summon Bot', pingMs, uptime: formatUptime() }), startKeyboard({
-        botUsername: await getBotUsername(), supportUrl: await getSupportUrl(store), privateChat: true,
-      })).catch(async () => { await say(chatId, '<b>Summon Bot</b> — use /harem, /profile, /grab or /help.'); });
+      await sendTextSafe(chatId, startPrivateCaption({ botName: 'Summon Bot', botUsername: await getBotUsername(), pingMs, uptime: formatUptime() }), { reply_markup: await startButtons(store) })
+        .catch(async () => { await say(chatId, '<b>Summon Bot</b> — use /harem, /profile, /grab or /help.'); });
       await audit('Start', `${from.id} · ${from.username ? '@' + from.username : from.first_name ?? ''}`);
       return;
     }

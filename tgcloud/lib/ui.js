@@ -60,7 +60,15 @@ export function btn(text, data, opts = {}) {
   }
   return b;
 }
-function urlBtn(text, url) { return { text, url }; }
+function urlBtn(text, url, opts = {}) {
+  const b = { text, url };
+  if (opts.style) b.style = opts.style;
+  if (opts.icon) {
+    const id = iconId(opts.icon);
+    if (id) b.icon_custom_emoji_id = id;
+  }
+  return b;
+}
 function webAppBtn(text, url) { return { text, web_app: { url } }; }
 
 export function homeKeyboard({ lang, botUsername, privateChat, supportUrl, webappUrl }) {
@@ -428,42 +436,57 @@ export function pingHealthHtml({ responseMs, uptime, rssMb, cpuPct }) {
   ].join('\n');
 }
 
-/** Fiona's /start caption for private chats (How To Play, latency, uptime). */
-export function startPrivateRich({ botName, pingMs, uptime }) {
+/** HTML escape for captions (Fiona sends /start as HTML). */
+function htmlEsc(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Fiona's /start caption for private chats, same wording and layout as start_private_caption. */
+export function startPrivateCaption({ botName, botUsername, pingMs, uptime }) {
+  const name = htmlEsc(botName);
   return [
-    cardHeading('Your Ultimate Waifu Catcher', '🌸'),
-    quote(`🌸 **Konnichiwa!** I am **${mdEscape(botName)}** ✦\nI wander through your chats dropping rare waifus & husbandos for collectors to claim!`),
+    `<b>🌸 ${name}</b> ✦ <i>Your Ultimate Waifu Catcher</i>`,
     '',
-    '✦ **How To Play** ✦',
-    '• 💠 **Spawn:** Waifus appear as members chat in groups',
-    '• 🎯 **Catch:** Be first to use **/grab character name**',
-    '• 🎴 **Harem:** View your collection via /harem',
-    '• 👤 **Profile:** Check your dossier via /profile',
-    '• 🎮 **Games:** Open 🎮 Games & rewards from the home panel',
-    '• 🎁 **Refer:** Invite friends via /refer',
+    `🌸 <b>Konnichiwa!</b> I am <b>${name}</b> ✦`,
+    'I wander through your chats dropping rare waifus &amp; husbandos for collectors to claim!',
     '',
-    `⚡ **Latency:** \`${pingMs} ms\`    ⏳ **Uptime:** \`${uptime}\``,
+    ' ✦ <b>How To Play</b> ✦',
+    '• 💠 <b>Spawn:</b> Waifus appear as members chat in groups',
+    '• 🎯 <b>Catch:</b> Be first to use <b>/grab character name</b>',
+    '• 🎴 <b>Harem:</b> View your collection via /harem',
+    '• 👤 <b>Profile:</b> Check your dossier via /profile',
+    `• 🎮 <b>Games:</b> Play mini-games via <code>@${htmlEsc(botUsername || name)} games</code>`,
+    '• 🎁 <b>Refer:</b> Earn 25 ⭐ Stars + 1k coins per invite via /refer',
+    '',
+    `⚡ <b>Latency:</b> <code>${pingMs} ms</code>    ⏳ <b>Uptime:</b> <code>${uptime}</code>`,
   ].join('\n');
 }
 
-/** Fiona's /start caption for groups. */
-export function startGroupRich({ groupTitle }) {
+/** Fiona's /start caption for groups, same wording as start_group_caption. */
+export function startGroupCaption({ botName, groupTitle }) {
   return [
-    cardHeading(`Blooming in ${mdEscape(groupTitle)}`, '🌸'),
-    quote('✨ Keep the conversation flowing — rare anime characters spawn as you chat.\nWhen a waifu appears, use **/grab character name** to capture them!'),
+    `<b>🌸 ${htmlEsc(botName)}</b> ✦ <i>Blooming in ${htmlEsc(groupTitle)}</i>`,
     '',
-    quote('🎴 Use /harem to see your collection, or /help for all commands.'),
+    '<blockquote>✨ Keep the conversation flowing — rare anime characters spawn as you chat.\nWhen a waifu appears, use <b>/grab character name</b> to capture them!</blockquote>',
+    '',
+    '<blockquote>🎴 Use /harem to see your collection, or /help for all commands.</blockquote>',
   ].join('\n');
 }
 
-/** Buttons under /start: add to group, support, help, and back to home (private). */
-export function startKeyboard({ botUsername, supportUrl, privateChat }) {
+/**
+ * Buttons under /start, in Fiona's order: Add to Group; Support and Updates
+ * (when a link is configured); Help; Owner. Language is left out until the
+ * bot has a /lang command.
+ */
+export function startKeyboard({ botUsername, supportUrl, updatesUrl, ownerId }) {
   const rows = [];
-  if (botUsername) rows.push([urlBtn('➕ Add to Group', `https://t.me/${botUsername}?startgroup=true`)]);
-  if (supportUrl) rows.push([urlBtn('💬 Support', supportUrl)]);
-  const nav = [btn('📖 Help', 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' })];
-  if (privateChat) nav.push(btn('🏠 Home', 'nav:home', { icon: 'HOME' }));
-  rows.push(nav);
+  if (botUsername) rows.push([urlBtn('Add to Group', `https://t.me/${botUsername}?startgroup=true`, { style: 'primary', icon: 'BOT' })]);
+  const links = [];
+  if (supportUrl) links.push(urlBtn('Support', supportUrl, { style: 'success', icon: 'CHAT_BUBBLE' }));
+  if (updatesUrl) links.push(urlBtn('Updates', updatesUrl, { style: 'success', icon: 'MEGAPHONE' }));
+  if (links.length) rows.push(links);
+  rows.push([btn('Help', 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' })]);
+  if (ownerId) rows.push([urlBtn('Owner', `tg://user?id=${ownerId}`, { style: 'primary', icon: 'CROWN_OWNER' })]);
   return { inline_keyboard: rows };
 }
 

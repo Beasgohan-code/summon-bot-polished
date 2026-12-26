@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
+import { userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
@@ -270,6 +270,17 @@ function parseDurationMinutes(raw, fallback = 10) {
 }
 
 // ------------------------------------------------------------------ FSM
+/** Owner snapshot of one user's wallet and premium (Fiona's User snapshot). */
+async function snapshotCard(target) {
+  const tier = tierOf(target.premiumTier, target.premiumUntil, now());
+  const premiumLine = tier ? `${PREMIUM_TIER_BY_KEY[tier]?.label ?? tier} · until ${new Date(target.premiumUntil * 1000).toISOString().slice(0, 10)}` : 'None (free)';
+  const cards = await store.cardsByUser(target.id);
+  return userSnapshotRich({
+    id: target.id, name: target.firstName || String(target.id), coins: formatCoins(target.balance),
+    stars: await getStars(store, target.id), characters: cards.length, premiumLine,
+  });
+}
+
 async function processFsm(message, user, chatId) {
   const text = message.text;
   if (!user || !chatId || !text || text.startsWith('/')) return false;
@@ -279,7 +290,41 @@ async function processFsm(message, user, chatId) {
   const clear = () => store.deleteState(user.id, chatId);
 
   // Pending update/bulk/grant states wait for a button tap; let text pass through.
-  if (state.action.startsWith('upd:pending:') || state.action === 'bulk:pending' || state.action === 'gp:tier' || state.action === 'up:review') return false;
+  if (state.action.startsWith('upd:pending:') || state.action === 'bulk:pending' || state.action === 'gp:tier' || state.action === 'up:review' || state.action.startsWith('adj:confirm:')) return false;
+
+  if (state.action === 'inspect:target' || state.action.startsWith('adj:target:') || state.action.startsWith('adj:amount:')) {
+    await clear();
+    if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
+    const token = text.trim().split(/\s+/)[0] ?? '';
+    const resolveUser = async () => (/^-?\d+$/.test(token) ? store.getUser(Number(token)) : store.getUserByUsername(token.replace(/^@/, '')));
+    if (state.action === 'inspect:target') {
+      const target = await resolveUser();
+      if (!target) { await sendRich(chatId, targetNotFoundRich(token)); return true; }
+      await sendRich(chatId, await snapshotCard(target));
+      return true;
+    }
+    if (state.action.startsWith('adj:target:')) {
+      const kind = state.action.slice('adj:target:'.length);
+      const target = await resolveUser();
+      if (!target) { await sendRich(chatId, targetNotFoundRich(token)); return true; }
+      await store.setState({ userId: user.id, chatId, action: `adj:amount:${kind}:${target.id}`, data: '', expiresAt: now() + 120 });
+      await sendRich(chatId, adjustPromptRich('amount', kind), { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'adj:x' }]] });
+      return true;
+    }
+    const [, , kind, idRaw] = state.action.split(':');
+    const raw = text.trim();
+    const negative = raw.startsWith('-');
+    const parsed = parsePrice(negative ? raw.slice(1) : raw);
+    if (parsed === null || parsed === 0) { await say(chatId, '❌ Invalid amount — e.g. `25k` or `-500`.'); return true; }
+    const amount = negative ? -parsed : parsed;
+    const target = await store.getUser(Number(idRaw));
+    if (!target) { await sendRich(chatId, targetNotFoundRich(idRaw)); return true; }
+    await store.setState({ userId: user.id, chatId, action: `adj:confirm:${kind}:${target.id}:${amount}`, data: '', expiresAt: now() + 120 });
+    await sendRich(chatId, adjustConfirmRich({ kind, targetName: target.firstName || String(target.id), amount }), {
+      inline_keyboard: [[{ text: '✅ Confirm', callback_data: 'adj:ok', style: 'danger' }, { text: '✖ Cancel', callback_data: 'adj:x' }]],
+    });
+    return true;
+  }
 
   if (state.action.startsWith('up:')) {
     const step = state.action.slice('up:'.length);
@@ -2084,6 +2129,22 @@ async function handleCommand(name, args, message, user, group, _ctx) {
           [{ text: '✖ Cancel', callback_data: 'gp:x' }],
         ],
       });
+      return;
+    }
+    case 'inspect': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const target = await resolveTarget(message, args);
+      if (target) { await sendRich(chatId, await snapshotCard(target)); return; }
+      await store.setState({ userId: from.id, chatId, action: 'inspect:target', data: '', expiresAt: now() + 120 });
+      await sendRich(chatId, adjustPromptRich('target', 'c').replace('Adjust balance', 'Inspect user'), { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'adj:x' }]] });
+      return;
+    }
+    case 'adjust': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      await sendRich(chatId, adjustPickRich(), { inline_keyboard: [
+        [{ text: '💰 Coins', callback_data: 'adj:k:c' }, { text: '⭐ Stars', callback_data: 'adj:k:b' }],
+        [{ text: '✖ Cancel', callback_data: 'adj:x' }],
+      ] });
       return;
     }
     case 'premiumstats': {

@@ -1262,6 +1262,45 @@ export function staffChangeFailedRich() {
   return [cardHeading('Staff change failed', '❌'), quote('No success was reported. Nothing was saved.')].join('\n');
 }
 
+/** Owner "Inspect user" snapshot (Fiona's User snapshot card). */
+export function userSnapshotRich({ id, name, coins, stars, characters, premiumLine }) {
+  return [cardHeading('User snapshot', '🔎'),
+    quote([`👤 **${mdEscape(name)}** · \`${id}\``, '',
+      `💰 Coins · \`${coins}\``, `⭐ Stars · \`${stars}\``,
+      `🎴 Characters · \`${characters}\``, `👑 Premium · ${mdEscape(premiumLine)}`].join('\n'))].join('\n');
+}
+
+export function adjustPickRich() {
+  return [cardHeading('Adjust balance', '💰'), quote('Choose what to adjust.')].join('\n');
+}
+
+export function adjustPromptRich(step, kind) {
+  const what = kind === 'c' ? 'coins' : 'stars';
+  const text = step === 'target'
+    ? 'Send the user ID or @username to adjust.'
+    : `Send the ${what} to add, or a minus to deduct — for example \`25k\` or \`-500\`.`;
+  return [cardHeading('Adjust balance', '💰'), quote(text)].join('\n');
+}
+
+/** Fiona's confirm step before a balance change is applied. */
+export function adjustConfirmRich({ kind, targetName, amount }) {
+  const what = kind === 'c' ? 'coins' : 'stars';
+  const sign = amount < 0 ? '−' : '+';
+  return [cardHeading('Confirm adjustment', '💰'),
+    quote(`${sign}**${Math.abs(amount)}** ${what} for ${mdEscape(targetName)}.\nTap Confirm to apply, or cancel.`)].join('\n');
+}
+
+export function adjustDoneRich({ kind, targetName, amount, newBalance }) {
+  const what = kind === 'c' ? 'coins' : 'stars';
+  const sign = amount < 0 ? '−' : '+';
+  return [cardHeading('Done', '✅'),
+    quote(`${sign}${Math.abs(amount)} ${what} for ${mdEscape(targetName)} — balance now \`${newBalance}\`\n\n*Logged to audit.*`)].join('\n');
+}
+
+export function adjustCancelledRich() {
+  return [cardHeading('Adjustment cancelled', 'ℹ️'), quote('Nothing was changed.')].join('\n');
+}
+
 /** Progress cards Fiona shows while a change is being applied. */
 export function deletingRich(id) {
   return [cardHeading('DELETING', '🗑️'), quote(`⏳ Removing character #${id}…`)].join('\n');

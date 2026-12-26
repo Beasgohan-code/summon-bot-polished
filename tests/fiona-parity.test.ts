@@ -276,3 +276,15 @@ describe("progress and cancel cards", () => {
     expect(m.giftCancelledRich()).toContain("#### ℹ️ Gift cancelled");
   });
 });
+
+describe("owner inspect and adjust wizard cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.userSnapshotRich({ id: 1, name: "Ada", coins: "5", stars: "2", characters: 3, premiumLine: "None (free)" })).toContain("#### 🔎 User snapshot");
+    expect(m.adjustPickRich()).toContain("#### 💰 Adjust balance");
+    expect(m.adjustPromptRich("amount", "c")).toContain("coins");
+    expect(m.adjustConfirmRich({ kind: "b", targetName: "Ada", amount: -5 })).toContain("−**5** stars");
+    expect(m.adjustDoneRich({ kind: "c", targetName: "Ada", amount: 25, newBalance: "1K" })).toContain("#### ✅ Done");
+    expect(m.adjustCancelledRich()).toContain("Nothing was changed.");
+  });
+});

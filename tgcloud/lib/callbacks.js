@@ -3,7 +3,7 @@
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
 import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
-import { GRANT_DURATIONS, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { GRANT_DURATIONS, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
   helpRich, homeKeyboard, homeRich, premiumKeyboard, premiumRich, profileRich, questKeyboard,
@@ -19,7 +19,7 @@ import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInve
 import { getBotUsername, hasPerm, audit } from './core.js';
 import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
-import { deletingRich, applyingUpdateRich, applyingBulkRich, grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
+import { adjustPromptRich, adjustDoneRich, adjustCancelledRich, deletingRich, applyingUpdateRich, applyingBulkRich, grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
   handleWordseekCallback, handleWordseekReviewCallback,
@@ -546,6 +546,48 @@ export async function handleCallback(callback, ctx) {
         ? 'Already claimed — thanks for repping Summon Bot!'
         : 'Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.'}`,
         backKeyboard('nav:wallet'));
+      return;
+    }
+    if (data.startsWith('adj:k:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      const kind = data.slice('adj:k:'.length);
+      if (kind !== 'c' && kind !== 'b') { await toast(callback, 'Unknown balance.', true); return; }
+      await store.setState({ userId: user.id, chatId, action: `adj:target:${kind}`, data: '', expiresAt: now() + 120 });
+      await showPanel(callback, chatId, adjustPromptRich('target', kind), { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'adj:x' }]] });
+      return;
+    }
+    if (data === 'adj:ok') {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      const state = await store.getState(user.id, chatId);
+      const m = /^adj:confirm:(c|b):(\d+):(-?\d+)$/.exec(state?.action ?? '');
+      if (!m || state.expiresAt <= now()) { await toast(callback, 'This adjustment expired. Start again with /adjust.', true); return; }
+      const [, kind, idRaw, amtRaw] = m;
+      const amount = Number(amtRaw);
+      const target = await store.getUser(Number(idRaw));
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      if (!target) { await toast(callback, 'User not found.', true); return; }
+      let shown;
+      if (kind === 'c') {
+        const next = Math.max(0, target.balance + amount);
+        await store.patchUser(target.id, { balance: next });
+        shown = formatCoins(next);
+      } else {
+        const before = await getStars(store, target.id);
+        const after = Math.max(0, before + amount);
+        await addStars(store, target.id, after - before);
+        shown = `${after}⭐`;
+      }
+      await audit('Balance adjusted', `${kind} ${amount} → ${target.id} by ${user.id}`);
+      await showPanel(callback, chatId, adjustDoneRich({ kind, targetName: target.firstName || String(target.id), amount, newBalance: shown }), undefined);
+      await toast(callback, 'Applied.');
+      return;
+    }
+    if (data === 'adj:x') {
+      if (!user) return;
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, adjustCancelledRich(), undefined);
       return;
     }
     if (data === 'up:x') {

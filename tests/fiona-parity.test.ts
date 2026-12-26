@@ -159,3 +159,17 @@ describe("target, claim and broadcast cards", () => {
     expect(m.unavailableRich("claim")).toContain("Please retry shortly.");
   });
 });
+
+describe("delete and premium admin cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.deleteCharacterPromptRich("Hanako")).toContain("#### 🗑️ DELETE CHARACTER");
+    expect(m.characterDeletedRich("Hanako")).toContain("#### 🗑️ Character deleted");
+    expect(m.deletionCancelledRich()).toContain("Nothing was deleted.");
+    expect(m.premiumRevokePromptRich("Ada", "Gold")).toContain("#### 🚫 Confirm revoke");
+    expect(m.premiumRevokedRich("Ada")).toContain("#### 🚫 PREMIUM REVOKED");
+    expect(m.premiumStatusRich({ name: "Ada", tierLabel: null })).toContain("No active premium.");
+    expect(m.premiumStatusRich({ name: "Ada", tierLabel: "Gold", until: "2027-01-01 00:00 UTC" })).toContain("#### 👑 Premium status");
+    expect(m.premiumStatsRich(3, [{ label: "Gold", count: 2 }])).toContain("#### 📊 Premium stats");
+  });
+});

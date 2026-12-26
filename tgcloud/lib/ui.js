@@ -1094,6 +1094,45 @@ export function claimGroupRich(chatIdValue) {
 }
 
 /** Fiona's broadcast completion card. */
+/** Fiona's DELETE CHARACTER confirmation (/delchar). */
+export function deleteCharacterPromptRich(name) {
+  return [cardHeading('DELETE CHARACTER', '🗑️'),
+    quote(`⚠️ **${mdEscape(name)}** and every copy owned by collectors will be removed.\nTap the button within 60 seconds to confirm.`)].join('\n');
+}
+
+export function characterDeletedRich(name) {
+  return [cardHeading('Character deleted', '🗑️'), quote(`**${mdEscape(name)}** and its cards were removed.`)].join('\n');
+}
+
+export function deletionCancelledRich() {
+  return [cardHeading('Deletion cancelled', '✅'), quote('Nothing was deleted.')].join('\n');
+}
+
+/** Fiona's "Confirm revoke" card for owner premium removal. */
+export function premiumRevokePromptRich(name, tierLabel) {
+  return [cardHeading('Confirm revoke', '🚫'),
+    quote(`Remove **${mdEscape(tierLabel)}** premium from ${mdEscape(name)}?\nTap the button within 60 seconds to confirm.`)].join('\n');
+}
+
+export function premiumRevokedRich(name) {
+  return [cardHeading('PREMIUM REVOKED', '🚫'), quote(`Premium removed from ${mdEscape(name)}.`)].join('\n');
+}
+
+/** Fiona's owner premium status card (/premiumstatus). */
+export function premiumStatusRich({ name, tierLabel, until }) {
+  const lines = tierLabel
+    ? [`👑 **${mdEscape(tierLabel)}** until \`${until}\``]
+    : ['No active premium.'];
+  return [cardHeading('Premium status', '👑'), quote(`**User:** ${mdEscape(name)}\n${lines.join('\n')}`)].join('\n');
+}
+
+/** Fiona's owner premium stats card (/premiumstats). */
+export function premiumStatsRich(total, byTier) {
+  const rows = byTier.map((t) => `${mdEscape(t.label)} · **${t.count}**`);
+  return [cardHeading('Premium stats', '📊'),
+    quote([`**Active premium users:** ${total}`, ...rows].join('\n'))].join('\n');
+}
+
 /** Fiona's broadcast progress card, shown before delivery starts. */
 export function broadcastProgressRich(total) {
   return [cardHeading('Broadcast in progress', '📢'),

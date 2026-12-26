@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -1925,9 +1925,46 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         ? await store.getCharacter(Number(args.trim()))
         : await findCharacterByGuess(store, args);
       if (!character) { await say(chatId, 'Usage: <code>/delchar &lt;name|id&gt;</code>'); return; }
-      await store.deleteCharacter(character.id);
-      await say(chatId, `🗑️ Deleted <b>${esc(character.name)}</b> and its cards.`);
-      await audit('Character deleted', `${character.name} by ${from.id}`);
+      await sendRich(chatId, deleteCharacterPromptRich(character.name), {
+        inline_keyboard: [[{ text: '🗑️ Yes, delete it', callback_data: `delchar:confirm:${character.id}`, style: 'danger' }, { text: '✖ Cancel', callback_data: 'delchar:cancel' }]],
+      });
+      return;
+    }
+    case 'revokepremium': case 'unpremium': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const target = await resolveTarget(message, args);
+      if (!target) { await say(chatId, 'Usage: <code>/revokepremium &lt;@user|id&gt;</code>'); return; }
+      const tier = tierOf(target.premiumTier, target.premiumUntil, now());
+      if (!tier) { await sendRich(chatId, premiumStatusRich({ name: target.firstName || String(target.id), tierLabel: null })); return; }
+      await sendRich(chatId, premiumRevokePromptRich(target.firstName || String(target.id), PREMIUM_TIER_BY_KEY[tier]?.label ?? tier), {
+        inline_keyboard: [[{ text: '🚫 Yes, revoke premium', callback_data: `premium:revoke:${target.id}`, style: 'danger' }]],
+      });
+      return;
+    }
+    case 'premiumstatus': case 'pstatus': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const target = await resolveTarget(message, args);
+      if (!target) { await say(chatId, 'Usage: <code>/premiumstatus &lt;@user|id&gt;</code>'); return; }
+      const tier = tierOf(target.premiumTier, target.premiumUntil, now());
+      const until = target.premiumUntil > now() ? new Date(target.premiumUntil * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
+      await sendRich(chatId, premiumStatusRich({
+        name: target.firstName || String(target.id),
+        tierLabel: tier ? (PREMIUM_TIER_BY_KEY[tier]?.label ?? tier) : null,
+        until,
+      }));
+      return;
+    }
+    case 'premiumstats': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const users = await store.listUsers(100_000);
+      const counts = new Map();
+      for (const u of users) {
+        const tier = tierOf(u.premiumTier, u.premiumUntil, now());
+        if (tier) counts.set(tier, (counts.get(tier) ?? 0) + 1);
+      }
+      const byTier = [...counts.entries()].map(([key, count]) => ({ label: PREMIUM_TIER_BY_KEY[key]?.label ?? key, count }));
+      const total = byTier.reduce((sum, t) => sum + t.count, 0);
+      await sendRich(chatId, premiumStatsRich(total, byTier));
       return;
     }
     case 'spawn': {

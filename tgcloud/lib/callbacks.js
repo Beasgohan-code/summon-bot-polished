@@ -16,7 +16,8 @@ import { SETTING_BY_KEY, readSettings } from './settings.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
-import { getBotUsername } from './core.js';
+import { getBotUsername, hasPerm, audit } from './core.js';
+import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich } from './ui.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
   handleWordseekCallback, handleWordseekReviewCallback,
@@ -543,6 +544,35 @@ export async function handleCallback(callback, ctx) {
         ? 'Already claimed — thanks for repping Summon Bot!'
         : 'Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.'}`,
         backKeyboard('nav:wallet'));
+      return;
+    }
+    if (data.startsWith('delchar:confirm:')) {
+      if (!user) return;
+      if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
+      const characterId = Number(data.slice('delchar:confirm:'.length));
+      const character = Number.isInteger(characterId) ? await store.getCharacter(characterId) : null;
+      if (!character) { await toast(callback, 'Character not found.', true); return; }
+      await store.deleteCharacter(character.id);
+      await audit('Character deleted', `${character.name} by ${user.id}`);
+      await showPanel(callback, chatId, characterDeletedRich(character.name), undefined);
+      await toast(callback, 'Deleted.');
+      return;
+    }
+    if (data === 'delchar:cancel') {
+      await showPanel(callback, chatId, deletionCancelledRich(), undefined);
+      return;
+    }
+    if (data.startsWith('premium:revoke:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      const targetId = Number(data.slice('premium:revoke:'.length));
+      if (!Number.isInteger(targetId)) { await toast(callback, 'Invalid user id.', true); return; }
+      const target = await store.getUser(targetId);
+      if (!target) { await toast(callback, 'User not found.', true); return; }
+      await store.patchUser(targetId, { premiumUntil: 0, premiumTier: '' });
+      await audit('Premium revoked', `${targetId} by ${user.id}`);
+      await showPanel(callback, chatId, premiumRevokedRich(target.firstName || String(targetId)), undefined);
+      await toast(callback, 'Premium revoked.');
       return;
     }
     if (data.startsWith('removeall:confirm:')) {

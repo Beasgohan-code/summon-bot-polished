@@ -4,6 +4,7 @@
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeLine, badgeRich, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
 import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './config.js';
+import { nowMs, memoryUsage, processUptimeSec, processVersion, cpuPercent } from './runtime.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
@@ -272,15 +273,9 @@ function parseDurationMinutes(raw, fallback = 10) {
 // ------------------------------------------------------------------ FSM
 const BOT_STARTED_AT = Date.now();
 // CPU% is measured since the previous call, like Fiona's psutil cpu_percent(interval=None).
-let cpuSample = { usage: process.cpuUsage(), at: process.hrtime.bigint() };
 function processHealth() {
-  const at = process.hrtime.bigint();
-  const usage = process.cpuUsage();
-  const wallUs = Number(at - cpuSample.at) / 1000;
-  const cpuUs = (usage.user - cpuSample.usage.user) + (usage.system - cpuSample.usage.system);
-  cpuSample = { usage, at };
-  const cpuPct = wallUs > 0 ? Math.min(100, (cpuUs / wallUs) * 100) : 0;
-  return { uptime: formatUptime(), rssMb: process.memoryUsage().rss / (1024 * 1024), cpuPct };
+  const mem = memoryUsage();
+  return { uptime: formatUptime(), rssMb: mem ? mem.rss / (1024 * 1024) : 0, cpuPct: cpuPercent() ?? 0 };
 }
 /** Fiona's uptime label: "2h 5m 3s". */
 function formatUptime() {
@@ -759,9 +754,9 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     }
     case 'ping': {
       // Fiona's /ping: time the Telegram round trip, then edit the placeholder into a health table.
-      const t0 = performance.now();
+      const t0 = nowMs();
       const probe = await api.sendMessage({ chat_id: chatId, text: '🏓 Pinging…' });
-      const responseMs = performance.now() - t0;
+      const responseMs = nowMs() - t0;
       const health = processHealth();
       await api.editMessageText({ chat_id: chatId, message_id: probe.message_id, text: pingHealthHtml({ responseMs, ...health }), parse_mode: 'HTML' })
         .catch(() => undefined);
@@ -2134,12 +2129,13 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'health': {
       if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
       const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MiB`;
-      const mem = process.memoryUsage();
+      const mem = memoryUsage() ?? { heapUsed: 0, rss: 0 };
+      const uptime = processUptimeSec();
       const pairs = [
-        ['Uptime', formatDuration(Math.floor(process.uptime()))],
+        ['Uptime', uptime === null ? formatUptime() : formatDuration(Math.floor(uptime))],
         ['Heap used', mb(mem.heapUsed)],
         ['Resident memory', mb(mem.rss)],
-        ['Node', process.version],
+        ['Node', processVersion()],
         ['Users', String(await store.countUsers())],
         ['Characters', String(await store.countCharacters())],
         ['Cards', String(await store.countCards())],

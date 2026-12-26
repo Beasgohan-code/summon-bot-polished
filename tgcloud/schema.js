@@ -232,7 +232,7 @@ export const wordseekGames = table('wordseek_games', {
   startedAt: integer('started_at').notNull().default(0),
   lastActivity: integer('last_activity').notNull().default(0),
 }, (t) => ({
-  idxStatus: index('idx_wordseek_status').on(t.status, t.last_activity),
+  idxStatus: index('idx_wordseek_status').on(t.status, t.lastActivity),
 }));
 
 export const wordseekScores = table('wordseek_scores', {
@@ -263,7 +263,7 @@ export const wordseekSuggestions = table('wordseek_suggestions', {
   reviewedBy: integer('reviewed_by').notNull().default(0),
   reviewedAt: integer('reviewed_at').notNull().default(0),
 }, (t) => ({
-  idxStatus: index('idx_wordseek_sugg_status').on(t.status, t.created_at),
+  idxStatus: index('idx_wordseek_sugg_status').on(t.status, t.createdAt),
 }));
 
 export const funRequests = table('fun_requests', {

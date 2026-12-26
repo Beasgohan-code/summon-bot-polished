@@ -385,3 +385,20 @@ describe("wizard screens (test hardening)", () => {
     expect(out).toContain("moderate");
   });
 });
+
+describe("schema indexes", () => {
+  it("every index column resolves to a declared column", async () => {
+    const schema = await import("../tgcloud/schema.js");
+    const problems: string[] = [];
+    for (const [exportName, def] of Object.entries(schema)) {
+      const tableDef = def as { __table?: boolean; name?: string; constraints?: Record<string, unknown> };
+      if (!tableDef?.__table) continue;
+      for (const [key, c] of Object.entries(tableDef.constraints ?? {})) {
+        const idx = c as { __index?: boolean; name?: string; columns?: unknown[] };
+        if (!idx?.__index) continue;
+        if (!idx.columns?.length || idx.columns.some((col) => !col)) problems.push(`${exportName}.${key} (${idx.name})`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});

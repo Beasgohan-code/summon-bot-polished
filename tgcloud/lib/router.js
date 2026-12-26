@@ -2,7 +2,7 @@
 // Runs on Telegram's own serverless runtime (tgcloud): payload is the
 // unwrapped Message, ctx.update is the full update.
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeLine, badgeRich, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
+import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeRich, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
 import { getOwnerId, metaInvalidate, getSupportUrl, getUpdatesUrl, getWebappUrl } from './config.js';
 import { nowMs, memoryUsage, processUptimeSec, processVersion, cpuPercent } from './runtime.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
@@ -12,7 +12,7 @@ import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivat
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
-import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
+import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, mdEscape, table as mdTable } from './rich.js';
 import {
@@ -126,30 +126,21 @@ export const BOT_COMMANDS = [
 ];
 
 // ------------------------------------------------------------------ helpers
-async function celebrate(result, guesser, chatId, spawnMessageId, guessMessageId) {
-  const { character, card, isNew } = result;
+async function celebrate(result, guesser, chatId, spawnMessageId, guessMessageId, reactionText = 'Unknown time') {
+  const { character } = result;
   if (guessMessageId) await react(chatId, guessMessageId, '❤️');
-  const badges = await badgeLine(guesser);
-  const bonusLines = [
-    result.milestoneBonus > 0 ? `🏅 <b>Catch milestone bonus</b> · +${formatCoins(result.milestoneBonus)}🪙` : '',
-    !isNew && result.duplicateBonus > 0 ? `🎴 <b>Duplicate bonus</b> · +${formatCoins(result.duplicateBonus)}🪙` : '',
-  ].filter(Boolean);
-  // Fiona's catch card: the character quote, her reward lines and her
-  // closing line naming the catcher.
+  // Fiona's captured card. The bounty includes the duplicate and milestone bonuses.
   const reward = (result.catchPay ?? 0) + (result.duplicateBonus ?? 0) + (result.milestoneBonus ?? 0);
-  const caption = characterInfoRich({
+  const fresh = (await store.getUser(guesser.id)) ?? guesser;
+  const caption = captureCaption({
+    catcherId: guesser.id,
+    catcherName: guesser.firstName || guesser.name || 'collector',
     name: character.name,
     anime: character.series,
     rarity: rarityLabel(character.rarity),
-    id: character.id,
-    heading: 'Character caught',
-    icon: '🎉',
-    extra: [
-      `🎴 <b>Card</b> · <code>#${card.id}</code>${isNew ? ' · ✨ New character!' : ''}`,
-      `💰 <b>Reward</b> · +${formatCoins(reward)} coins`,
-      ...bonusLines,
-    ],
-    footer: `<i>${mention(guesser)} caught a character!${badges ? ` ${badges}` : ''}</i>`,
+    reactionText,
+    bounty: reward,
+    balance: fresh.balance,
   });
   let edited = false;
   if (spawnMessageId) {
@@ -687,7 +678,8 @@ export async function handleMessage(message, ctx) {
         if (character && guessed?.id === character.id) {
           const result = await tryCatch(store, chatId, user, text, t);
           if (result.status === 'caught') {
-            await celebrate(result, user, chatId, alive.messageId, message.message_id);
+            const reactionSec = Math.max(0, t - (alive.expiresAt - (group.spawnSeconds ?? 0)));
+            await celebrate(result, user, chatId, alive.messageId, message.message_id, `${reactionSec} seconds`);
             await afterCatch(user, result.character, result.card);
             await bumpGroupScores(chatId, user.id);
             return;
@@ -1587,11 +1579,12 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const spawn = await store.getSpawn(chatId);
       const result = await tryCatch(store, chatId, u, args, now());
       if (result.status === 'caught') {
-        await celebrate(result, u, chatId, spawn?.messageId ?? 0, message.message_id);
+        const reactionSec = spawn && group ? Math.max(0, now() - (spawn.expiresAt - (group.spawnSeconds ?? 0))) : null;
+        await celebrate(result, u, chatId, spawn?.messageId ?? 0, message.message_id, reactionSec === null ? 'Unknown time' : `${reactionSec} seconds`);
         await afterCatch(u, result.character, result.card);
         await bumpGroupScores(chatId, u.id);
       } else if (result.status === 'miss') {
-        await sendRich(chatId, incorrectGuessRich());
+        await sendTextSafe(chatId, incorrectGuessHtml());
       } else {
         await say(chatId, 'No character is alive right now. Chat to spawn one!');
       }

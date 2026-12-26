@@ -352,12 +352,41 @@ export function premiumText() {
   return `<blockquote><b>${em('crown', '👑')} Summon Premium</b></blockquote>\n${lines.join('\n\n')}\n\nPay with Telegram Stars — activation is instant and stacks if you renew early.`;
 }
 
+/** Fiona's spawn caption (spawn_caption), with the bot name set to Summon Bot. */
 export function spawnCaption(character, group, expiresIn) {
-  void group;
+  void group; void expiresIn;
   const rarity = RARITIES.find((r) => r.key === character.rarity);
-  return `<blockquote><b>${rarity ? `${rarity.emoji} ${rarity.label}` : character.rarity}</b> has appeared!</blockquote>
-A wild character is hiding in this chat. Type its <b>exact name</b> to claim it — first correct guess wins.
-<blockquote expandable>⏳ It flees in ${formatDuration(expiresIn)}. Series hints cost 50🪙 with the button below.</blockquote>`;
+  const label = rarity ? rarity.label : character.rarity;
+  return [
+    '<b>🌸 Summon Bot</b> ✦ <i>Rare Appearance</i>',
+    '',
+    `✨ A Wild <b>${esc(label)}</b> Character Has Appeared!`,
+    '',
+    '🎯 <b>Grab them first:</b>',
+    '💬 Use <b>/grab character name</b> to capture this character!',
+    '⏱️ <i>Hurry before someone else snatches their heart!</i>',
+  ].join('\n');
+}
+
+/**
+ * Fiona's captured card (guess_captured_caption). Energy is left out because
+ * this bot has no energy system. The bounty line includes all bonuses paid.
+ */
+export function captureCaption({ catcherId, catcherName, name, anime, rarity, reactionText, bounty, balance }) {
+  return [
+    '<b>🌸 Summon Bot</b> ✦ <i>Captured</i>',
+    `🎉 <b><a href="tg://user?id=${Number(catcherId)}">${esc(catcherName)}</a></b> caught a new character! 🎊`,
+    '',
+    `💮 <b>Name:</b> <b>${esc(name)}</b>`,
+    `🌸 <b>Anime:</b> <b>${esc(anime)}</b>`,
+    `💎 <b>Rarity:</b> <b>${esc(rarity)}</b>`,
+    '',
+    `⏱️ <b>Reaction Time:</b> <code>${esc(reactionText)}</code>`,
+    `💰 <b>Bounty Won:</b> <code>+${Number(bounty).toLocaleString('en-US')} coins</code>`,
+    `💳 <b>Vault Balance:</b> <code>${Number(balance).toLocaleString('en-US')} coins</code>`,
+    '',
+    '✨ <i>Added to your private harem gallery! Use /harem to admire.</i>',
+  ].join('\n');
 }
 
 /**
@@ -1112,9 +1141,9 @@ export function pinnedRich(title, entries, cap) {
 }
 
 /** Fiona's wrong-guess card, shown when a named guess misses the live character. */
-export function incorrectGuessRich() {
-  return [cardHeading('INCORRECT GUESS', '❌'),
-    quote('❌ **Incorrect Guess!** That wasn\'t the right name, senpai.\nTry again and claim this character!')].join('\n');
+/** Fiona's wrong-guess reply (guess_incorrect), sent as HTML. */
+export function incorrectGuessHtml() {
+  return "❌ <b>Incorrect Guess!</b> That wasn't the right name, senpai.\nTry again and claim this character!";
 }
 
 /**

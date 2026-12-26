@@ -7,8 +7,9 @@ import { calls, resetCalls } from "./stubs/sdk.js";
 import { handleMessage } from "../tgcloud/lib/router.js";
 import {
   auctionSettledRich, claimEmptyRich, claimQuotaRich, exchangeCompleteRich, favoriteConfirmKeyboard,
-  favoriteConfirmRich, favoriteResultRich, incorrectGuessRich, pinnedRich, weeklyClaimedRich,
+  favoriteConfirmRich, favoriteResultRich, pinnedRich, weeklyClaimedRich,
   wishlistAddedRich, wishlistRich, yourBidsRich,
+  incorrectGuessHtml, captureCaption, spawnCaption,
 } from "../tgcloud/lib/ui.js";
 
 const OWNER_ID = 4242;
@@ -83,7 +84,6 @@ describe("ported Fiona cards keep her titles and shapes", () => {
       weeklyClaimedRich(3),
       exchangeCompleteRich({ stars: 100, coins: 5000, starsLeft: 20, coinsLeft: 9000 }),
       pinnedRich("Your pinned characters", [{ art: "🌸", name: "Aoi", rarity: "common", series: "Anime" }], 10),
-      incorrectGuessRich(),
     ];
     for (const md of samples) expect(one(md)).toBe(1);
     expect(samples[0]).toContain("#### 🏆 Auction won");
@@ -93,7 +93,30 @@ describe("ported Fiona cards keep her titles and shapes", () => {
     expect(samples[4]).toContain("#### 🎁 Weekly reward claimed");
     expect(samples[5]).toContain("#### 💱 Exchange complete");
     expect(samples[6]).toContain("1/10 pinned");
-    expect(samples[7]).toContain("#### ❌ INCORRECT GUESS");
+  });
+});
+
+describe("Fiona catch and grab wording", () => {
+  it("wrong guess uses Fiona's text", () => {
+    const out = incorrectGuessHtml();
+    expect(out).toContain("❌ <b>Incorrect Guess!</b> That wasn't the right name, senpai.");
+    expect(out).toContain("Try again and claim this character!");
+  });
+
+  it("spawn caption names Summon Bot and the grab command", () => {
+    const out = spawnCaption({ name: "Aoi", rarity: "common" }, {}, 60);
+    expect(out).toContain("<b>🌸 Summon Bot</b> ✦ <i>Rare Appearance</i>");
+    expect(out).toContain("Use <b>/grab character name</b> to capture this character!");
+    expect(out).not.toContain("Nyxa");
+  });
+
+  it("captured card carries Fiona's labels and the bounty", () => {
+    const out = captureCaption({ catcherId: 7, catcherName: "Ann", name: "Aoi", anime: "Anime", rarity: "Common", reactionText: "4 seconds", bounty: 1500, balance: 9000 });
+    expect(out).toContain("<b>🌸 Summon Bot</b> ✦ <i>Captured</i>");
+    expect(out).toContain("caught a new character! 🎊");
+    expect(out).toContain("<code>+1,500 coins</code>");
+    expect(out).toContain("<code>9,000 coins</code>");
+    expect(out).not.toContain("Nyxa");
   });
 });
 

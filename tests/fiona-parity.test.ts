@@ -349,3 +349,39 @@ describe("staff confirm step", () => {
     expect(out).toContain("No sudo records were changed.");
   });
 });
+
+describe("wizard screens (test hardening)", () => {
+  it("upload wizard: progress, cancel button and review card", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.uploadStepRich(2, "Send the series.")).toContain("Upload wizard · 2/3");
+    expect(m.uploadCancelKeyboard().inline_keyboard[0][0].callback_data).toBe("up:x");
+    const review = m.uploadReviewRich({ name: "Mira", series: "Starfall", rarity: "Rare" });
+    expect(review).toContain("Review character details");
+    expect(review).toContain("Mira");
+    expect(review).toContain("Starfall");
+    expect(review).toContain("Confirm to add it, or cancel.");
+  });
+
+  it("upload done and failed cards name the new character or the reason", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const done = m.uploadDoneRich({ id: 42, name: "Mira", series: "", rarity: "Rare" });
+    expect(done).toContain("Character added");
+    expect(done).toContain("—");
+    expect(done).toContain("id `42`");
+    expect(m.uploadFailedRich("A character with that name already exists.")).toContain("already exists");
+  });
+
+  it("inspect prompt asks for an ID or username", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.inspectPromptRich();
+    expect(out).toContain("Inspect user");
+    expect(out).toContain("user ID or @username");
+  });
+
+  it("escapes markdown in staff names", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.staffChangePromptRich("add", "*Ann*", ["moderate"]);
+    expect(out).not.toContain("**Ann**");
+    expect(out).toContain("moderate");
+  });
+});

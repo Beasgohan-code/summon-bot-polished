@@ -1146,6 +1146,18 @@ export function updateCancelledRich(id) {
   return [cardHeading('Update cancelled', 'ℹ️'), quote(`No changes were made to **#${id}**.`)].join('\n');
 }
 
+/** Fiona's Admin credit card (/add). */
+export function adminCreditRich({ amount, unit, targetName, newBalance, negative = false }) {
+  const verb = negative ? 'deducted from' : 'credited to';
+  return [cardHeading('Admin credit', '⚡'),
+    quote(`${negative ? '−' : '+'}**${amount}** ${mdEscape(unit)} ${verb} ${mdEscape(targetName)}.\nNew balance: **${newBalance}**`)].join('\n');
+}
+
+/** Fiona's Runtime health card (/health), from [metric, value] pairs. */
+export function runtimeHealthRich(pairs) {
+  return [cardHeading('Runtime health', '📈'), statTable(pairs), '', note('Sampled just now.')].join('\n');
+}
+
 /** Fiona's broadcast progress card, shown before delivery starts. */
 export function broadcastProgressRich(total) {
   return [cardHeading('Broadcast in progress', '📢'),

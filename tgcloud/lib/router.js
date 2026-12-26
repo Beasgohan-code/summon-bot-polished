@@ -7,7 +7,7 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -1116,12 +1116,12 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         if (kind === 'c' || kind === 'coin' || kind === 'coins') {
           const next = Math.max(0, target.balance + amount);
           await store.patchUser(target.id, { balance: next });
-          await say(chatId, `💰 ${amount >= 0 ? '+' : '−'}<b>${formatCoins(Math.abs(amount))}🪙</b> ${amount >= 0 ? 'credited to' : 'deducted from'} ${mention(target)}. New balance: <b>${formatCoins(next)}🪙</b>.`);
+          await sendRich(chatId, adminCreditRich({ amount: formatCoins(Math.abs(amount)), unit: '🪙', targetName: target.firstName || String(target.id), newBalance: formatCoins(next), negative: amount < 0 }));
         } else {
           const before = await getStars(store, target.id);
           const after = Math.max(0, before + amount);
           await addStars(store, target.id, after - before);
-          await say(chatId, `⭐ ${amount >= 0 ? '+' : '−'}<b>${Math.abs(amount)}⭐</b> ${amount >= 0 ? 'credited to' : 'deducted from'} ${mention(target)}. New balance: <b>${after}⭐</b>.`);
+          await sendRich(chatId, adminCreditRich({ amount: Math.abs(amount), unit: '⭐', targetName: target.firstName || String(target.id), newBalance: `${after}⭐`, negative: amount < 0 }));
         }
         await audit('Admin /add', `${kind} ${amount} -> ${target.id} by ${from.id}`);
         return;
@@ -1960,6 +1960,22 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         tierLabel: tier ? (PREMIUM_TIER_BY_KEY[tier]?.label ?? tier) : null,
         until,
       }));
+      return;
+    }
+    case 'health': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MiB`;
+      const mem = process.memoryUsage();
+      const pairs = [
+        ['Uptime', formatDuration(Math.floor(process.uptime()))],
+        ['Heap used', mb(mem.heapUsed)],
+        ['Resident memory', mb(mem.rss)],
+        ['Node', process.version],
+        ['Users', String(await store.countUsers())],
+        ['Characters', String(await store.countCharacters())],
+        ['Cards', String(await store.countCards())],
+      ];
+      await sendRich(chatId, runtimeHealthRich(pairs));
       return;
     }
     case 'premiumstats': {

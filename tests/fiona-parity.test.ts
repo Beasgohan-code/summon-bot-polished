@@ -184,3 +184,16 @@ describe("character update card", () => {
     expect(m.updateCancelledRich(42)).toContain("#### ℹ️ Update cancelled");
   });
 });
+
+describe("admin credit and runtime health cards", () => {
+  it("keep Fiona's titles and copy", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const credit = m.adminCreditRich({ amount: "25K", unit: "🪙", targetName: "Ada", newBalance: "1.2K" });
+    expect(credit).toContain("#### ⚡ Admin credit");
+    expect(credit).toContain("+**25K** 🪙 credited to Ada.");
+    expect(m.adminCreditRich({ amount: 5, unit: "⭐", targetName: "Ada", newBalance: "3⭐", negative: true })).toContain("−**5** ⭐ deducted from Ada.");
+    const health = m.runtimeHealthRich([["Uptime", "1h"], ["Users", "9"]]);
+    expect(health).toContain("#### 📈 Runtime health");
+    expect(health).toContain("Sampled just now.");
+  });
+});

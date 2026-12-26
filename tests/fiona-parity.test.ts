@@ -208,3 +208,27 @@ describe("collector powers and roster fallback cards", () => {
     expect(m.unavailableRich("sudolist")).toContain("#### ⚠️ Staff roster unavailable");
   });
 });
+
+describe("character update wizard and bulk update", () => {
+  it("validates fields and rarity input", async () => {
+    const c = await import("../tgcloud/lib/charUpdate.js");
+    expect(c.parseRarityInput("1")).toBeTruthy();
+    expect(c.parseRarityInput("not-a-rarity-xyz")).toBeNull();
+    expect(c.fieldPatch("name", "  Hanako ", null)).toEqual({ name: "Hanako", nameKey: expect.any(String) });
+    expect(c.fieldPatch("series", "   ", null)).toBeNull();
+    expect(c.fieldPatch("rarity", "x", null)).toBeNull();
+    expect(c.fieldPatch("series", "Naruto", null)).toEqual({ series: "Naruto" });
+  });
+
+  it("keeps Fiona's wizard, preview and bulk card titles", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const ch = { id: 5, name: "Hanako", series: "Naruto", rarity: "common" };
+    expect(m.updateWizardRich(ch, "Common")).toContain("#### ✏️ Update character");
+    expect(m.updatePromptRich("name")).toContain("Send the new name");
+    expect(m.updatePreviewRich({ id: 5, field: "Name", oldValue: "A", newValue: "B" })).toContain("#### ✏️ UPDATE CHARACTER");
+    expect(m.bulkConfirmRich({ count: 3, skipped: 1, field: "Series", value: "X" })).toContain("#### 📦 CONFIRM BULK UPDATE");
+    expect(m.bulkUpdateDoneRich({ updated: 3, skipped: 0, field: "Series", value: "X" })).toContain("#### 📦 BULK UPDATE COMPLETE");
+    expect(m.bulkUpdateCancelledRich()).toContain("#### ℹ️ BULK UPDATE CANCELLED");
+    expect(m.updateCancelledRich(null)).toContain("No changes were made.");
+  });
+});

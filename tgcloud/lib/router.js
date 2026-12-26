@@ -7,7 +7,8 @@ import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './confi
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
-import { editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
+import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessRich, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeRich, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletRich, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -275,6 +276,30 @@ async function processFsm(message, user, chatId) {
   if (!state) return false;
   if (state.expiresAt <= now()) { await store.deleteState(user.id, chatId); return false; }
   const clear = () => store.deleteState(user.id, chatId);
+
+  // Pending update/bulk states wait for a button tap; let text pass through.
+  if (state.action.startsWith('upd:pending:') || state.action === 'bulk:pending') return false;
+
+  if (state.action.startsWith('upd:field:')) {
+    await clear();
+    const [, , idRaw, field] = state.action.split(':');
+    const character = await store.getCharacter(Number(idRaw));
+    if (!character || !UPDATE_FIELDS.includes(field)) { await say(chatId, '❌ Character not found.'); return true; }
+    const raw = text.trim();
+    let rarityKey = null;
+    if (field === 'rarity') {
+      rarityKey = parseRarityInput(raw);
+      if (!rarityKey) { await say(chatId, '❌ Invalid rarity — use 1–18 or a rarity name.'); return true; }
+    }
+    if (!fieldPatch(field, raw, rarityKey)) { await say(chatId, '❌ That value is empty.'); return true; }
+    const oldValue = field === 'name' ? character.name : field === 'series' ? (character.series || '—') : rarityLabel(character.rarity);
+    const newValue = field === 'rarity' ? rarityLabel(rarityKey) : raw;
+    await store.setState({ userId: user.id, chatId, action: `upd:pending:${character.id}:${field}`, data: raw, expiresAt: now() + 120 });
+    await sendRich(chatId, updatePreviewRich({ id: character.id, field: FIELD_TITLES[field], oldValue, newValue }), {
+      inline_keyboard: [[{ text: '✅ Confirm', callback_data: 'upd:ok', style: 'success' }, { text: '✖ Cancel', callback_data: 'upd:x' }]],
+    });
+    return true;
+  }
 
   if (state.action.startsWith('cfg:')) {
     await clear();
@@ -1153,7 +1178,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'maxupdate': {
       if (!(await requirePerm(chatId, from.id, 'chars'))) return;
       const parts = args.trim().split(/\s+/).filter(Boolean);
-      const ids = (parts[0] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+      const ids = (parts[0] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
       const fieldRaw = (parts[1] ?? '').toLowerCase();
       const value = parts.slice(2).join(' ').trim();
       const fieldMap = { name: 'name', anime: 'series', series: 'series', rarity: 'rarity', image: 'photo', photo: 'photo' };
@@ -1164,26 +1189,20 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       }
       let rarityKey = null;
       if (field === 'rarity') {
-        rarityKey = /^\d+$/.test(value) ? RARITIES[Number(value) - 1]?.key : rarityFromText(value)?.key;
+        rarityKey = parseRarityInput(value);
         if (!rarityKey) { await say(chatId, '❌ Invalid rarity — use 1–18 or a rarity name.'); return; }
       }
-      let updated = 0, skipped = 0;
+      const targets = [];
+      let skipped = 0;
       for (const rawId of ids) {
         const ch = /^\d+$/.test(rawId) ? await store.getCharacter(Number(rawId)) : null;
-        if (!ch) { skipped += 1; continue; }
-        if (field === 'name') {
-          const newKey = normalizeName(value);
-          await store.patchCharacter(ch.id, { name: value, nameKey: newKey });
-          if (newKey !== ch.nameKey) await store.metaSet(`alias:${ch.nameKey}`, String(ch.id));
-        } else if (field === 'rarity') {
-          await store.patchCharacter(ch.id, { rarity: rarityKey });
-        } else {
-          await store.patchCharacter(ch.id, { [field]: value });
-        }
-        updated += 1;
+        if (ch) targets.push(ch.id); else skipped += 1;
       }
-      await say(chatId, `✅ Bulk update done: <b>${updated}</b> updated · <b>${skipped}</b> skipped (not found). Field <code>${esc(fieldRaw)}</code> → “${esc(value)}”.`);
-      await audit('Maxupdate', `${fieldRaw} -> ${value} on ${ids.join(',')} by ${from.id}`);
+      if (!targets.length) { await say(chatId, '❌ No matching characters found.'); return; }
+      await store.setState({ userId: from.id, chatId, action: 'bulk:pending', data: JSON.stringify({ ids: targets, field, value, rarityKey }), expiresAt: now() + 120 });
+      await sendRich(chatId, bulkConfirmRich({ count: targets.length, skipped, field: FIELD_TITLES[field], value }), {
+        inline_keyboard: [[{ text: '📦 Confirm bulk update', callback_data: 'bulk:ok', style: 'danger' }, { text: '✖ Cancel', callback_data: 'bulk:x' }]],
+      });
       return;
     }
     case 'rdelete': {
@@ -1902,6 +1921,17 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     }
     case 'updatechar': case 'update': case 'gupdate': {
       if (!(await requirePerm(chatId, from.id, 'chars'))) return;
+      if (args.trim() && !args.includes('|')) {
+        const character = /^\d+$/.test(args.trim())
+          ? await store.getCharacter(Number(args.trim()))
+          : await findCharacterByGuess(store, args.trim());
+        if (!character) { await say(chatId, 'Usage: <code>/updatechar &lt;name|id&gt;</code> to pick a field, or <code>/updatechar OldName | NewName | Series | Rarity | alias</code>.'); return; }
+        const b = (field, label) => ({ text: label, callback_data: `upd:f:${character.id}:${field}` });
+        await sendRich(chatId, updateWizardRich(character, rarityLabel(character.rarity)), {
+          inline_keyboard: [[b('name', '✏️ Name'), b('series', '📚 Series'), b('rarity', '✨ Rarity')], [{ text: '✖ Cancel', callback_data: 'upd:x' }]],
+        });
+        return;
+      }
       const parts = args.split('|').map((x) => x.trim());
       const [lookup, newName = '', series = '', rarityText = '', alias = ''] = parts;
       const character = lookup ? await findCharacterByGuess(store, lookup) : null;

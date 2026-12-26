@@ -1145,8 +1145,57 @@ export function characterUpdatedRich(id, changes) {
 
 /** Fiona's "Update cancelled" card when nothing was changed. */
 export function updateCancelledRich(id) {
-  return [cardHeading('Update cancelled', 'ℹ️'), quote(`No changes were made to **#${id}**.`)].join('\n');
+  const target = id ? ` to **#${id}**` : '';
+  return [cardHeading('Update cancelled', 'ℹ️'), quote(`No changes were made${target}.`)].join('\n');
 }
+
+/** Fiona's "Update character" wizard panel: current values and the fields to pick. */
+export function updateWizardRich(character, rarityText) {
+  return [cardHeading('Update character', '✏️'),
+    quote([`🎴 **${mdEscape(character.name)}** · #${character.id}`,
+      `📚 **Series:** ${mdEscape(character.series || '—')}`,
+      `✨ **Rarity:** ${mdEscape(rarityText)}`,
+      '', 'Pick a field to edit.'].join('\n'))].join('\n');
+}
+
+/** Prompt shown after a field is picked. */
+export function updatePromptRich(field) {
+  const hint = field === 'rarity' ? 'a number from 1 to 18, or a rarity name' : `the new ${field}`;
+  return [cardHeading('Update character', '✏️'), quote(`Send ${hint} as your next message.`)].join('\n');
+}
+
+/** Fiona's UPDATE CHARACTER preview with confirm and cancel buttons. */
+export function updatePreviewRich({ id, field, oldValue, newValue }) {
+  const clip = (v) => { const t = String(v ?? '—'); return mdEscape(t.length > 80 ? `${t.slice(0, 77)}…` : t); };
+  return [cardHeading('UPDATE CHARACTER', '✏️'),
+    quote([`🎴 **Character #${id}**`, `🔧 **Field:** \`${mdEscape(field)}\``,
+      `↤ **Old:** \`${clip(oldValue)}\``, `↦ **New:** \`${clip(newValue)}\``,
+      '', 'Confirm to apply, or cancel.'].join('\n'))].join('\n');
+}
+
+/** Fiona's CONFIRM BULK UPDATE preview. */
+export function bulkConfirmRich({ count, skipped, field, value }) {
+  return [cardHeading('CONFIRM BULK UPDATE', '📦'),
+    quote([`🎴 **Characters to update:** ${count}`,
+      skipped ? `⚠️ **Not found (skipped):** ${skipped}` : '',
+      `🔧 **Field:** \`${mdEscape(field)}\``,
+      `↦ **New value:** \`${mdEscape(String(value))}\``].filter(Boolean).join('\n'))].join('\n');
+}
+
+/** Fiona's BULK UPDATE COMPLETE card. */
+export function bulkUpdateDoneRich({ updated, skipped, field, value }) {
+  return [cardHeading('BULK UPDATE COMPLETE', '📦'),
+    quote([`🎴 **Characters updated:** ${updated}`,
+      skipped ? `⚠️ **Skipped (removed after preview):** ${skipped}` : '',
+      `🔧 **Field:** \`${mdEscape(field)}\``,
+      `↦ **New value:** \`${mdEscape(String(value))}\``].filter(Boolean).join('\n'))].join('\n');
+}
+
+export function bulkUpdateCancelledRich() {
+  return [cardHeading('BULK UPDATE CANCELLED', 'ℹ️'), quote('No catalog or collector records were changed.')].join('\n');
+}
+
+/** Fiona's broadcast progress card, shown before delivery starts. */
 
 /** Fiona's Admin credit card (/add). */
 export function adminCreditRich({ amount, unit, targetName, newBalance, negative = false }) {

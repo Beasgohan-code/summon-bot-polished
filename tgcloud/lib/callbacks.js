@@ -17,7 +17,8 @@ import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername, hasPerm, audit } from './core.js';
-import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich } from './ui.js';
+import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
+import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
   handleWordseekCallback, handleWordseekReviewCallback,
@@ -544,6 +545,67 @@ export async function handleCallback(callback, ctx) {
         ? 'Already claimed — thanks for repping Summon Bot!'
         : 'Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.'}`,
         backKeyboard('nav:wallet'));
+      return;
+    }
+    if (data.startsWith('upd:f:')) {
+      if (!user) return;
+      if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
+      const [, , idRaw, field] = data.split(':');
+      const character = Number.isInteger(Number(idRaw)) ? await store.getCharacter(Number(idRaw)) : null;
+      if (!character || !['name', 'series', 'rarity'].includes(field)) { await toast(callback, 'Character not found.', true); return; }
+      await store.setState({ userId: user.id, chatId, action: `upd:field:${character.id}:${field}`, data: '', expiresAt: now() + 120 });
+      await showPanel(callback, chatId, updatePromptRich(field), { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'upd:x' }]] });
+      return;
+    }
+    if (data === 'upd:ok') {
+      if (!user) return;
+      const state = await store.getState(user.id, chatId);
+      const m = state?.action.match(/^upd:pending:(\d+):(name|series|rarity)$/);
+      if (!m || state.expiresAt <= now()) { await toast(callback, 'This update expired. Run /updatechar again.', true); return; }
+      if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
+      const field = m[2];
+      const character = await store.getCharacter(Number(m[1]));
+      const rarityKey = field === 'rarity' ? parseRarityInput(state.data) : null;
+      if (!character || (field === 'rarity' && !rarityKey)) { await toast(callback, 'Character not found.', true); return; }
+      const updated = await applyFieldUpdate(store, character, field, state.data, rarityKey);
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      if (!updated) { await toast(callback, 'Update failed.', true); return; }
+      const show = (c) => (field === 'rarity' ? rarityLabel(c.rarity) : c[field]);
+      await audit('Character updated', `#${updated.id} ${field} by ${user.id}`);
+      await showPanel(callback, chatId, characterUpdatedRich(updated.id, [{ label: FIELD_TITLES[field], old: show(character), new: show(updated) }]), undefined);
+      await toast(callback, 'Updated.');
+      return;
+    }
+    if (data === 'upd:x') {
+      if (!user) return;
+      const state = await store.getState(user.id, chatId);
+      const id = Number(state?.action.match(/^upd:(?:pending|field):(\d+):/)?.[1] ?? 0) || null;
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, updateCancelledRich(id), undefined);
+      return;
+    }
+    if (data === 'bulk:ok') {
+      if (!user) return;
+      const state = await store.getState(user.id, chatId);
+      if (state?.action !== 'bulk:pending' || state.expiresAt <= now()) { await toast(callback, 'This bulk update expired. Run /maxupdate again.', true); return; }
+      if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
+      const job = JSON.parse(state.data);
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      let updated = 0; let skipped = 0;
+      for (const id of job.ids) {
+        const ch = await store.getCharacter(id);
+        const done = ch ? await applyFieldUpdate(store, ch, job.field, job.value, job.rarityKey) : null;
+        if (done) updated += 1; else skipped += 1;
+      }
+      await audit('Maxupdate', `${job.field} -> ${job.value} on ${updated} by ${user.id}`);
+      await showPanel(callback, chatId, bulkUpdateDoneRich({ updated, skipped, field: FIELD_TITLES[job.field] ?? job.field, value: job.value }), undefined);
+      await toast(callback, `Updated ${updated}.`);
+      return;
+    }
+    if (data === 'bulk:x') {
+      if (!user) return;
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, bulkUpdateCancelledRich(), undefined);
       return;
     }
     if (data.startsWith('delchar:confirm:')) {

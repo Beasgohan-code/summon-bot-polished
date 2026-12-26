@@ -27,6 +27,9 @@ export const SETTINGS = [
   { key: 'ai:url', label: 'AI endpoint', icon: '🤖', kind: 'url', hint: 'https://… chat-completions endpoint' },
   { key: 'ai:model', label: 'AI model', icon: '🧠', kind: 'text', hint: 'model name, e.g. gpt-4o-mini' },
   { key: 'ai:key', label: 'AI API key', icon: '🔑', kind: 'secret', hint: 'API key — stored, never shown back' },
+  { key: 'imgbb:keys', label: 'ImgBB API keys', icon: '🖼️', kind: 'secret',
+    hint: 'comma-separated ImgBB keys, e.g. key1,key2 — stored, never shown back' },
+  { key: 'endtrz:key', label: 'Endtrz API key', icon: '🎞️', kind: 'secret', hint: 'Endtrz file-host key — stored, never shown back' },
 ];
 
 export const SETTING_BY_KEY = Object.fromEntries(SETTINGS.map((s) => [s.key, s]));

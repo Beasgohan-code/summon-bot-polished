@@ -81,7 +81,7 @@ describe("readSettings and saveSetting", () => {
 
   it("reports every setting with a tap button", async () => {
     const rows = await readSettings(store);
-    expect(rows.length).toBe(9);
+    expect(rows.length).toBe(11);
     const buttons = settingsKeyboard(rows).inline_keyboard.flat().map((b) => b.callback_data);
     for (const row of rows) expect(buttons).toContain(`cfg:${row.key}`);
   });
@@ -126,5 +126,16 @@ describe("tap-then-type flow", () => {
     await handleMessage(msg("sk-test-123"), { update: { update_id: 7 } });
     expect(await store.metaGet("ai:key")).toBe("sk-test-123");
     expect(calls.some((c) => c.method === "deleteMessage")).toBe(true);
+  });
+});
+
+describe("image host keys", () => {
+  it("ImgBB and Endtrz keys are secrets: accepted, stored, and never echoed", () => {
+    for (const key of ["imgbb:keys", "endtrz:key"]) {
+      const setting = SETTING_BY_KEY[key];
+      expect(setting.kind).toBe("secret");
+      expect(parseSettingValue(setting, "abc123,def456")).toEqual({ ok: true, value: "abc123,def456" });
+      expect(parseSettingValue(setting, "clear")).toEqual({ ok: true, value: "" });
+    }
   });
 });

@@ -1195,8 +1195,6 @@ export function bulkUpdateCancelledRich() {
   return [cardHeading('BULK UPDATE CANCELLED', 'ℹ️'), quote('No catalog or collector records were changed.')].join('\n');
 }
 
-/** Fiona's broadcast progress card, shown before delivery starts. */
-
 /** Fiona's Admin credit card (/add). */
 export function adminCreditRich({ amount, unit, targetName, newBalance, negative = false }) {
   const verb = negative ? 'deducted from' : 'credited to';
@@ -1215,6 +1213,22 @@ export function editCollectorPowersRich(name, powers) {
   const rows = labels.map(([key, label]) => `${powers[key] ? '✅' : '⬜'} **${label}**`);
   return [cardHeading('Edit collector powers', '🛡️'),
     quote([`**Target:** ${mdEscape(name)}`, ...rows].join('\n'))].join('\n');
+}
+
+/** Fiona's Done card after an owner grant. */
+export function premiumGrantDoneRich({ tierLabel, name, until }) {
+  return [cardHeading('Done', '✅'),
+    quote(`🎁 **${mdEscape(tierLabel)}** granted to ${mdEscape(name)}\n⏳ Expires \`${until}\`\n\n*Logged to audit.*`)].join('\n');
+}
+
+/** Owner grant wizard panel (steps 1/3 to 3/3 share one layout). */
+export function grantStepRich(step, text) {
+  const titles = { 1: 'Grant premium — 1/3', 2: 'Grant premium — 2/3', 3: 'Grant premium — 3/3' };
+  return [cardHeading(titles[step], '🎁'), quote(text)].join('\n');
+}
+
+export function grantCancelledRich() {
+  return [cardHeading('Grant cancelled', 'ℹ️'), quote('Nothing was granted.')].join('\n');
 }
 
 /** Fiona's broadcast progress card, shown before delivery starts. */

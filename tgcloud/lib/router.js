@@ -6,7 +6,8 @@ import { store, prepare, freshUser, say, sendRich, sendTextSafe, audit, react, r
 import { getOwnerId, metaInvalidate, getSupportUrl, getWebappUrl } from './config.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
 import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
-import { addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
+import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
+import { grantStepRich, premiumGrantDoneRich } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
@@ -277,8 +278,28 @@ async function processFsm(message, user, chatId) {
   if (state.expiresAt <= now()) { await store.deleteState(user.id, chatId); return false; }
   const clear = () => store.deleteState(user.id, chatId);
 
-  // Pending update/bulk states wait for a button tap; let text pass through.
-  if (state.action.startsWith('upd:pending:') || state.action === 'bulk:pending') return false;
+  // Pending update/bulk/grant states wait for a button tap; let text pass through.
+  if (state.action.startsWith('upd:pending:') || state.action === 'bulk:pending' || state.action === 'gp:tier') return false;
+
+  if (state.action === 'gp:target') {
+    await clear();
+    if (!(await isOwner(store, user.id))) { await say(chatId, '⛔ Owner only.'); return true; }
+    const [durKey, tierKey] = String(state.data ?? '').split('|');
+    const dur = GRANT_DURATIONS[durKey];
+    const tier = PREMIUM_TIER_BY_KEY[tierKey];
+    if (!dur || !tier) { await say(chatId, '❌ This grant expired. Run /grantpremium again.'); return true; }
+    const token = text.trim().split(/\s+/)[0] ?? '';
+    const target = /^-?\d+$/.test(token) ? await store.getUser(Number(token)) : await store.getUserByUsername(token.replace(/^@/, ''));
+    if (!target) { await sendRich(chatId, targetNotFoundRich(token)); return true; }
+    const granted = await grantPremium(store, target.id, tier.key, now(), dur.days);
+    if (!granted) { await say(chatId, '❌ Grant failed.'); return true; }
+    await syncAchievements(store, granted, now());
+    const until = new Date(granted.premiumUntil * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    const active = PREMIUM_TIER_BY_KEY[granted.premiumTier]?.label ?? tier.label;
+    await audit('Premium granted', `${target.id} · ${tier.key} · ${durKey} by ${user.id}`);
+    await sendRich(chatId, premiumGrantDoneRich({ tierLabel: active, name: target.firstName || String(target.id), until }));
+    return true;
+  }
 
   if (state.action.startsWith('upd:field:')) {
     await clear();
@@ -2006,6 +2027,17 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         ['Cards', String(await store.countCards())],
       ];
       await sendRich(chatId, runtimeHealthRich(pairs));
+      return;
+    }
+    case 'grantpremium': case 'gpremium': {
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      await sendRich(chatId, grantStepRich(1, 'How long should the membership last?'), {
+        inline_keyboard: [
+          [{ text: '⏳ 12 hours', callback_data: 'gp:d:12h' }, { text: '⏳ 1 day', callback_data: 'gp:d:1d' }],
+          [{ text: '⏳ 7 days', callback_data: 'gp:d:7d' }, { text: '⏳ 30 days', callback_data: 'gp:d:30d' }],
+          [{ text: '✖ Cancel', callback_data: 'gp:x' }],
+        ],
+      });
       return;
     }
     case 'premiumstats': {

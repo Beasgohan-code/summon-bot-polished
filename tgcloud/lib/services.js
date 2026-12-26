@@ -739,18 +739,22 @@ export function generateCodeValue(rng = Math.random) {
         tail += CODE_ALPHABET[Math.floor(rng() * CODE_ALPHABET.length)];
     return `SUMMON-${tail}`;
 }
-export async function grantPremium(store, userId, tierKey, now) {
+/** Owner grant durations, as in Fiona's /premium grant (days). */
+export const GRANT_DURATIONS = { '12h': { label: '12 hours', days: 0.5 }, '1d': { label: '1 day', days: 1 }, '7d': { label: '7 days', days: 7 }, '30d': { label: '30 days', days: 30 } };
+
+export async function grantPremium(store, userId, tierKey, now, days = null) {
     const tier = PREMIUM_TIER_BY_KEY[tierKey];
     const user = await store.getUser(userId);
     if (!tier || !user)
         return null;
     const base = Math.max(now, user.premiumUntil);
+    const termDays = days ?? tier.days;
     void PREMIUM_SECONDS;
     // A purchase extends the term and never demotes an existing member:
     // a Diamond member who renews on Silver stays Diamond.
     const keep = user.premiumUntil > now ? betterTier(user.premiumTier, tier.key) : tier.key;
     return store.patchUser(userId, {
-        premiumUntil: base + tier.days * 24 * 60 * 60,
+        premiumUntil: base + Math.round(termDays * 24 * 60 * 60),
         premiumTier: keep,
     });
 }

@@ -232,3 +232,16 @@ describe("character update wizard and bulk update", () => {
     expect(m.updateCancelledRich(null)).toContain("No changes were made.");
   });
 });
+
+describe("owner premium grant wizard", () => {
+  it("keeps Fiona's step titles and grants the chosen term", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const s = await import("../tgcloud/lib/services.js");
+    expect(m.grantStepRich(1, "x")).toContain("#### 🎁 Grant premium — 1/3");
+    expect(m.grantStepRich(2, "x")).toContain("#### 🎁 Grant premium — 2/3");
+    expect(m.grantStepRich(3, "x")).toContain("#### 🎁 Grant premium — 3/3");
+    expect(m.premiumGrantDoneRich({ tierLabel: "Gold", name: "Ada", until: "2027-01-01 00:00 UTC" })).toContain("#### ✅ Done");
+    expect(m.grantCancelledRich()).toContain("Nothing was granted.");
+    expect(Object.keys(s.GRANT_DURATIONS)).toEqual(["12h", "1d", "7d", "30d"]);
+  });
+});

@@ -2,8 +2,8 @@
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
-import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, formatCoins, premiumActive } from './game.js';
-import { bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, premiumActive } from './game.js';
+import { GRANT_DURATIONS, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
   helpRich, homeKeyboard, homeRich, premiumKeyboard, premiumRich, profileRich, questKeyboard,
@@ -19,6 +19,7 @@ import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInve
 import { getBotUsername, hasPerm, audit } from './core.js';
 import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
+import { grantStepRich, grantCancelledRich } from './ui.js';
 import {
   handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
   handleWordseekCallback, handleWordseekReviewCallback,
@@ -545,6 +546,35 @@ export async function handleCallback(callback, ctx) {
         ? 'Already claimed — thanks for repping Summon Bot!'
         : 'Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.'}`,
         backKeyboard('nav:wallet'));
+      return;
+    }
+    if (data.startsWith('gp:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      if (data === 'gp:x') {
+        await store.deleteState(user.id, chatId).catch(() => undefined);
+        await showPanel(callback, chatId, grantCancelledRich(), undefined);
+        return;
+      }
+      if (data.startsWith('gp:d:')) {
+        const durKey = data.slice('gp:d:'.length);
+        if (!GRANT_DURATIONS[durKey]) { await toast(callback, 'Unknown duration.', true); return; }
+        await store.setState({ userId: user.id, chatId, action: 'gp:tier', data: durKey, expiresAt: now() + 120 });
+        const tierRow = PREMIUM_TIERS.map((t) => ({ text: `${t.emoji} ${t.label}`, callback_data: `gp:t:${t.key}` }));
+        await showPanel(callback, chatId, grantStepRich(2, "Which tier? (kept if they're already on a higher one)"),
+          { inline_keyboard: [tierRow, [{ text: '✖ Cancel', callback_data: 'gp:x' }]] });
+        return;
+      }
+      if (data.startsWith('gp:t:')) {
+        const tierKey = data.slice('gp:t:'.length);
+        const state = await store.getState(user.id, chatId);
+        if (state?.action !== 'gp:tier' || state.expiresAt <= now() || !PREMIUM_TIER_BY_KEY[tierKey]) { await toast(callback, 'Flow expired — start again with /grantpremium.', true); return; }
+        await store.setState({ userId: user.id, chatId, action: 'gp:target', data: `${state.data}|${tierKey}`, expiresAt: now() + 120 });
+        await showPanel(callback, chatId, grantStepRich(3, 'Send the user ID or @username to grant premium to, or tap Cancel.'),
+          { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'gp:x' }]] });
+        return;
+      }
+      await toast(callback, 'Unexpected step — start again.', true);
       return;
     }
     if (data.startsWith('upd:f:')) {

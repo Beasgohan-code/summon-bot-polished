@@ -105,6 +105,11 @@ Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) �
   `/settings` (tap a setting) or `/set <key> <value>`; `/setemoji` still handles
   premium-emoji ids. The Bot API token never touches
   this repo.
+- **Owner tools (owner-only, not in the command menu)**: `/settings`, `/set`,
+  `/sudopowers`, `/grantpremium`, `/revokepremium`, `/premiumstatus`,
+  `/premiumstats`, `/inspect`, `/adjust`, `/health`. Wizards (`/grantpremium`,
+  `/adjust`, `/inspect`, `/updatechar`, `/addchar`) hold chat state for a few
+  minutes and are cancelled with the on-screen button or `/cancel`.
 - **Data-leak hygiene**: `/export` and all owner panels are owner-only and
   gated in code; Mini App endpoints use platform-verified `ctx.initData.user`
   (invalid signatures never reach your code); errors returned to users are

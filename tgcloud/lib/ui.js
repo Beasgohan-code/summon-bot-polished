@@ -148,7 +148,8 @@ export const HELP_TOPICS = {
 <code>/ban</code> <code>/unban</code> <code>/warn</code> <code>/warns</code> <code>/kick</code> <code>/mute</code> <code>/pin</code> <code>/purge</code> <code>/lock</code>
 <code>/setwelcome</code> · <code>/tagall</code> · <code>/ginfo</code>
 <code>/kill c|b|f</code> (reply) · <code>/ctime</code> · <code>/chance</code> · <code>/add c|b</code> · <code>/findani</code> · <code>/maxupdate</code> · <code>/rdelete</code> · <code>/transferall</code> · <code>/backtransfer</code> · <code>/event</code>
-Owner: <code>/owner</code> <code>/gencode</code> <code>/broadcast</code> <code>/export</code> <code>/addsudo</code> · <code>/setemoji</code>
+Owner: <code>/owner</code> <code>/settings</code> <code>/gencode</code> <code>/broadcast</code> <code>/export</code> <code>/addsudo</code> <code>/sudopowers</code> · <code>/setemoji</code>
+<code>/premium</code> <code>/grantpremium</code> <code>/revokepremium</code> <code>/premiumstatus</code> <code>/premiumstats</code> · <code>/inspect</code> <code>/adjust</code> <code>/health</code>
 <code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
 <code>/backup</code> <code>/backupstatus</code> <code>/listbackups</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
   waifu: `<blockquote><b>🎉 Waifu plugin suite</b></blockquote>
@@ -522,7 +523,8 @@ export function helpRich(topic = 'home') {
         '`/ban` `/unban` `/warn` `/warns` `/kick` `/mute` `/unmute` `/pin` `/purge` `/lock` `/unlock`',
         '`/setwelcome` · `/tagall` · `/ginfo` · `/kill c|b|f` (reply)',
         '`/add c|b` · `/findani` · `/maxupdate` · `/rdelete` · `/transferall` · `/backtransfer` · `/event`',
-        'Owner: `/owner` `/gencode` `/broadcast` `/export` `/addsudo` · `/setemoji`',
+        'Owner: `/owner` `/settings` `/gencode` `/broadcast` `/export` `/addsudo` `/sudopowers` · `/setemoji`',
+        'Premium: `/grantpremium` `/revokepremium` `/premiumstatus` `/premiumstats` · Users: `/inspect` `/adjust` · `/health`',
         '`/setclaim` `/claimweights` `/allowclaim` · `/blocklist` `/addblocklistgc`',
         '`/backup` `/backupstatus` `/listbackups` `/startbackup` `/stopbackup` · `/list` `/groups` · `/removeall`',
       ]),
@@ -1272,6 +1274,10 @@ export function userSnapshotRich({ id, name, coins, stars, characters, premiumLi
 
 export function adjustPickRich() {
   return [cardHeading('Adjust balance', '💰'), quote('Choose what to adjust.')].join('\n');
+}
+
+export function inspectPromptRich() {
+  return [cardHeading('Inspect user', '🔎'), quote('Send the user ID or @username to inspect.')].join('\n');
 }
 
 export function adjustPromptRich(step, kind) {

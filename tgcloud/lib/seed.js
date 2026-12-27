@@ -1,6 +1,5 @@
 // Former starter catalogue. Kept only as reference data; it is no longer
 // inserted, so a new bot starts with no demo characters.
-import { RARITIES, normalizeName } from "./game.js";
 export const CATALOGUE = [
     // Road Lanterns — commons
     { name: "Pebble Scout", series: "Road Lanterns", rarity: "common", art: "🪨", aliases: ["pebble"] },

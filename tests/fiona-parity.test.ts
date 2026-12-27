@@ -337,7 +337,7 @@ describe("start command cards", () => {
     const m = await import("../tgcloud/lib/ui.js");
     const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "https://t.me/s", updatesUrl: "https://t.me/u", ownerId: 6265999542 });
     const rows = kb.inline_keyboard.map((r) => r.map((b) => b.text));
-    expect(rows).toEqual([["Add to Group"], ["Support", "Updates"], ["Help"], ["Owner"]]);
+    expect(rows).toEqual([["Add to Group"], ["Support", "Updates"], ["Help", "Language (English)"], ["Owner"]]);
     expect(kb.inline_keyboard[0][0].url).toBe("https://t.me/summonbot?startgroup=true");
     expect(kb.inline_keyboard[2][0].callback_data).toBe("nav:help");
     expect(kb.inline_keyboard[3][0].url).toBe("tg://user?id=6265999542");
@@ -346,7 +346,7 @@ describe("start command cards", () => {
   it("buttons without a configured link are left out", async () => {
     const m = await import("../tgcloud/lib/ui.js");
     const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "", updatesUrl: "", ownerId: 0 });
-    expect(kb.inline_keyboard.map((r) => r.map((b) => b.text))).toEqual([["Add to Group"], ["Help"]]);
+    expect(kb.inline_keyboard.map((r) => r.map((b) => b.text))).toEqual([["Add to Group"], ["Help", "Language (English)"]]);
   });
 });
 

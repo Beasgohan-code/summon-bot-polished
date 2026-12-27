@@ -1,10 +1,11 @@
 // Inline-button navigation: one message edited in place (nav:*, coll:*,
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
+import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel, getUserLang, setUserLang } from './core.js';
 import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
-import { uploadStepRich, uploadCancelKeyboard } from './ui.js';
+import { uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
+import { LANGUAGES } from './i18n.js';
 import { hostsForKind, hostKeys, uploadToHost } from './hosts.js';
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
@@ -597,6 +598,21 @@ export async function handleCallback(callback, ctx) {
       if (!user) return;
       await store.deleteState(user.id, chatId).catch(() => undefined);
       await showPanel(callback, chatId, adjustCancelledRich(), undefined);
+      return;
+    }
+    if (data === 'lang:open') {
+      if (!user) return;
+      const current = await getUserLang(user.id);
+      await showPanel(callback, chatId, languagePickerRich(current ?? 'en', LANGUAGES), languagePickerKeyboard(current ?? 'en', LANGUAGES));
+      return;
+    }
+    if (data.startsWith('lang:set:')) {
+      if (!user) return;
+      const code = data.slice('lang:set:'.length);
+      const picked = LANGUAGES.find((l) => l.code === code);
+      if (!picked) { await toast(callback, 'Unknown language.', true); return; }
+      await setUserLang(user.id, picked.code);
+      await showPanel(callback, chatId, languageSetRich(picked.name), undefined);
       return;
     }
     if (data.startsWith('up:host:')) {

@@ -573,16 +573,38 @@ export function startGroupCaption({ botName, groupTitle }) {
  * (when a link is configured); Help; Owner. Language is left out until the
  * bot has a /lang command.
  */
-export function startKeyboard({ botUsername, supportUrl, updatesUrl, ownerId }) {
+export function startKeyboard({ botUsername, supportUrl, updatesUrl, ownerId, languageLabel = 'English' }) {
   const rows = [];
   if (botUsername) rows.push([urlBtn('Add to Group', `https://t.me/${botUsername}?startgroup=true`, { style: 'primary', icon: 'BOT' })]);
   const links = [];
   if (supportUrl) links.push(urlBtn('Support', supportUrl, { style: 'success', icon: 'CHAT_BUBBLE' }));
   if (updatesUrl) links.push(urlBtn('Updates', updatesUrl, { style: 'success', icon: 'MEGAPHONE' }));
   if (links.length) rows.push(links);
-  rows.push([btn('Help', 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' })]);
+  // Fiona: Help and Language share a row.
+  rows.push([
+    btn('Help', 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' }),
+    btn(`Language (${languageLabel})`, 'lang:open', { style: 'primary', icon: 'GLOBE_LANG' }),
+  ]);
   if (ownerId) rows.push([urlBtn('Owner', `tg://user?id=${ownerId}`, { style: 'primary', icon: 'CROWN_OWNER' })]);
   return { inline_keyboard: rows };
+}
+
+/** Language picker card, with the current language marked. */
+export function languagePickerRich(currentCode, languages) {
+  const current = languages.find((l) => l.code === currentCode) ?? languages[0];
+  return [
+    cardHeading('Language', '🌐'),
+    quote(`Current language: **${current.name}**\nChoose the language for panels and replies where translations exist.`),
+  ].join('\n');
+}
+
+export function languagePickerKeyboard(currentCode, languages) {
+  const rows = languages.map((l) => [btn(`${l.code === currentCode ? '✅ ' : ''}${l.name}`, `lang:set:${l.code}`, { style: 'primary' })]);
+  return { inline_keyboard: rows };
+}
+
+export function languageSetRich(name) {
+  return [cardHeading('Language set', '🌐'), quote(`Panels and replies now use **${name}** where translations exist.`)].join('\n');
 }
 
 export function homeRich(user, privateChat) {
@@ -1417,6 +1439,11 @@ export function uploadReviewRich({ name, series, rarity }) {
   return [cardHeading('Review character details', '🔎'),
     quote([`🎴 **${mdEscape(name)}**`, `📚 **Series:** ${mdEscape(series)}`, `✨ **Rarity:** ${mdEscape(rarity)}`,
       '', 'Confirm to add it, or cancel.'].join('\n'))].join('\n');
+}
+
+/** Fiona's /find card: the ID after the highest one in use. */
+export function nextIdRich(id) {
+  return [cardHeading('Next character ID', '🔎'), quote(`\`#${id}\``)].join('\n');
 }
 
 export function uploadDoneRich({ id, name, series, rarity }) {

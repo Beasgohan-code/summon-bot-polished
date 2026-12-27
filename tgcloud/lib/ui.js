@@ -247,16 +247,21 @@ Owner: <code>/owner</code> <code>/settings</code> <code>/gencode</code> <code>/b
 Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefixcontrol</code> <code>/doctor</code></blockquote>`,
 };
 
+/** Fiona's Harem buttons: previous / page / next (🚫 at the ends), then Remove filter when filtered. */
 export function collectionKeyboard(page, pages, filter) {
-  const row = [];
-  if (page > 0) row.push(btn('⬅️ Prev', `coll:p:${page - 1}:${filter}`, { style: 'primary', icon: 'LEFT_CHEVRON' }));
-  row.push(btn(`${page + 1}/${Math.max(1, pages)}`, 'coll:noop', { style: 'success', icon: 'GRID' }));
-  if (page + 1 < pages) row.push(btn('Next ➡️', `coll:p:${page + 1}:${filter}`, { style: 'primary', icon: 'RIGHT_CHEVRON' }));
-  return { inline_keyboard: [
-    row,
-    [btn('🎛️ Filter rarity', `coll:filter:${filter}`, { style: 'primary', icon: 'SLIDERS_EQ' }),
-     btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
-  ] };
+  const last = Math.max(1, pages);
+  const nav = [
+    page > 0
+      ? btn('⬅️', `coll:p:${page - 1}:${filter}`, { style: 'primary', icon: 'BACK_ARROW' })
+      : btn('🚫', 'coll:noop', { style: 'danger', icon: 'BAN_BLOCK' }),
+    btn(`${page + 1} / ${last}`, 'coll:noop', { style: 'success', icon: 'GRID' }),
+    page + 1 < last
+      ? btn('➡️', `coll:p:${page + 1}:${filter}`, { style: 'primary', icon: 'FORWARD_ARROW' })
+      : btn('🚫', 'coll:noop', { style: 'danger', icon: 'BAN_BLOCK' }),
+  ];
+  const rows = [nav];
+  if (filter && filter !== 'all') rows.push([btn('✖ Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' })]);
+  return { inline_keyboard: rows };
 }
 
 export function rarityFilterKeyboard(current) {

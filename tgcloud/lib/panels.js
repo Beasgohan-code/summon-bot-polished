@@ -12,7 +12,7 @@ import {
 } from './ui.js';
 import { cardHeading, section, statTable } from './rich.js';
 import {
-  auctionsRich, collectionRich, gearRich, inventoryRich, marketRich, sipsRich,
+  auctionsRich, gearRich, inventoryRich, marketRich, sipsRich,
 } from './ui_rich.js';
 
 const PAGE_SIZE = 10;
@@ -199,30 +199,29 @@ export async function renderCollectionPanel(target, page, filter) {
   for (const c of catalogue) catalogueBySeries.set(c.series, (catalogueBySeries.get(c.series) ?? 0) + 1);
   const ownedBySeries = new Map();
   for (const e of entriesAll) ownedBySeries.set(e.character.series, (ownedBySeries.get(e.character.series) ?? 0) + 1);
-  const seriesProgress = [...ownedBySeries.entries()]
-    .map(([series, owned]) => ({ series, owned, total: catalogueBySeries.get(series) ?? owned }))
-    .sort((a, b) => b.owned - a.owned)
-    .slice(0, 6);
-  const text = collectionRich({
-    ownerName: target.firstName || 'Collector',
-    totalCopies,
-    entries: slice.map((e) => {
+  // Fiona's Harem card: a header with the total, series groups with owned/total,
+  // one line per character (ID, rarity, copies), then the page number.
+  const title = filter !== 'all' ? ` | ${esc(RARITY_BY_KEY[filter]?.label ?? filter)}` : '';
+  const lines = [`🎒 <b>${esc(target.firstName || 'Collector')}'s Collection</b>${title} (Total: ${totalCopies.toLocaleString('en-US')})`];
+  if (!slice.length) {
+    lines.push('', 'No cards yet — chat in a group until one spawns, then type its name!');
+  }
+  const groups = new Map();
+  for (const e of slice) {
+    if (!groups.has(e.character.series)) groups.set(e.character.series, []);
+    groups.get(e.character.series).push(e);
+  }
+  for (const [series, rows] of groups) {
+    const owned = ownedBySeries.get(series) ?? rows.length;
+    const total = catalogueBySeries.get(series) ?? owned;
+    lines.push('', ` <b>${esc(series)}</b>  ${owned}/${total}`);
+    for (const e of rows) {
       const rarity = RARITY_BY_KEY[e.character.rarity];
-      return {
-        firstCardId: e.firstCardId,
-        art: e.character.art,
-        name: e.character.name,
-        series: e.character.series,
-        rarityEmoji: rarity?.emoji ?? '',
-        rarityLabel: rarity?.label ?? e.character.rarity,
-        copies: e.copies,
-      };
-    }),
-    page: safePage,
-    pages,
-    filter,
-    seriesProgress,
-  });
+      lines.push(`◈ <code>${e.character.id}</code> ⌠${rarity?.emoji ?? '❔'}⌡ ${esc(e.character.name)} ×${e.copies}`);
+    }
+  }
+  lines.push('', `<b>Page: ${safePage + 1}/${pages}</b>`);
+  const text = lines.join('\n');
   return { text, keyboard: collectionKeyboard(safePage, pages, filter), totalCopies };
 }
 export async function renderMarketPanel() {

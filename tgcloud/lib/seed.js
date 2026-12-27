@@ -1,6 +1,5 @@
-// Starter catalogue. Original characters with placeholder art (an emoji per
-// character) — the Mini App and spawn cards render those until an admin adds
-// real artwork with /addchar (reply to a photo). Seeding is idempotent.
+// Former starter catalogue. Kept only as reference data; it is no longer
+// inserted, so a new bot starts with no demo characters.
 import { RARITIES, normalizeName } from "./game.js";
 export const CATALOGUE = [
     // Road Lanterns — commons
@@ -69,32 +68,7 @@ export const CATALOGUE = [
     { name: "Last Witness", series: "High Arc", rarity: "limited", art: "🔮", aliases: ["witness"] },
     { name: "Orbit Pilgrim", series: "High Arc", rarity: "celestial", art: "🛰️" },
 ];
-export async function ensureSeeded(store) {
-    if ((await store.metaGet("seeded_v3")) === "1")
-        return;
-    for (const entry of CATALOGUE) {
-        const nameKey = normalizeName(entry.name);
-        if (await store.getCharacterByKey(nameKey))
-            continue;
-        const character = await store.addCharacter({
-            name: entry.name,
-            nameKey,
-            series: entry.series,
-            rarity: entry.rarity,
-            photo: null,
-            catchCount: 0,
-            art: entry.art,
-        });
-        for (const alias of entry.aliases ?? []) {
-            await store.metaSet(`alias:${normalizeName(alias)}`, String(character.id));
-        }
-    }
-    const weights = await store.getWeights(0);
-    for (const rarity of RARITIES) {
-        if (weights[rarity.key] === undefined) {
-            await store.setWeight(0, rarity.key, rarity.weight);
-        }
-    }
-    await store.metaSet("seeded_v2", "1");
-    await store.metaSet("seeded_v3", "1");
+export async function ensureSeeded(_store) {
+    // No demo characters are inserted. Owners add real characters with /addchar.
+    return;
 }

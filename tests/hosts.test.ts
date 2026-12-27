@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  hostsForKind, mediaKindFromUrl, parseImgbbKeys, requireCharacterMediaUrl,
+  hostsForKind, mediaKindFromUrl, storedMediaKind, parseImgbbKeys, requireCharacterMediaUrl,
   uploadToCatbox, uploadToEndtrz, uploadToImgbb,
 } from "../tgcloud/lib/hosts.js";
 
@@ -28,6 +28,15 @@ describe("direct host links", () => {
     expect(mediaKindFromUrl("https://files.catbox.moe/a.gif")).toBe("animation");
     expect(mediaKindFromUrl("https://files.catbox.moe/a.webm")).toBe("video");
     expect(mediaKindFromUrl("https://i.ibb.co/a.png")).toBe("photo");
+  });
+});
+
+describe("stored photo kind", () => {
+  it("treats Telegram file ids as photos and hosted links by extension", () => {
+    expect(storedMediaKind("AgACAgIAAxkBAAI")).toBe("photo");
+    expect(storedMediaKind("https://files.catbox.moe/a.gif")).toBe("animation");
+    expect(storedMediaKind("https://endtrz.vercel.app/f/a.mp4")).toBe("video");
+    expect(storedMediaKind(null)).toBe("photo");
   });
 });
 

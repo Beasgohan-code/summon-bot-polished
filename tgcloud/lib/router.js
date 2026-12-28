@@ -2861,7 +2861,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       try {
         const link = await api.createChatSubscriptionInviteLink({
           chat_id: chatId, subscription_period: 2592000, subscription_price: 100,
-          name: 'Summon Premium',
+          name: 'Summon Bot Premium',
         });
         await say(chatId, `🔗 Subscription invite (100⭐/30d):\n${link.invite_link}`);
       } catch {

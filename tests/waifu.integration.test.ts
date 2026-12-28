@@ -818,7 +818,7 @@ describe("button callbacks match their commands", () => {
     await handleCallback(callback('nav:premium', { chatId: OWNER_ID }), ctx);
     const markdown = cardMarkdown();
     expect(markdown).toBeTruthy();
-    expect(markdown).toContain('Summon Premium');
+    expect(markdown).toContain('Summon Bot Premium');
     expect(markdown).toMatch(/^#### /m);
     expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
   });

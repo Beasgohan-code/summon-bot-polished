@@ -381,7 +381,7 @@ export async function handleCallback(callback, ctx) {
       try {
         await api.sendInvoice({
           chat_id: chatId,
-          title: `${tier.emoji} Summon Premium — ${tier.label}`,
+          title: `${tier.emoji} Summon Bot Premium — ${tier.label}`,
           description: `${tier.perks}. Valid ${tier.days} days.`,
           payload: `premium:${tier.key}:${user.id}`,
           currency: 'XTR',

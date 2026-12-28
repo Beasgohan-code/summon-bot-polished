@@ -354,7 +354,7 @@ export function backKeyboard(target = 'nav:home') {
 export function premiumText() {
   const lines = PREMIUM_TIERS.map((tier) =>
     `${tier.emoji} <b>${tier.label}</b> — ${tier.stars} ⭐ / ${tier.days} days\n<i>${tier.perks}</i>`);
-  return `<blockquote><b>${em('crown', '👑')} Summon Premium</b></blockquote>\n${lines.join('\n\n')}\n\nPay with Telegram Stars — activation is instant and stacks if you renew early.`;
+  return `<blockquote><b>${em('crown', '👑')} Summon Bot Premium</b></blockquote>\n${lines.join('\n\n')}\n\nPay with Telegram Stars — activation is instant and stacks if you renew early.`;
 }
 
 /** Fiona's spawn caption (spawn_caption), with the bot name set to Summon Bot. */
@@ -798,7 +798,7 @@ export function premiumRich() {
     '',
     '_Payments are processed by Telegram in ⭐ Stars. Ask the owner for owner-granted time instead, or use /pinfo to view your membership._',
   ];
-  return [cardHeading('Summon Premium', '👑'), ...lines].join('\n');
+  return [cardHeading('Summon Bot Premium', '👑'), ...lines].join('\n');
 }
 
 /** The 30-day term bar Fiona shows on the membership card. */
@@ -823,7 +823,7 @@ export function pinfoRich(user, nowSec) {
   if (on) {
     const expiry = new Date(user.premiumUntil * 1000).toISOString().slice(0, 16).replace('T', ' ');
     lines.push(
-      `🟢 **${tier?.emoji ?? '👑'} ${tier?.label ?? 'Premium'} Summon Premium** — active`,
+      `🟢 **${tier?.emoji ?? '👑'} ${tier?.label ?? 'Premium'} Summon Bot Premium** — active`,
       `⏳ **${formatDuration(user.premiumUntil - nowSec)}** left · expires \`${expiry} UTC\``,
       premiumTermBar(user.premiumUntil - nowSec, tier?.days ?? 30),
       '',

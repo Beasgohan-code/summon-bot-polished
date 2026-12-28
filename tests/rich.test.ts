@@ -109,7 +109,7 @@ describe("rich panel builders", () => {
     expect(md).toContain("Premium membership");
     expect(md).toContain("Gold");
     // Fiona's membership line, the expiry and the 10-block term bar.
-    expect(md).toContain("Summon Premium** — active");
+    expect(md).toContain("Summon Bot Premium** — active");
     expect(md).toMatch(/🟩*⬛* \d+%/);
     // Her perk lines and the tier ladder with claims, odds, coins and stars.
     expect(md).toContain("**💎 Your perks**");
@@ -427,7 +427,7 @@ describe("Fiona's leaderboard card", () => {
 describe("Fiona's premium panels", () => {
   it("lists the tiers the way her picker does", () => {
     const md = premiumRich();
-    expect(md.split("\n")[0]).toBe("#### 👑 Summon Premium");
+    expect(md.split("\n")[0]).toBe("#### 👑 Summon Bot Premium");
     expect(md).toContain("Pick a tier — Telegram opens its ⭐ payment sheet for you. Every tier runs 30 days and extends your active term.");
     expect(md).toContain("Higher tier is kept; you never get demoted.");
     expect(md).toContain("🥈 **Silver** — `60 ⭐` / 30 days");

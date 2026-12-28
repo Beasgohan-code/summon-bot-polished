@@ -1,6 +1,6 @@
 // Panel renderers shared by message commands and callback navigation.
 import {
-  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
+  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, minBid, premiumActive,
 } from './game.js';
 import {
   buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
@@ -10,7 +10,7 @@ import {
   btn, collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard,
   setsKeyboard, setsRich, standingLine,
 } from './ui.js';
-import { cardHeading, section, statTable } from './rich.js';
+import { cardHeading, mdEscape, quote, section, statTable } from './rich.js';
 import {
   auctionsRich, gearRich, inventoryRich, marketRich, sipsRich,
 } from './ui_rich.js';
@@ -439,23 +439,31 @@ export async function renderInventoryPanel(user) {
 export async function performSpin(user) {
   const result = await markSpin(store, user, now());
   if (result.status === 'wait') {
+    // Fiona's "Daily spin used" card: the time left until the next spin.
+    const hours = Math.floor(result.waitSeconds / 3600);
+    const minutes = Math.floor((result.waitSeconds % 3600) / 60);
     return {
       wait: true,
       waitSeconds: result.waitSeconds,
-      text: `#### 🎲 Daily spin\n> Ready in **${formatDuration(result.waitSeconds)}**.`,
+      text: [cardHeading('Daily spin used', '⏳'),
+        quote(`🕓 Your next spin is ready in **${hours}h ${minutes}m**.`)].join('\n'),
     };
   }
   const fresh = (await store.getUser(user.id)) ?? user;
+  // Fiona's spin card: greeting, every wheel segment with the hit marked, payout, footer.
   const wheel = [50, 100, 250, 500, 1000, 2500]
     .map((v) => (v === result.baseReward ? `👉 **${formatCoins(v)}** 👈` : formatCoins(v)))
     .join(' · ');
+  const boost = result.reward !== result.baseReward ? ' *(👑 premium boost applied)*' : '';
   return {
     wait: false,
     text: [
-      cardHeading("Today's spin", '🎲'),
-      `> ${wheel}`,
-      `> Won **+${formatCoins(result.reward)}🪙**${result.reward !== result.baseReward ? ' 👑 premium boost' : ''} · Balance ${formatCoins(fresh.balance)}`,
-    ].join('\n'),
+      cardHeading('Daily spin', '🎰'),
+      quote(`🎉 **${mdEscape(user.firstName || 'Collector')}**, the wheel chose you!`),
+      `🎡 ${wheel}`,
+      quote(`🏆 Payout: **+${formatCoins(result.reward)} coins**${boost}\n💰 Wallet balance: \`${formatCoins(fresh.balance)}\``),
+      '*Your next spin unlocks in 24 hours. Good luck next time!*',
+    ].join('\n\n'),
   };
 }
 

@@ -129,7 +129,8 @@ export function helpModuleCaption(key) {
 
 /** Fiona's help menu: one button per module, three per row, then Back. */
 export function helpMenuKeyboard() {
-  const mods = HELP_MODULES.map((m) => btn(m.label, `waifuhelp:${m.key}`, { style: 'success', icon: m.icon }));
+  // Fiona's help buttons are all PRIMARY, three per row, then Back.
+  const mods = HELP_MODULES.map((m) => btn(m.label, `waifuhelp:${m.key}`, { style: 'primary', icon: m.icon }));
   const rows = [];
   for (let i = 0; i < mods.length; i += 3) rows.push(mods.slice(i, i + 3));
   rows.push([btn('Back', 'nav:home', { style: 'primary', icon: 'BACK_ARROW' })]);

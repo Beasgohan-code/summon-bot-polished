@@ -17,7 +17,7 @@ import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowe
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
-import { cardHeading, heading, mdEscape, table as mdTable } from './rich.js';
+import { cardHeading, heading, mdEscape, quote, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
   handleSecretaryQuickInput, handleWaifuCommand, handleWordseekGuess, plainCommandName,
@@ -1908,21 +1908,24 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         .filter((a) => a.status !== 'open')
         .sort((x, y) => ((y.endsAt ?? 0) - (x.endsAt ?? 0)) || (y.id - x.id))
         .slice(0, 8);
-      if (closed.length === 0) { await say(chatId, '📭 No finished auctions yet.'); return; }
-      const lines = ['<blockquote><b>🧾 Auction history</b></blockquote>'];
+      if (closed.length === 0) { await say(chatId, '📭 You do not have any closed auctions yet.'); return; }
+      // Fiona's history card: one entry per auction, the role on the line below.
+      const lines = [];
       for (const a of closed) {
         const card = await store.getCard(a.cardId);
         const character = card ? await store.getCharacter(card.characterId) : null;
         const price = a.currentBid || a.startPrice;
         let role;
-        if (a.status === 'settled' && a.bidderId === u.id) role = `🏆 Won for <b>${formatCoins(price)}🪙</b>`;
-        else if (a.status === 'settled' && a.sellerId === u.id && a.bidderId) role = `🪙 Sold for <b>${formatCoins(price)}🪙</b>`;
-        else if (a.status === 'cancelled') role = '🚫 Cancelled';
-        else if (a.sellerId === u.id) role = '📭 No bids · returned';
-        else role = `🔨 ${esc(a.status)}`;
-        lines.push(`#${a.id} ${character ? `${character.art} <b>${esc(character.name)}</b>` : '?'} — ${role}`);
+        if (a.status === 'settled' && a.bidderId === u.id) role = `Won for ${formatCoins(price)} coins`;
+        else if (a.status === 'settled' && a.sellerId === u.id && a.bidderId) role = `Sold for ${formatCoins(price)} coins`;
+        else if (a.status === 'cancelled') role = 'Cancelled';
+        else if (a.sellerId === u.id) role = 'No bids · returned';
+        else role = mdEscape(a.status);
+        lines.push(`🔨 \`#${a.id}\` · **${mdEscape(character?.name ?? 'Unknown character')}**`);
+        lines.push(`   ${role}`);
       }
-      await say(chatId, lines.join('\n'));
+      await sendRich(chatId, [cardHeading('Auction history', '🧾'), quote(lines.join('\n'))].join('\n'))
+        .catch(async () => { await say(chatId, lines.join('\n')); });
       return;
     }
     case 'auctionstats': case 'auctionsummary': {
@@ -1941,14 +1944,17 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       const leading = all.filter((a) => a.status === 'open' && a.bidderId === u.id);
       const escrow = leading.reduce((s, a) => s + (a.currentBid || 0), 0);
       const net = earned - spent;
-      await say(chatId, [
-        '<blockquote><b>📊 Auction stats</b></blockquote>',
-        `🔴 Leading now: <b>${leading.length}</b> auction(s) · live escrow: <b>${formatCoins(escrow)}🪙</b>`,
-        `🏆 Won: <b>${wins}</b> · spent <b>${formatCoins(spent)}🪙</b>`,
-        `🪙 Sold: <b>${sales}</b> · earned <b>${formatCoins(earned)}🪙</b>`,
-        `📭 No-bid returns: <b>${returned}</b> · 🚫 cancelled: <b>${cancelled}</b>`,
-        `⚖️ Net auction profit: <b>${net >= 0 ? '+' : '−'}${formatCoins(Math.abs(net))}🪙</b>`,
-      ].join('\n'));
+      // Fiona's stats card: her heading and the body as a block quote.
+      const body = [
+        `🔴 Leading now: **${leading.length}** auction(s) · live escrow: \`${formatCoins(escrow)}\` coins`,
+        `🟡 Bidding now: **${all.filter((a) => a.status === 'open' && a.bidderId === u.id).length}** auction(s)`,
+        `🏆 Won: **${wins}** · spent \`${formatCoins(spent)}\` coins`,
+        `🪙 Sold: **${sales}** · earned \`${formatCoins(earned)}\` coins`,
+        `📭 No-bid returns: **${returned}** · cancelled: **${cancelled}**`,
+        `⚖️ Net auction profit: **${net >= 0 ? '+' : '-'}${formatCoins(Math.abs(net))}** coins`,
+      ].join('\n');
+      await sendRich(chatId, [cardHeading('Auction stats', '📊'), quote(body)].join('\n'))
+        .catch(async () => { await say(chatId, body); });
       return;
     }
     case 'gift': case 'give': {

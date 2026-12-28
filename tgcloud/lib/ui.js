@@ -130,7 +130,12 @@ export function helpModuleCaption(key) {
 /** Fiona's help menu: one button per module, three per row, then Back. */
 export function helpMenuKeyboard() {
   // Fiona's help buttons are all PRIMARY, three per row, then Back.
-  const mods = HELP_MODULES.map((m) => btn(m.label, `waifuhelp:${m.key}`, { style: 'primary', icon: m.icon }));
+  // Fiona's ten help modules, in her order. Our extra modules keep their pages but are not on the menu.
+  const FIONA_HELP_KEYS = ['guess', 'harem', 'profile', 'balance', 'store', 'trade', 'auction', 'search', 'lang', 'admin'];
+  const mods = FIONA_HELP_KEYS
+    .map((key) => HELP_MODULES.find((m) => m.key === key))
+    .filter(Boolean)
+    .map((m) => btn(m.label, `waifuhelp:${m.key}`, { style: 'primary', icon: m.icon }));
   const rows = [];
   for (let i = 0; i < mods.length; i += 3) rows.push(mods.slice(i, i + 3));
   rows.push([btn('Back', 'nav:home', { style: 'primary', icon: 'BACK_ARROW' })]);

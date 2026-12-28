@@ -468,18 +468,19 @@ describe("help, wallet and gift cards match Fiona's wording", () => {
 });
 
 describe("help menu matches Fiona's", () => {
-  it("menu lists the 16 non-AI modules, three per row, then Back", async () => {
+  it("menu lists Fiona's 10 help modules, three per row, then Back", async () => {
     const m = await import("../tgcloud/lib/ui.js");
     const kb = m.helpMenuKeyboard();
     const rows = kb.inline_keyboard;
-    expect(rows.length).toBe(7);
-    expect(rows.slice(0, 5).every((r) => r.length === 3)).toBe(true);
-    const labels = rows.slice(0, 6).flat().map((b) => b.text);
+    expect(rows.length).toBe(5);
+    expect(rows.slice(0, 3).every((r) => r.length === 3)).toBe(true);
+    expect(rows[3].length).toBe(1);
+    const labels = rows.slice(0, 4).flat().map((b) => b.text);
     expect(labels).toContain("Catch");
     expect(labels).toContain("Collection");
-    expect(rows[6][0].callback_data).toBe("nav:home");
-    const modButtons = rows.slice(0, 6).flat();
-    expect(modButtons.length).toBe(16);
+    expect(rows[4][0].callback_data).toBe("nav:home");
+    const modButtons = rows.slice(0, 4).flat();
+    expect(modButtons.length).toBe(10);
     expect(modButtons.some((b) => b.callback_data === "waifuhelp:harem")).toBe(true);
   });
 

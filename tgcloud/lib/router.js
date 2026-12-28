@@ -2,11 +2,11 @@
 // Runs on Telegram's own serverless runtime (tgcloud): payload is the
 // unwrapped Message, ctx.update is the full update.
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, say, getUserLang, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, badgeRich, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
+import { store, prepare, freshUser, say, getUserLang, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
 import { getOwnerId, metaInvalidate, getSupportUrl, getUpdatesUrl, getWebappUrl } from './config.js';
 import { nowMs, memoryUsage, processUptimeSec, processVersion, cpuPercent } from './runtime.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
-import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, MARKET_ITEMS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
+import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
 import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivateCaption, startGroupCaption, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
@@ -779,29 +779,17 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         await say(chatId, `📅 Daily is ready in <b>${formatDuration(result.waitSeconds)}</b>.`);
         return;
       }
-      let magnetNote = '';
+      // Fiona's daily reply is her caption alone. Magnet and surprise rewards still apply.
       if ((await ownedUses(store, u.id, 'magnet', now())) > 0 && (await consumeItem(store, u.id, 'magnet', now())) > 0) {
         const withMagnet = (await store.getUser(u.id)) ?? u;
         await store.patchUser(u.id, { balance: withMagnet.balance + MAGNET_BONUS });
-        magnetNote = `\n🧲 Magnet bonus: +${formatCoins(MAGNET_BONUS)}🪙`;
       }
-      let surpriseNote = '';
       if (Math.random() < 0.10) {
         const dropKeys = ['magnet', 'lucky', 'xp', 'sshield', 'bshield', 'skip', 'freeze'];
         const dropKey = dropKeys[Math.floor(Math.random() * dropKeys.length)];
-        if (await grantItem(store, u.id, dropKey, now())) {
-          const dropItem = MARKET_ITEMS.find((m) => m.key === dropKey);
-          surpriseNote = `\n🎁 Daily surprise: you found a <b>${dropItem ? esc(dropItem.name) : dropKey}</b>! Check /inv`;
-        }
+        await grantItem(store, u.id, dropKey, now());
       }
-      const freezeNote = result.freezeUsed ? '\n> ❄️ **Streak freeze used!** Your streak was saved.' : '';
       await sendTextSafe(chatId, dailyGiftCaption({ name: u.firstName || 'collector', amount: result.payout, total: result.balance }));
-      await say(chatId, [
-        cardHeading('Daily claimed', '📅'),
-        `> **+${formatCoins(result.payout)}🪙**`,
-        `> 🔥 Streak ${result.streak} · Balance ${formatCoins(result.balance)}${freezeNote}${magnetNote.replace(/\n/g, ' ')}${surpriseNote.replace(/\n/g, ' ')}`,
-        ...(await badgeRich(u)),
-      ].join('\n'), walletKeyboard());
       return;
     }
     case 'streak': {

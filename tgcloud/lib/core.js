@@ -2,7 +2,6 @@
 // safe sending (premium-emoji retry + rich fallback), panels, permissions.
 import { api } from 'sdk';
 import { store } from './store.js';
-import { ensureSeeded } from './seed.js';
 import { ensureGroup, ensureUser, syncAchievements } from './services.js';
 import { nowSec } from './game.js';
 import { getLogChannelId, getOwnerId, isOwner } from './config.js';
@@ -37,7 +36,7 @@ export async function loadIcons() {
 }
 
 /**
- * Bootstrap for every update: dedupe retries, seed catalogue, ensure the
+ * Bootstrap for every update: dedupe retries, ensure the
  * acting user/group rows. Returns { user, group } or null when the update is
  * a duplicate / banned user (owner always passes).
  */
@@ -47,7 +46,6 @@ export async function prepare(update, from, chat) {
     const fresh = await store.markUpdate(updateId);
     if (!fresh) return null;
   }
-  await ensureSeeded(store).catch((e) => console.error('[summon] seed failed', e?.message));
   await loadIcons().catch(() => undefined);
   let user = null;
   if (from && !from.is_bot && from.id) {

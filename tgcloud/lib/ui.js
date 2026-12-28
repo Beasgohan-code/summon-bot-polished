@@ -1722,3 +1722,9 @@ export function tourRich(index) {
 }
 
 export { card as richCard };
+
+/** Fiona's "Almost done" reply: text typed while a confirm button is waiting. */
+export function almostDoneRich() {
+  return [cardHeading('Almost done', '👆'),
+    'Tap **✅ Confirm** or **✖ Cancel** in the panel above.'].join('\n');
+}

@@ -124,8 +124,7 @@ Game rules ──────▶ tgcloud/lib/services.js (+ game.js, seed.js) �
   and `<tg-emoji>` text spans when the **bot owner's account has Telegram
   Premium**. Configure ids with `/setemoji <key> <id>`
   (keys: `crown, gem, cards, wallet, hammer, dice, gift, star` for the Summon
-  panels and `wordseek, fun, font, sticker, ai, secretary, plugin, doctor`
-  for the ported plugin keyboards).
+  panels and `ai, secretary, doctor` for the assistant keyboards).
   Get an id by forwarding a premium emoji from your own pack to a raw-data
   bot. **Invalid ids fail the whole send**, so the bot validates ids and
   auto-retries once with plain emoji — users always see the normal emoji
@@ -172,12 +171,9 @@ npx tgcloud status
 node scripts/audit-imports.mjs   # cross-module import/export audit
 ```
 
-The Waifu plugin suites are covered by two new vitest files: `tests/waifu.test.ts`
-(pure mechanics — font glyph tables compared byte-for-byte against Fiona's
-`unit/font_styles.py`, WordSeek scoring/feedback, couple maths) and
+The assistant, post, secretary and owner tools are covered by
 `tests/waifu.integration.test.ts`, which runs the ported SQL against a real
-in-memory SQLite database via a `sdk/db` stub, so the schemas, upserts and
-aggregations are exercised for real.
+in-memory SQLite database via a `sdk/db` stub.
 
 ## Platform limits to know
 
@@ -189,6 +185,12 @@ aggregations are exercised for real.
 - BotFather owns the webhook: use `tgcloud webhook sync` after adding handlers.
 
 ## History
+
+**Removed later:** WordSeek, the fun & social reactions and couples, the font
+styler, the sticker tools, the plugin manager, and the AFK, Stickers and
+Feature Plugins help pages. The code is deleted. Their database tables
+(`wordseek_*`, `fun_requests`) are still in the schema and were not dropped, so
+existing data is kept; drop them manually if you no longer need it.
 
 v3.7.0 — **Fiona / Waifu plugin suite ported in full.** The whole Waifu
 feature set now runs on the tgcloud runtime: WordSeek puzzles, the consent-first

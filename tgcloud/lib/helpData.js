@@ -9,48 +9,6 @@ export const HELP_MODULES = [
     "text": "Catch anime characters that spawn in groups:\n\n• `/guess <name>` (or `/summon`, `/protecc`, `/collect`, `/grab`, `/hunt`) — Catch the spawned character and earn coins.\n• `/checkspawn` — View this group's message threshold and catch-round state; tap the Richgram button to refresh live progress.\n• `/spawn` — Manually start a character round (bot owner only)."
   },
   {
-    "key": "wordseek",
-    "label": "WordSeek",
-    "icon": "GAMEPAD",
-    "glyph": "🎮",
-    "text": "🔍 WordSeek · the word guessing challenge\n\n• `/new`, `/new4`, `/new5`, `/new6` start a group puzzle; `/new` uses five letters\n• Send a word to guess. 🟩 right spot · 🟨 wrong spot · 🟥 absent; maximum 30 guesses\n• Tap Hint or use `/hint` to reveal a letter (−5 points); `/wordend` ends the game. `/end` remains music-only\n• `/leaderboard [today|week|month|year|all]` and `/myscore` show scores\n• `/suggestword <word>` submits a 4–6 letter word for owner approval\n• `/wordseek` opens the rules privately or starts the default puzzle in a group; the owner can review with `/wordseek suggestions` privately"
-  },
-  {
-    "key": "fun",
-    "label": "Fun & Social",
-    "icon": "SPARKLES_AI",
-    "glyph": "✨",
-    "text": "Friendly group interactions with clear consent controls:\n\n• Reply to someone or use `/hug @username`, `/kiss @username`, or `/cuddle @username` to send a request; only the recipient can accept or decline, and the sender can withdraw it\n• `/pat`, `/highfive`, `/slap`, `/bonk`, `/kickk`, `/poke`, and `/wave` are lighthearted direct reactions\n• `/couple` shows today's playful pairing; reply to a member with `/couple` or use `/couple @username` to see your own match meter\n• `/mycouple` picks your playful partner from recently active members\n• Anime images and GIFs: `/waifus`, `/neko`, `/shinobu`, `/megumin`, `/bully`, `/cry`, `/awoo`, `/lick`, `/smug`, `/yeet`, `/blush`, `/smile`, `/handhold`, `/nom`, `/bite`, `/glomp`, `/happy`, `/wink`, `/dance`, `/cringe`\n• Reactions use a public image service; GIF availability varies. Daily pairings reset on restart and depend on recently visible members. Compatibility is just for fun"
-  },
-  {
-    "key": "afk",
-    "label": "AFK Status",
-    "icon": "CLOCK_DURATION",
-    "glyph": "⏳",
-    "text": "Let groups know when you are away and when you return:\n\n• `/afk [reason]` or `brb [reason]` — set a global away status with an optional reason\n• Reply to or mention an AFK member to see how long they have been away\n• Your next group message clears your AFK status and reports your return\n• The status and optional reason are saved in MongoDB until cleared"
-  },
-  {
-    "key": "stickers",
-    "label": "Stickers",
-    "icon": "GIFT",
-    "glyph": "🎁",
-    "text": "• Reply with `/q` to create a quote sticker; `/qr`, `/q r`, or `/q reply` includes one nested reply\n• Add a color, hex value or `random`, e.g. `/q #1b1429` or `/q r blue`. Quotes render locally\n• `/stickerid` shows file IDs; `/stickerinfo` or `/stinfo` shows sticker details and its pack\n• `/getsticker` exports a static sticker as PNG; `/stickerfile` saves the original file\n• `/getvidsticker` converts a video sticker to MP4; `/getvideo` converts a Telegram GIF to MP4\n• `/mmf top;bottom [-back color]` captions a photo or static sticker (not animated media)"
-  },
-  {
-    "key": "plugins",
-    "label": "Feature Plugins",
-    "icon": "SETTINGS",
-    "glyph": "⚙️",
-    "text": "The bot owner can control reviewed built-in features without restarting Summon Bot:\n\n• `/plugins` — List plugins and see their lifecycle state\n• `/plugins start <name>` / `/plugins stop <name>` — Enable or disable a feature\n• `/plugins reload <name>` / `/plugins info <name>` — Reload or inspect a feature\n• Plugin switches are persisted in MongoDB; only bundled code is eligible for hot start/stop"
-  },
-  {
-    "key": "font_styler",
-    "label": "Font Styler",
-    "icon": "INFO",
-    "glyph": "ℹ️",
-    "text": "Create copyable Unicode text styles without an external service:\n\n• `/font <text>` — Preview 13 styles; tap a style button to update the preview\n• Reply to a text message with `/font` to style it\n• `/style <name> <text>` — Apply a style directly; reply to text with `/style <name>`\n• Styles: `bold`, `italic`, `bold_italic`, `script`, `bold_script`, `fraktur`, `double`, `sans`, `sans_bold`, `monospace`, `fullwidth`, `circled`, `small_caps`\n• Only ASCII letters and numbers are transformed where the selected alphabet supports them; other characters are preserved"
-  },
-  {
     "key": "harem",
     "label": "Collection",
     "icon": "USERS_GROUP",

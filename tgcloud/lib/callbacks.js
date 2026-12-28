@@ -25,8 +25,7 @@ import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, charac
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
 import { adjustPromptRich, adjustDoneRich, adjustCancelledRich, deletingRich, applyingUpdateRich, applyingBulkRich, grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
 import {
-  handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
-  handleWordseekCallback, handleWordseekReviewCallback,
+  handleAiControlCallback, handleWaifuCallback,
 } from './waifuCommands.js';
 
 export async function handleCallback(callback, ctx) {
@@ -40,26 +39,11 @@ export async function handleCallback(callback, ctx) {
   const t = now();
 
   try {
-    // Fiona / Waifu plugin buttons: font previews, social invitations,
-    // WordSeek boards and suggestion review, plugin + prefix switches.
-    if (data.startsWith('font:')) {
-      if (!user) return;
-      if (await handleFontCallback(callback, chatId, user, data)) return;
-    }
-    if (data.startsWith('fun:')) {
-      if (!user) return;
-      if (await handleFunCallback(callback, chatId, user, data)) return;
-    }
-    if (data.startsWith('wordseek:')) {
-      if (!user) return;
-      if (await handleWordseekCallback(callback, chatId, user, data)) return;
-      if (await handleWordseekReviewCallback(callback, chatId, user, data)) return;
-    }
     if (data.startsWith('aictrl:')) {
       if (!user || !chatId) return;
       if (await handleAiControlCallback(callback, chatId, user, data)) return;
     }
-    if (data.startsWith('plugins:') || data.startsWith('prefix:') || data.startsWith('post:')) {
+    if (data.startsWith('prefix:') || data.startsWith('post:')) {
       if (!user) return;
       if (await handleWaifuCallback(callback, chatId, user, data)) return;
     }

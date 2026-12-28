@@ -20,7 +20,7 @@ import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, rende
 import { cardHeading, heading, mdEscape, quote, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
-  handleSecretaryQuickInput, handleWaifuCommand, handleWordseekGuess, plainCommandName,
+  handleSecretaryQuickInput, handleWaifuCommand, plainCommandName,
 } from './waifuCommands.js';
 
 const PRIVATE = (chat) => chat?.type === 'private';
@@ -80,42 +80,10 @@ export const BOT_COMMANDS = [
   { command: 'ctop', description: '🏆 Top catchers in this group' },
   { command: 'topgroups', description: '🏆 Top groups leaderboard' },
   { command: 'auctionstats', description: '📊 Your auction profit stats' },
-  { command: 'wordseek', description: '🔍 WordSeek — group word puzzle' },
-  { command: 'new', description: '🔍 Start a WordSeek puzzle' },
-  { command: 'hint', description: '🔍 Reveal a WordSeek letter (−5 pts)' },
-  { command: 'leaderboard', description: '🏆 WordSeek scores' },
-  { command: 'myscore', description: '🏆 Your WordSeek score' },
-  { command: 'suggestword', description: '📝 Suggest a WordSeek word' },
-  { command: 'couple', description: '💞 Couple of the day' },
-  { command: 'mycouple', description: '💞 Your daily partner' },
-  { command: 'hug', description: '🤗 Send a hug invitation' },
-  { command: 'pat', description: '🤗 Pat a group member' },
-  { command: 'wave', description: '👋 Wave at a group member' },
-  { command: 'font', description: '🔤 Preview Unicode font styles' },
-  { command: 'style', description: '🔤 Apply a font style' },
-  { command: 'stickerinfo', description: '🏷️ Sticker details and IDs' },
-  { command: 'getsticker', description: '🏷️ Export a sticker file' },
-  { command: 'q', description: '💬 Quote a message' },
-  { command: 'mmf', description: '✍️ Caption a photo or sticker' },
   { command: 'ask', description: '🤖 Ask the assistant' },
   { command: 'tginfo', description: '🪪 Telegram identity info' },
   { command: 'aimemory', description: '🧠 Assistant memory controls' },
   { command: 'chatbot', description: '🤖 Toggle group assistant replies' },
-  { command: 'plugins', description: '🧩 Waifu plugin switches (owner)' },
-  { command: 'kiss', description: '💞 Send a kiss invitation' },
-  { command: 'cuddle', description: '🥰 Send a cuddle invitation' },
-  { command: 'highfive', description: '🙌 High-five a group member' },
-  { command: 'slap', description: '👋 Playfully slap a group member' },
-  { command: 'bonk', description: '🔨 Bonk a group member' },
-  { command: 'kickk', description: '🦵 Kick a group member' },
-  { command: 'poke', description: '👉 Poke a group member' },
-  { command: 'wordend', description: '🔍 End the WordSeek puzzle' },
-  { command: 'new4', description: '🔍 New 4-letter puzzle' },
-  { command: 'new5', description: '🔍 New 5-letter puzzle' },
-  { command: 'new6', description: '🔍 New 6-letter puzzle' },
-  { command: 'stickerid', description: '🏷️ Sticker file IDs' },
-  { command: 'stickerfile', description: '🏷️ Export the original sticker file' },
-  { command: 'getvidsticker', description: '🏷️ Export a video sticker' },
   { command: 'chat', description: '🤖 Chat with the assistant' },
   { command: 'agent', description: '🤖 Read-only research mode' },
   { command: 'secretary', description: '🤖 Personal assistant controls' },
@@ -124,8 +92,6 @@ export const BOT_COMMANDS = [
   { command: 'prefixcontrol', description: '⌨️ Prefix-free commands (owner)' },
   { command: 'automation', description: '⚡ Group automation (admin)' },
   { command: 'post', description: '📝 Compose and publish a post' },
-  { command: 'waifus', description: '🌸 Random SFW anime image' },
-  { command: 'getvideo', description: '🏷️ Export a video sticker' },
 ];
 
 // ------------------------------------------------------------------ helpers
@@ -574,15 +540,9 @@ const COMMAND_CANDIDATES = [
   'rarities', 'rarity', 'checkspawn', 'claimlist', 'chances', 'warns', 'unwarn', 'pin',
   'purge', 'lock', 'unlock', 'mute', 'unmute', 'kick', 'ban', 'unban', 'setwelcome',
   'tagall', 'owner', 'panel', 'backup', 'export', 'blocklist', 'synccommands',
-  // Waifu plugins
-  'wordseek', 'new', 'new4', 'new5', 'new6', 'hint', 'wordend', 'leaderboard', 'myscore',
-  'suggestword', 'couple', 'mycouple', 'hug', 'kiss', 'cuddle', 'pat', 'highfive', 'slap',
-  'bonk', 'kickk', 'poke', 'wave', 'waifus', 'neko', 'shinobu', 'megumin', 'bully', 'cry',
-  'awoo', 'lick', 'smug', 'yeet', 'blush', 'smile', 'handhold', 'nom', 'bite', 'glomp',
-  'happy', 'wink', 'dance', 'cringe', 'font', 'fonts', 'style', 'stickerid', 'stickerinfo',
-  'stinfo', 'getsticker', 'stickerfile', 'getvidsticker', 'getvideo', 'q', 'qr', 'mmf',
+  // AI, post, secretary and owner tools
   'ask', 'chat', 'agent', 'tginfo', 'aimemory', 'secretary', 'chatbot', 'automation',
-  'aiapi', 'post', 'doctor', 'plugins', 'plugin', 'prefixcontrol', 'eval', 'musiccontrol',
+  'aiapi', 'post', 'doctor', 'prefixcontrol', 'eval', 'musiccontrol',
 ];
 
 function suggestCommand(name) {
@@ -701,8 +661,6 @@ export async function handleMessage(message, ctx) {
           }
         }
       }
-      // WordSeek puzzles swallow matching-length dictionary words first.
-      if (await handleWordseekGuess(message, user, chat)) return;
       // Group automation ("change group name to …") runs before spawn counting.
       if (await handleGroupAutomation(message, user, chat)) return;
       // Group chatbot: answer a mention or a reply to the bot.
@@ -726,7 +684,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
   const from = message.from;
   const needUser = () => { if (!user) throw new Error('no user'); return user; };
 
-  // Fiona / Waifu plugin commands (WordSeek, fun, fonts, stickers, AI, owner).
+  // AI, post, secretary and owner commands.
   if (await handleWaifuCommand(name, args, message, user, group)) return;
 
   switch (name) {
@@ -2868,7 +2826,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
       const [key, id] = args.trim().split(/\s+/);
       if (!key || !id) {
-        await say(chatId, 'Usage: <code>/setemoji &lt;key&gt; &lt;custom_emoji_id&gt;</code>\nKeys: crown, gem, cards, wallet, hammer, dice, gift, star, wordseek, fun, font, sticker, ai, secretary, plugin, doctor.\nGet an id: forward a premium emoji from your own pack to a raw-data bot and copy custom_emoji_id. Your account must have Telegram Premium for the bot to display them.');
+        await say(chatId, 'Usage: <code>/setemoji &lt;key&gt; &lt;custom_emoji_id&gt;</code>\nKeys: crown, gem, cards, wallet, hammer, dice, gift, star, ai, secretary, doctor.\nGet an id: forward a premium emoji from your own pack to a raw-data bot and copy custom_emoji_id. Your account must have Telegram Premium for the bot to display them.');
         return;
       }
       const ok = await setEmojiId(store, key, id);

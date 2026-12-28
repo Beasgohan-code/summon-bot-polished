@@ -272,7 +272,6 @@ export const store = {
     await run(sql`DELETE FROM code_uses WHERE user_id = ${userId}`);
     await run(sql`DELETE FROM quizzes WHERE user_id = ${userId}`);
     await run(sql`DELETE FROM sudos WHERE user_id = ${userId}`);
-    await run(sql`DELETE FROM wordseek_scores WHERE user_id = ${userId}`);
     await run(sql`DELETE FROM fun_requests WHERE sender_id = ${userId} OR target_id = ${userId}`);
     await run(sql`DELETE FROM ai_memory WHERE user_id = ${userId}`);
     await run(sql`DELETE FROM users WHERE id = ${userId}`);
@@ -629,8 +628,6 @@ export const store = {
       sudos: await dump(sql`SELECT * FROM sudos`),
       payments: await dump(sql`SELECT * FROM payments`),
       trades: await dump(sql`SELECT * FROM trades`),
-      wordseekScores: await dump(sql`SELECT * FROM wordseek_scores`),
-      wordseekSuggestions: await dump(sql`SELECT * FROM wordseek_suggestions`),
       funRequests: await dump(sql`SELECT * FROM fun_requests`),
     };
   },

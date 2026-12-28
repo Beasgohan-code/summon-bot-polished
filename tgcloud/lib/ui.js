@@ -232,25 +232,12 @@ Owner: <code>/owner</code> <code>/settings</code> <code>/gencode</code> <code>/b
 <code>/premium</code> <code>/grantpremium</code> <code>/revokepremium</code> <code>/premiumstatus</code> <code>/premiumstats</code> · <code>/inspect</code> <code>/adjust</code> <code>/health</code>
 <code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
 <code>/backup</code> <code>/backupstatus</code> <code>/listbackups</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
-  waifu: `<blockquote><b>🎉 Waifu plugin suite</b></blockquote>
-<blockquote expandable><b>🔍 WordSeek</b>
-<code>/wordseek</code> <code>/new</code> <code>/new4</code> <code>/new5</code> <code>/new6</code> — start a puzzle
-<code>/hint</code> — reveal one letter (−5 points) · <code>/wordend</code> — end the puzzle
-<code>/leaderboard [today|week|month|year|all]</code> · <code>/myscore</code> · <code>/suggestword &lt;word&gt;</code>
-<b>🎉 Fun</b>
-<code>/hug</code> <code>/kiss</code> <code>/cuddle</code> — consent-first invitations · <code>/couple</code> <code>/mycouple</code>
-<code>/pat</code> <code>/highfive</code> <code>/slap</code> <code>/bonk</code> <code>/kickk</code> <code>/poke</code> <code>/wave</code>
-<code>/waifus</code> <code>/neko</code> <code>/awoo</code> <code>/bully</code> <code>/cry</code> <code>/blush</code> <code>/bite</code> <code>/glomp</code> <code>/handhold</code> <code>/happy</code> <code>/wink</code> <code>/dance</code> <code>/cringe</code> <code>/smug</code> <code>/yeet</code> <code>/nom</code> <code>/lick</code> <code>/smile</code> <code>/shinobu</code> <code>/megumin</code>
-<b>🔤 Fonts</b>
-<code>/font</code> <code>/fonts</code> — browse styles · <code>/style &lt;name&gt; &lt;text&gt;</code>
-<b>🏷️ Stickers</b>
-<code>/stickerid</code> <code>/stickerinfo</code> <code>/stinfo</code> · <code>/getsticker</code> <code>/stickerfile</code> <code>/getvidsticker</code> <code>/getvideo</code>
-<code>/q</code> <code>/qr</code> — quote a message · <code>/mmf top;bottom</code> — caption a photo or static sticker
-<b>🤖 Assistant</b>
+  waifu: `<blockquote><b>🤖 Assistant &amp; owner tools</b></blockquote>
+<blockquote expandable><b>🤖 Assistant</b>
 <code>/ask</code> <code>/chat</code> <code>/agent</code> · <code>/tginfo</code> · <code>/aimemory on|off|clear</code> · <code>/secretary</code>
 <code>/chatbot on|off</code> — group toggle · <code>/automation on|off</code> — group edits by request
 <code>/secretary</code> — private panel: DMs, memory, tone, language, quick replies
-Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefixcontrol</code> <code>/doctor</code></blockquote>`,
+Owner: <code>/aiapi</code> <code>/post</code> <code>/prefixcontrol</code> <code>/doctor</code></blockquote>`,
 };
 
 /** Fiona's Harem buttons: previous / page / next (🚫 at the ends), then Remove filter when filtered. */
@@ -695,34 +682,14 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'waifu') {
     return [
-      cardHeading('Waifu plugin suite', '🎉'),
-      section('WordSeek', '🔍'),
-      bulletList([
-        '`/wordseek` `/new` `/new4` `/new5` `/new6` — start a 4/5/6-letter puzzle',
-        '`/hint` reveal one letter (−5 points) · `/wordend` end the puzzle',
-        '`/leaderboard [today|week|month|year|all]` · `/myscore` · `/suggestword <word>`',
-      ]),
-      section('Fun & social', '🎉'),
-      bulletList([
-        '`/hug` `/kiss` `/cuddle` — consent-first invitations with accept/pass buttons',
-        '`/couple` today\'s pair · `/mycouple` your daily partner',
-        '`/pat` `/highfive` `/slap` `/bonk` `/kickk` `/poke` `/wave` — reply to a member',
-        '`/waifus` `/neko` `/awoo` `/bully` `/cry` `/blush` `/bite` `/glomp` `/handhold` `/happy` `/wink` `/dance` `/cringe` `/smug` `/yeet` `/nom` `/lick` `/smile` `/shinobu` `/megumin`',
-      ]),
-      section('Fonts & stickers', '🔤'),
-      bulletList([
-        '`/font` `/fonts` browse Unicode styles · `/style <name> <text>` apply one',
-        '`/stickerid` `/stickerinfo` `/stinfo` — sticker metadata and IDs',
-        '`/getsticker` `/stickerfile` `/getvidsticker` `/getvideo` — original file export',
-        '`/q` `/qr` quote a message · `/mmf top;bottom` caption a photo or static sticker',
-      ]),
+      cardHeading('Assistant & owner tools', '🤖'),
       section('Assistant', '🤖'),
       bulletList([
         '`/ask` `/chat` one-shot answers · `/agent` read-only research mode',
         '`/tginfo` Telegram identity card · `/aimemory on|off|clear` private memory',
         '`/secretary` private panel — DMs, memory, tone, language, quick replies',
         '`/chatbot on|off` group toggle · `/automation on|off` group edits by request',
-        'Owner: `/aiapi` provider setup · `/post` post wizard · `/plugins` plugin switches',
+        'Owner: `/aiapi` provider setup · `/post` post wizard',
         'Owner: `/prefixcontrol` prefix-free commands · `/doctor` runtime diagnostics',
       ]),
     ].join('\n');

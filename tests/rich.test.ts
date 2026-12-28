@@ -338,36 +338,6 @@ describe("every surface shares the card contract", () => {
   });
 });
 
-describe("the sticker cards", () => {
-  const info = {
-    fileId: "AgADfile", fileUniqueId: "BAADunique", setName: "MyPack", emoji: "😀",
-    kind: "static", width: 512, height: 512, mimeType: "image/webp", fileSize: 2048,
-  };
-
-  it("shows the information card as a card", async () => {
-    const { stickerInfoCard } = await import("../tgcloud/lib/stickers.js");
-    const markdown = htmlToRich(stickerInfoCard(info));
-    expect(markdown).toContain("#### 🎨 Sticker information");
-    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
-    expect(markdown).toContain("**Format** · Static sticker");
-    expect(markdown).toContain("**Dimensions** · `512 × 512`");
-    // Fiona writes the pack as code text — the pack link lives on the button.
-    expect(markdown).toContain("**Pack** · `MyPack`");
-    expect(markdown).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
-  });
-
-  it("shows the ID card with the file IDs, exactly as Fiona writes it", async () => {
-    const { stickerIdCard } = await import("../tgcloud/lib/stickers.js");
-    const markdown = htmlToRich(stickerIdCard(info));
-    expect(markdown).toContain("#### 🆔 Sticker IDs");
-    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
-    expect(markdown).toContain("**File ID**");
-    expect(markdown).toContain("`AgADfile`");
-    expect(markdown).toContain("**Unique ID**");
-    expect(markdown).toContain("`BAADunique`");
-  });
-});
-
 describe("Fiona's leaderboard card", () => {
   it("keeps her heading, subtitle quote, standing callout and rows", () => {
     const md = leaderboardRich({

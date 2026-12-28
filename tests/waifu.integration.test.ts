@@ -4,16 +4,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import db from "./stubs/sdk-db.js";
 import { calls, lastCall, resetCalls, responses } from "./stubs/sdk.js";
-import { wordseekStore } from "../tgcloud/lib/wordseek.js";
-import { createRequest, getRequest, deleteRequest } from "../tgcloud/lib/fun.js";
 import { aiSettings, aiSetEndpoint, aiConfigured, dropMemory, memoryAppend, memorySnapshot, setMemoryEnabled, memoryEnabled } from "../tgcloud/lib/ai.js";
 import {
-  handleAiControlCallback, handleFontCallback, handleFunCallback, handleGroupAutomation,
+  handleAiControlCallback, handleGroupAutomation,
   handleSecretaryDm, handleSecretaryQuickInput, handleWaifuCallback, handleWaifuCommand,
-  handleWordseekCallback, handleWordseekReviewCallback, parseMemePayload, resolveMemeColor,
 } from "../tgcloud/lib/waifuCommands.js";
 import { automationIntent, setAutomationEnabled, setGroupChatEnabled, setSecretaryQuickReplies } from "../tgcloud/lib/ai.js";
-import { parseQuoteOptions, quoteColor } from "../tgcloud/lib/stickers.js";
 import { handleCallback } from "../tgcloud/lib/callbacks.js";
 
 const OWNER_ID = 4242;
@@ -60,99 +56,6 @@ beforeEach(async () => {
   );
 });
 
-describe("WordSeek store", () => {
-  it("stores an active game, its history and its progress", async () => {
-    const t = 1_700_000_000;
-    const game = {
-      chatId: GROUP_ID, word: 'apple', token: 'abcdef123456', length: 5, level: 1,
-      guesses: [], hints: [], status: 'active', startedAt: t, lastActivity: t,
-    };
-    await wordseekStore.putGame(game);
-    const stored = await wordseekStore.activeGame(GROUP_ID, t);
-    expect(stored.word).toBe('apple');
-    expect(stored.token).toBe('abcdef123456');
-
-    await wordseekStore.addHistory(GROUP_ID, 'apple', t);
-    expect(await wordseekStore.getHistory(GROUP_ID)).toEqual(['apple']);
-
-    await wordseekStore.setProgress(GROUP_ID, { wins: 3, lastPlayed: t });
-    expect((await wordseekStore.getProgress(GROUP_ID)).wins).toBe(3);
-  });
-
-  it("expires a stale game", async () => {
-    const t = 1_700_000_000;
-    await wordseekStore.putGame({
-      chatId: GROUP_ID, word: 'apple', token: 'abcdef123456', length: 5, level: 1,
-      guesses: [], hints: [], status: 'active', startedAt: t, lastActivity: t,
-    });
-    expect(await wordseekStore.activeGame(GROUP_ID, t + 3601)).toBeNull();
-    expect(await wordseekStore.getGame(GROUP_ID)).toBeNull();
-  });
-
-  it("aggregates leaderboard rows for a chat and a period", async () => {
-    const t = 1_700_000_000;
-    await wordseekStore.recordScore({ chatId: GROUP_ID, userId: 7, name: 'Bo', points: 20, length: 5, ts: t });
-    await wordseekStore.recordScore({ chatId: GROUP_ID, userId: 7, name: 'Bo', points: 15, length: 5, ts: t });
-    await wordseekStore.recordScore({ chatId: GROUP_ID, userId: 8, name: 'Cy', points: 25, length: 5, ts: t });
-    const board = await wordseekStore.leaderboard({ chatId: GROUP_ID, period: 'all', scope: 'chat', limit: 10, nowSec: t });
-    expect(board[0]).toMatchObject({ userId: 7, points: 35 });
-    expect(board[1]).toMatchObject({ userId: 8, points: 25 });
-    const today = await wordseekStore.leaderboard({ chatId: GROUP_ID, period: 'today', scope: 'chat', limit: 10, nowSec: t });
-    expect(today).toHaveLength(2); // grouped per player
-    const global = await wordseekStore.leaderboard({ chatId: GROUP_ID, period: 'all', scope: 'global', limit: 10, nowSec: t });
-    expect(global).toHaveLength(2);
-    const five = await wordseekStore.leaderboard({ chatId: GROUP_ID, period: 'all', scope: 'chat', length: 5, limit: 10, nowSec: t });
-    expect(five).toHaveLength(2);
-  });
-
-  it("reports per-user stats", async () => {
-    const t = 1_700_000_000;
-    await wordseekStore.recordScore({ chatId: GROUP_ID, userId: 7, name: 'Bo', points: 20, length: 5, ts: t });
-    await wordseekStore.recordScore({ chatId: GROUP_ID, userId: 7, name: 'Bo', points: 10, length: 4, ts: t });
-    const stats = await wordseekStore.userStats({ chatId: GROUP_ID, userId: 7 });
-    expect(stats.solves).toBe(2);
-    expect(stats.points).toBe(30);
-    expect(stats.best).toBe(20);
-    const five = await wordseekStore.userStats({ chatId: GROUP_ID, userId: 7, length: 5 });
-    expect(five.solves).toBe(1);
-  });
-
-  it("runs the suggestion queue from pending to reviewed", async () => {
-    const t = 1_700_000_000;
-    const created = await wordseekStore.submitSuggestion({ word: 'Quasar', userId: 7, nowSec: t });
-    expect(created).toMatchObject({ created: true, status: 'pending' });
-    expect(await wordseekStore.pendingSuggestions(10)).toHaveLength(1);
-    expect(await wordseekStore.approvedWords(6)).toEqual([]);
-    const ok = await wordseekStore.reviewSuggestion({ word: 'quasar', status: 'approved', reviewedBy: OWNER_ID, nowSec: t });
-    expect(ok).toBe(true);
-    expect(await wordseekStore.approvedWords(6)).toEqual(['quasar']);
-    expect(await wordseekStore.pendingSuggestions(10)).toHaveLength(0);
-  });
-});
-
-describe("fun requests", () => {
-  it("creates, reads and deletes an invitation", async () => {
-    const row = await createRequest({
-      chatId: GROUP_ID, senderId: 1, senderName: 'Bo', targetId: 2, targetName: 'Cy',
-      action: 'hug', emoji: '🤗', requestText: 'give you a hug', acceptedText: 'accepted the hug',
-      messageId: 5, expiresAt: Math.floor(Date.now() / 1000) + 900,
-    });
-    const found = await getRequest(row.token);
-    expect(found).toMatchObject({ senderId: 1, targetId: 2, action: 'hug' });
-    await deleteRequest(row.token);
-    expect(await getRequest(row.token)).toBeNull();
-  });
-
-  it("drops an expired invitation", async () => {
-    const row = await createRequest({
-      chatId: GROUP_ID, senderId: 1, senderName: 'Bo', targetId: 2, targetName: 'Cy',
-      action: 'hug', emoji: '🤗', requestText: 'give you a hug', acceptedText: 'accepted the hug',
-      messageId: 5, expiresAt: Math.floor(Date.now() / 1000) - 10,
-    });
-    expect(await getRequest(row.token)).toBeNull();
-  });
-});
-
 describe("AI assistant store", () => {
   it("keeps the provider settings in meta", async () => {
     expect((await aiSettings()).configured).toBe(false);
@@ -172,131 +75,6 @@ describe("AI assistant store", () => {
     expect((await memorySnapshot(7)).length).toBe(2);
     await dropMemory(7);
     expect((await memorySnapshot(7)).length).toBe(0);
-  });
-});
-
-describe("waifu command layer", () => {
-  it("starts a puzzle, hints and shows the leaderboard", async () => {
-    await handleWaifuCommand('wordseek', '', message('/wordseek'), user(), null);
-    const sent = lastCall('sendRichMessage') ?? lastCall('sendMessage');
-    expect(sent).toBeTruthy();
-    const text = JSON.stringify(sent);
-    expect(text).toContain('WordSeek');
-
-    const game = await wordseekStore.activeGame(GROUP_ID, Math.floor(Date.now() / 1000));
-    expect(game).toBeTruthy();
-    expect(game.length).toBe(5);
-
-    await handleWaifuCommand('hint', '', message('/hint'), user(), null);
-    expect((await wordseekStore.activeGame(GROUP_ID, Math.floor(Date.now() / 1000))).hints.length).toBe(1);
-
-    await handleWaifuCommand('leaderboard', 'all', message('/leaderboard all'), user(), null);
-    // Fiona's empty leaderboard card: the heading and the sentence.
-    expect(JSON.stringify(lastCall('sendRichMessage') ?? lastCall('sendMessage')))
-      .toContain('WordSeek leaderboard');
-  });
-
-  it("records a score when the puzzle is solved", async () => {
-    await handleWaifuCommand('new5', '', message('/new5'), user(), null);
-    const game = await wordseekStore.activeGame(GROUP_ID, Math.floor(Date.now() / 1000));
-    await db.run('UPDATE wordseek_games SET word = :word WHERE chat_id = :chat_id', { ':word': 'crane', ':chat_id': GROUP_ID });
-    const { handleWordseekGuess } = await import('../tgcloud/lib/waifuCommands.js');
-    const solved = await handleWordseekGuess(message('crane'), user(5, 'Dee'), groupChat());
-    expect(solved).toBe(true);
-    const scores = await wordseekStore.leaderboard({
-      chatId: GROUP_ID, period: 'all', scope: 'chat', limit: 10, nowSec: Math.floor(Date.now() / 1000),
-    });
-    expect(scores).toHaveLength(1);
-    expect(scores[0].name).toBe('Dee');
-  });
-
-  it("runs the invitation flow end to end", async () => {
-    const reply = { message_id: 4, from: { id: 2, first_name: 'Cy' }, chat: { id: GROUP_ID } };
-    await handleWaifuCommand('hug', '', message('/hug', { reply }), user(1, 'Bo'), null);
-    const sent = lastCall('sendRichMessage') ?? lastCall('sendMessage');
-    expect(sent).toBeTruthy();
-    const rows = await db.all('SELECT * FROM fun_requests');
-    expect(rows).toHaveLength(1);
-    const token = rows[0].token;
-
-    // The recipient accepts.
-    await handleFunCallback(callback(`fun:${token}:accept`, { from: { id: 2, first_name: 'Cy' } }), GROUP_ID, { id: 2, first_name: 'Cy' }, `fun:${token}:accept`);
-    expect(await getRequest(token)).toBeNull();
-  });
-
-  it("refuses a response from somebody else", async () => {
-    const reply = { message_id: 4, from: { id: 2, first_name: 'Cy' }, chat: { id: GROUP_ID } };
-    await handleWaifuCommand('hug', '', message('/hug', { reply }), user(1, 'Bo'), null);
-    const rows = await db.all('SELECT * FROM fun_requests');
-    const token = rows[0].token;
-    await handleFunCallback(callback(`fun:${token}:accept`, { from: { id: 99 } }), GROUP_ID, { id: 99 }, `fun:${token}:accept`);
-    expect(await getRequest(token)).toBeTruthy();
-  });
-
-  it("opens the font picker and applies a style", async () => {
-    await handleWaifuCommand('font', 'hello', message('/font hello'), user(), null);
-    const sent = lastCall('sendRichMessage');
-    expect(sent).toBeTruthy();
-    const meta = await db.all('SELECT * FROM meta WHERE key LIKE :key', { ':key': 'font:%' });
-    expect(meta).toHaveLength(1);
-    const token = meta[0].key.split(':')[1];
-
-    await handleFontCallback(callback(`font:${token}:script`), GROUP_ID, user(), `font:${token}:script`);
-    expect(JSON.stringify(lastCall('sendRichMessage'))).toContain('Font Styler');
-  });
-
-  it("lets the owner toggle plugins and prefix-free commands", async () => {
-    await handleWaifuCommand('plugins', '', message('/plugins', { chat: privateChat() }), user(), null);
-    const sent = lastCall('sendRichMessage');
-    expect(JSON.stringify(sent)).toContain('Plugin Manager');
-
-    await handleWaifuCallback(callback('plugins:toggle:fun:0', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:toggle:fun:0');
-    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fun' });
-    expect(row.value).toBe('0');
-  });
-
-  it("opens the Fiona plugin detail card and toggles from it", async () => {
-    await handleWaifuCallback(callback('plugins:info:fonts:0', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:info:fonts:0');
-    const detail = JSON.stringify(lastCall('editMessageText'));
-    expect(detail).toContain('Plugin · Font styler');
-    expect(detail).toContain('Disable');
-
-    await handleWaifuCallback(callback('plugins:toggle:fonts:0:info', { chatId: OWNER_ID }), OWNER_ID, user(), 'plugins:toggle:fonts:0:info');
-    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fonts' });
-    expect(row.value).toBe('0');
-    expect(JSON.stringify(lastCall('editMessageText'))).toContain('fonts stopped');
-  });
-
-  it("keeps the plugin manager owner-only", async () => {
-    await handleWaifuCallback(callback('plugins:toggle:fun:0', { chatId: 5150 }), 5150, user(5150, 'Stranger'), 'plugins:toggle:fun:0');
-    const row = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': 'plugin:fun' });
-    expect(row).toBeNull();
-  });
-
-  it("keeps the suggestion review queue owner-only", async () => {
-    const msg = message('/suggestword quasar', { chat: groupChat() });
-    await handleWaifuCommand('suggestword', 'quasar', msg, user(7, 'Bo'), null);
-    const rows = await db.all('SELECT * FROM wordseek_suggestions');
-    expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe('pending');
-
-    await handleWordseekReviewCallback(
-      callback('wordseek:suggestion:approve:quasar', { chatId: OWNER_ID }),
-      OWNER_ID, user(), 'wordseek:suggestion:approve:quasar',
-    );
-    const reviewed = await db.get('SELECT * FROM wordseek_suggestions WHERE word = :word', { ':word': 'quasar' });
-    expect(reviewed.status).toBe('approved');
-  });
-
-  it("answers the hint button on the board", async () => {
-    await handleWaifuCommand('new5', '', message('/new5'), user(), null);
-    const game = await wordseekStore.activeGame(GROUP_ID, Math.floor(Date.now() / 1000));
-    await handleWordseekCallback(
-      callback(`wordseek:hint:${game.token}:0`),
-      GROUP_ID, user(), `wordseek:hint:${game.token}:0`,
-    );
-    const after = await wordseekStore.activeGame(GROUP_ID, Math.floor(Date.now() / 1000));
-    expect(after.hints.length).toBe(1);
   });
 });
 
@@ -562,13 +340,6 @@ describe("panel consistency", () => {
   // Every plugin command must answer with the same rich card the rest of the
   // bot uses — never with raw HTML tags and never as a bare text blob.
   const RICH_CASES = [
-    ['wordseek', '', 'group'],
-    ['leaderboard', '', 'group'],
-    ['myscore', '', 'group'],
-    ['couple', '', 'group'],
-    ['mycouple', '', 'group'],
-    ['font', '', 'group'],
-    ['style', 'script hello', 'group'],
     ['ask', 'hello', 'private'],
     ['chat', 'hello', 'private'],
     ['agent', 'hello', 'private'],
@@ -578,7 +349,6 @@ describe("panel consistency", () => {
     ['automation', 'status', 'group'],
     ['secretary', 'status', 'private'],
     ['doctor', '', 'private'],
-    ['plugins', '', 'private'],
     ['prefixcontrol', 'status', 'private'],
     ['post', '', 'private'],
   ];
@@ -607,188 +377,6 @@ describe("panel consistency", () => {
     });
   }
 
-  it("answers a missing sticker with a card too", async () => {
-    resetCalls();
-    await handleWaifuCommand('stickerid', '', message('/stickerid'), user(), null);
-    const rich = lastCall('sendRichMessage');
-    expect(rich).toBeTruthy();
-    expect(JSON.stringify(rich)).toContain('Sticker tools');
-  });
-});
-
-describe("rich panel edits", () => {
-  it("edits a rich panel in place through editMessageText + rich_message", async () => {
-    resetCalls();
-    await handleWaifuCallback(
-      callback('plugins:info:fonts:0', { chatId: OWNER_ID }),
-      OWNER_ID, user(), 'plugins:info:fonts:0',
-    );
-    const edit = lastCall('editMessageText');
-    expect(edit).toBeTruthy();
-    // The Bot API has no editRichMessage: rich content goes through
-    // editMessageText with a rich_message parameter.
-    expect(edit.rich_message).toBeTruthy();
-    expect(edit.rich_message.markdown).toContain('Font styler');
-    expect(edit.text).toBeUndefined();
-    expect(calls.some((c) => c.method === 'editMessageRichMessage')).toBe(false);
-  });
-});
-
-describe("plugin panels share the card look", () => {
-  const EYE = /^[A-Z][A-Z0-9 &·—-]*$/;
-
-  it("opens the WordSeek board like every other card", async () => {
-    resetCalls();
-    await handleWaifuCommand('wordseek', '', message('/wordseek'), user(), null);
-    const payload = lastCall('sendRichMessage');
-    expect(payload).toBeTruthy();
-    const markdown = payload.rich_message.markdown;
-    expect(markdown.split('\n')[0]).not.toMatch(EYE);   // no eyebrow line
-    expect(markdown).toMatch(/^#### \S/m);              // card heading
-    expect(markdown).not.toMatch(/<b>|<i>|<code>|<blockquote>/);
-  });
-
-  it("opens the fun invitation card like every other card", async () => {
-    resetCalls();
-    const chat = groupChat();
-    const target = message('/hug', { chat, reply: { from: { id: 2, first_name: 'Bo' } } });
-    await handleWaifuCommand('hug', '', target, user(), null);
-    const payload = lastCall('sendRichMessage');
-    expect(payload).toBeTruthy();
-    const markdown = payload.rich_message.markdown;
-    expect(markdown.split('\n')[0]).not.toMatch(EYE);
-    expect(markdown).toMatch(/^#### \S/m);
-  });
-
-  it("opens the secretary panel like every other card", async () => {
-    resetCalls();
-    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
-    const payload = lastCall('sendRichMessage');
-    expect(payload).toBeTruthy();
-    const markdown = payload.rich_message.markdown;
-    expect(markdown.split('\n')[0]).not.toMatch(EYE);
-    expect(markdown).toMatch(/^#### \S/m);
-    expect(markdown).not.toMatch(/<blockquote>|<b>/);
-  });
-});
-
-describe("the WordSeek board is Fiona's", () => {
-  it("opens with her heading, her metadata quote and her two labels", async () => {
-    resetCalls();
-    await handleWaifuCommand('wordseek', '', message('/wordseek'), user(), null);
-    const payload = lastCall('sendRichMessage');
-    expect(payload).toBeTruthy();
-    const markdown = payload.rich_message.markdown;
-    // Fiona: rich_card("WordSeek", body, "🔍")
-    expect(markdown.split('\n')[0]).toBe('#### 🔍 WordSeek');
-    // The compact metadata quote she renders.
-    expect(markdown).toContain('> **5-letter mode**  ·  Level **1**  ·  In play');
-    expect(markdown).toContain('> **Guesses**  0/30  ·  **Remaining**  30');
-    // Her bold inline labels — not headings.
-    expect(markdown).toContain('**Known letters**  `· · · · ·`');
-    expect(markdown).toContain('**Guess board**');
-    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
-  });
-
-  it("uses her controls: plain labels, premium icons, no glyph in the text", async () => {
-    resetCalls();
-    await handleWaifuCommand('wordseek', '', message('/wordseek'), user(), null);
-    const payload = lastCall('sendRichMessage');
-    const row = payload.reply_markup.inline_keyboard[0];
-    expect(row.map((b) => b.text)).toEqual(['Hint · −5', 'How to play']);
-    // The icon carries the meaning; the label stays plain text.
-    expect(row[0].icon_custom_emoji_id).toBeTruthy();
-    expect(row[1].icon_custom_emoji_id).toBeTruthy();
-    expect(row[0].style).toBe('primary');
-    expect(row[1].style).toBe('primary');
-    expect(JSON.stringify(row)).not.toContain('💡');
-    expect(JSON.stringify(row)).not.toContain('❓');
-  });
-
-  it("shows the usage card exactly as Fiona writes it", async () => {
-    resetCalls();
-    await handleWaifuCommand('wordseek', '', message('/wordseek', { chat: privateChat() }), user(), null);
-    const markdown = lastCall('sendRichMessage')?.rich_message?.markdown ?? '';
-    expect(markdown).toContain('#### 🔍 WordSeek');
-    expect(markdown).toContain('🎯 **ᴛʜᴇ ᴅʟᴛɪᴍᴀᴛᴇ ᴡᴏʀᴅ ɢᴜᴇssɪɴɢ ᴄʜᴀʟʟᴇɴɢᴇ**');
-    expect(markdown).toContain('🎮 **ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ**');
-    expect(markdown).toContain('⚡ **ᴄᴏɴᴛʀᴏʟs**');
-    expect(markdown).toContain('`/wordend` — end this game (`/end` stays reserved for music)');
-  });
-});
-
-describe("Fiona parity extras", () => {
-  it("parses the meme grammar the way Fiona does", () => {
-    expect(parseMemePayload("top;bottom")).toMatchObject({ top: "top", bottom: "bottom" });
-    expect(parseMemePayload("top;bottom -back #ff0000")).toMatchObject({
-      top: "top", bottom: "bottom", background: "#ff0000",
-    });
-    expect(parseMemePayload("hello -back blue").top).toBe("hello");
-    // The old pipe separator still works.
-    expect(parseMemePayload("a|b")).toMatchObject({ top: "a", bottom: "b" });
-  });
-
-  it("resolves the meme background colours", () => {
-    expect(resolveMemeColor("red")).toMatchObject({ hex: "#ff0000" });
-    expect(resolveMemeColor("#00ff00")).toMatchObject({ hex: "#00ff00" });
-    expect(resolveMemeColor("notacolour")).toBeNull();
-    expect(resolveMemeColor(null)).toBeNull();
-  });
-
-  it("opens the secretary panel from the start deep link", async () => {
-    resetCalls();
-    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
-    const payload = lastCall('sendRichMessage');
-    expect(payload).toBeTruthy();
-    expect(payload.rich_message.markdown).toContain('Secretary');
-  });
-
-  it("stores a sticker pack from a link and removes it again", async () => {
-    resetCalls();
-    await handleWaifuCommand('secretary', '', message('/secretary', { chat: privateChat() }), user(), null);
-    const session = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:panel:${OWNER_ID}` });
-    expect(session.value).toBeTruthy();
-
-    // The panel's "Add sticker pack" button asks for the link.
-    const raw = JSON.parse(session.value);
-    await handleWaifuCallback(
-      callback(`sec:${raw.token}:pack:${raw.version}`, { chatId: OWNER_ID }),
-      OWNER_ID, user(), `sec:${raw.token}:pack:${raw.version}`,
-    );
-    const pending = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:panel:${OWNER_ID}` });
-    expect(JSON.parse(pending.value).pending).toBe('pack');
-
-    await handleSecretaryQuickInput(
-      message('https://t.me/addstickers/MyPack', { chat: privateChat() }),
-      user(),
-    );
-    const stored = await db.get('SELECT value FROM meta WHERE key = :key', { ':key': `ai:sec:pack:${OWNER_ID}` });
-    expect(stored?.value).toBe('MyPack');
-  });
-});
-
-describe("quote options", () => {
-  it("accepts Fiona's nested-reply and colour options", () => {
-    expect(parseQuoteOptions([])).toMatchObject({ nested: false, color: null });
-    expect(parseQuoteOptions(['r'])).toMatchObject({ nested: true, color: null });
-    expect(parseQuoteOptions(['reply'])).toMatchObject({ nested: true, color: null });
-    expect(parseQuoteOptions(['#1b1429'])).toMatchObject({ nested: false, color: '#1b1429' });
-    expect(parseQuoteOptions(['red'])).toMatchObject({ nested: false, color: 'red' });
-    expect(parseQuoteOptions(['r', 'red'])).toMatchObject({ nested: true, color: 'red' });
-  });
-
-  it("rejects what Fiona rejects", () => {
-    expect(() => parseQuoteOptions(['red', 'blue'])).toThrow(/Too many quote options/);
-    expect(() => parseQuoteOptions(['12'])).toThrow(/Multiple-message quotes/);
-    expect(() => parseQuoteOptions(['#zzz'])).toThrow(/Invalid color/);
-    expect(() => parseQuoteOptions(['notacolouratall!!'])).toThrow(/Invalid color/);
-  });
-
-  it("resolves the quote background colours", () => {
-    expect(quoteColor('red')).toMatchObject({ hex: '#ff0000' });
-    expect(quoteColor('#00ff00')).toMatchObject({ hex: '#00ff00' });
-    expect(quoteColor('nonsense')).toBeNull();
-  });
 });
 
 describe("button callbacks match their commands", () => {

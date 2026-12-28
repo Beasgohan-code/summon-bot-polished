@@ -152,29 +152,13 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/removeall <user id>` | Preview, then wipe every trace of a user's data (confirm to run) |
 | `/sublink` | Subscription invite link for your premium chat (run inside it) |
 
-## Waifu plugin suite (Fiona parity)
+## Assistant and owner tools
 
 | Command | What it does |
 | --- | --- |
-| `/wordseek` `/new` `/new4` `/new5` `/new6` | Start a group word puzzle (4, 5 or 6 letters). Difficulty rises with the group's solve count |
-| *(guess in chat)* | Any dictionary word of the right length is a guess — 🟩 right spot · 🟨 wrong spot · 🟥 absent, 30 guesses max |
-| `/hint` | Reveal one letter (−5 points); also available as the board's **💡 Hint** button |
-| `/wordend` | End the current puzzle and reveal the word |
 | `/leaderboard [today\|week\|month\|year\|all]` | Score table for the group or globally (`global` scope, optional 4/5/6 length filter) |
-| `/myscore` `/myscore 5` | Your all-time points (optionally for one length) |
 | `/suggestword <word>` | Suggest a 4–6 letter word; the owner reviews the queue in private |
-| `/couple` | Today's playful pair — reply to a member to pair with someone specific |
-| `/mycouple` | Your own daily partner |
-| `/hug` `/kiss` `/cuddle` | Consent-first invitations: only the recipient can accept or pass |
-| `/pat` `/highfive` `/slap` `/bonk` `/kickk` `/poke` `/wave` | Lighthearted reactions — reply to a member or use `/pat @username` |
-| `/waifus` `/neko` `/shinobu` `/megumin` `/bully` `/cry` `/awoo` `/lick` `/smug` `/yeet` `/blush` `/smile` `/handhold` `/nom` `/bite` `/glomp` `/happy` `/wink` `/dance` `/cringe` | SFW anime image of the day |
-| `/font` `/fonts` | Browse the 34 Unicode styles with a paged button picker (9 per page) |
 | `/style <name> <text>` | Apply one style directly, e.g. `/style bold Hello` |
-| `/stickerid` | A sticker's `file_id` and `file_unique_id` |
-| `/stickerinfo` `/stinfo` | Format, dimensions, emoji, pack and IDs, with an **Open sticker pack** button |
-| `/getsticker` `/stickerfile` | Export the original sticker file (WebP / TGS / WebM) |
-| `/getvidsticker` `/getvideo` | Export a video sticker's file |
-| `/q` `/qr` | Quote a replied-to message as a card |
 | `/mmf top;bottom [-back color]` | Caption a replied-to photo or static sticker (hex colour or colour name) |
 | `/ask <question>` `/chat` | One-shot assistant answer (groups need `/chatbot on`); replies to a message also work |
 | `/agent <question>` | Read-only research mode |
@@ -189,7 +173,6 @@ Inline mode: `@botname <part of a name>` searches the catalogue anywhere.
 | `/automation on\|off` | Group automation switch — rename the group, rewrite the description or set the photo from chat |
 | `/aiapi status\|url\|key\|model` | Owner: configure the assistant provider (OpenAI-compatible endpoint) |
 | `/post` | Post composer — draft text (or let the AI write it), image, buttons and destination, preview it, then publish after an explicit confirmation. Publishing needs you and the bot to be admins of the target group/channel. |
-| `/plugins` `/plugin` | Owner: plugin manager (table + toggle/info buttons); `/plugins start\|stop\|reload\|info <name>` from the CLI |
 | `/prefixcontrol on\|off` | Owner: prefix-free commands |
 | `/doctor` | Owner: read-only deployment preflight |
 

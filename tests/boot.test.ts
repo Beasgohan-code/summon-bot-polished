@@ -27,10 +27,6 @@ describe("tgcloud module graph", () => {
   it("finds the whole runtime tree", () => {
     expect(modules.length).toBeGreaterThan(50);
     expect(modules.some((m) => m.endsWith(join("lib", "waifuCommands.js")))).toBe(true);
-    expect(modules.some((m) => m.endsWith(join("lib", "wordseek.js")))).toBe(true);
-    expect(modules.some((m) => m.endsWith(join("lib", "fonts.js")))).toBe(true);
-    expect(modules.some((m) => m.endsWith(join("lib", "fun.js")))).toBe(true);
-    expect(modules.some((m) => m.endsWith(join("lib", "stickers.js")))).toBe(true);
     expect(modules.some((m) => m.endsWith(join("lib", "ai.js")))).toBe(true);
   });
 

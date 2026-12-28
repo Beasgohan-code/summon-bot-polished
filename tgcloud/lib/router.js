@@ -1708,28 +1708,17 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       return;
     }
     case 'stats': case 'globalstats': case 'total': case 'hstats': {
-      const [users, groups, characters, cards] = await Promise.all([
+      const [users, groups] = await Promise.all([
         store.countUsers(), store.listGroups().then((g) => g.length),
-        store.countCharacters(), store.countCards(),
       ]);
-      let rank = '';
-      let rankNum = 0;
-      if (user) {
-        const top = await store.topUsers('balance', 1000);
-        const idx = top.findIndex((x) => x.id === user.id);
-        if (idx >= 0) { rankNum = idx + 1; rank = `\n🏅 Your wealth rank: <b>#${rankNum}</b>`; }
-      }
+      // Fiona's community card: her heading and her METRIC / TOTAL table with two rows.
       const statRows = [
-        ['👥 Collectors', String(users)],
-        ['🌐 Active groups', String(groups)],
-        ['🎴 Characters', String(characters)],
-        ['🃏 Cards owned', String(cards)],
-        ...(rankNum ? [['🏅 Your wealth rank', `#${rankNum}`]] : []),
+        ['👥 Collectors', users.toLocaleString('en-US')],
+        ['🌐 Active groups', groups.toLocaleString('en-US')],
       ];
-      // Fiona's community card: her heading and her METRIC / TOTAL table.
-      const md = `#### 📊 Summon community\n\n${mdTable(['METRIC', 'TOTAL'], statRows)}`;
+      const md = `#### 📊 Summon Bot community\n\n${mdTable(['METRIC', 'TOTAL'], statRows)}`;
       await sendRich(chatId, md).catch(async () => {
-        await say(chatId, `<blockquote><b>📊 Summon Bot at a glance</b></blockquote>👥 Collectors: <b>${users}</b>\n💬 Groups: <b>${groups}</b>\n🎴 Characters: <b>${characters}</b>\n🃏 Cards owned: <b>${cards}</b>${rank}`);
+        await say(chatId, '<blockquote><b>⚠️ Community stats unavailable</b></blockquote>\nCould not load the community metrics right now. Please try again.');
       });
       return;
     }

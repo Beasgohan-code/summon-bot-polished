@@ -2,6 +2,7 @@
 // Runs on Telegram's own serverless runtime (tgcloud): payload is the
 // unwrapped Message, ctx.update is the full update.
 import { api, InputFile } from 'sdk';
+import { DEMO_CHARACTER_NAMES } from './demoCharacters.js';
 import { store, prepare, freshUser, say, getUserLang, sendRich, sendTextSafe, audit, react, resolveTarget, hasPerm, isOwner, parseCommand, now, clearFlash, loadingSequence, sendCharacterPhoto, getBotUsername, setUserLang } from './core.js';
 import { getOwnerId, metaInvalidate, getSupportUrl, getUpdatesUrl, getWebappUrl } from './config.js';
 import { nowMs, memoryUsage, processUptimeSec, processVersion, cpuPercent } from './runtime.js';
@@ -2827,6 +2828,27 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       if (!key) { await say(chatId, 'Usage: <code>/delemoji &lt;key&gt;</code>'); return; }
       await deleteEmojiId(store, key);
       await say(chatId, `Premium emoji <b>${esc(key)}</b> removed — normal emoji fallback active.`);
+      return;
+    }
+    case 'purgedemo': {
+      // Owner: delete the starter characters the bot used to insert, but only the
+      // ones nobody owns. Without "yes" it only counts.
+      if (!(await isOwner(store, from.id))) { await say(chatId, '⛔ Owner only.'); return; }
+      const confirm = args.trim().toLowerCase() === 'yes';
+      const found = [];
+      for (const name of DEMO_CHARACTER_NAMES) {
+        const character = await store.getCharacterByKey(normalizeName(name));
+        if (!character) continue;
+        const owners = await store.cardOwners(character.id, 1);
+        if (owners.length === 0) found.push(character);
+      }
+      if (!confirm) {
+        await say(chatId, `#### 🧹 Demo characters\n<blockquote>${found.length} starter character(s) with no owners. Send <code>/purgedemo yes</code> to delete them.</blockquote>`);
+        return;
+      }
+      for (const character of found) await store.deleteCharacter(character.id);
+      await audit('Demo characters purged', `${found.length} removed by ${from.id}`).catch(() => undefined);
+      await say(chatId, `#### 🧹 Demo characters\n<blockquote>Deleted ${found.length} starter character(s) with no owners.</blockquote>`);
       return;
     }
     case 'synccommands': {

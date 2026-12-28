@@ -7,14 +7,14 @@ import { store, prepare, freshUser, say, getUserLang, sendRich, sendTextSafe, au
 import { getOwnerId, metaInvalidate, getSupportUrl, getUpdatesUrl, getWebappUrl } from './config.js';
 import { nowMs, memoryUsage, processUptimeSec, processVersion, cpuPercent } from './runtime.js';
 import { deleteEmojiId, setEmojiId } from './emoji.js';
-import { ACHIEVEMENTS, BIO_BONUS_COINS, BIO_BONUS_STARS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
+import { ACHIEVEMENTS, CATCH_REWARD, EXCHANGE_MIN_STARS, EXCHANGE_RATE, JACKPOT_DAILY_LIMIT, JACKPOT_MIN_SCORE, JACKPOT_REWARD, LUCKY_BONUS_COINS, MAGNET_BONUS, PIN_CAP, PREMIUM_TIER_BY_KEY, QUESTS, RARITY_BY_KEY, RARITIES, REFERRAL_COINS, REFERRAL_STARS, WISHLIST_CAP, formatCoins, formatDuration, normalizeName, parsePrice, premiumActive, rarityFromText, seasonalMultiplier, tierOf, XP_MULTIPLIER } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, bombTarget, cancelAuction, cancelListing, claimBioBonus, claimDaily, claimSetBonus, claimWeekly, collectionValue, consumeItem, createAuction, createListing, ensureGroup, eventMultiplier, exchangeStars, findCharacterByGuess, grantItem, generateCodeValue, getClaimWeights, getStars, giftCard, grantPremium, hclaim, jackpotPlaysLeft, newCodeRow, noteGroupMessage, ownedUses, payCoins, pickSpawnCharacter, pinCharacter, pinnedOf, proposeTrade, recordReferral, referralCount, redeemCode, registerAlias, rollJackpot, rollQuestDay, sellAllDuplicates, sellAllPreview, sellDuplicate, setClaimWeight, setFavorite, setsProgress, stealCoins, syncAchievements, tryCatch, unpinCharacter, useSkipTicket } from './services.js';
 import { staffChangePromptRich, staffChangeKeyboard, pingHealthHtml, startPrivateCaption, startGroupCaption, startKeyboard, inspectPromptRich, userSnapshotRich, adjustPickRich, adjustPromptRich, adjustConfirmRich, submissionCancelledRich, giftCancelledRich, grantStepRich, premiumGrantDoneRich, uploadStepRich, uploadCancelKeyboard, uploadReviewRich, sudoPowersKeyboard } from './ui.js';
 import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './charUpdate.js';
 import { requireCharacterMediaUrl, hostsForKind, hostKeys } from './hosts.js';
 import { languageName } from './i18n.js';
 import { uploadHostPromptHtml, uploadHostKeyboard, nextIdRich, almostDoneRich } from './ui.js';
-import { updateWizardRich, updatePreviewRich, updateGotItRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { updateWizardRich, updatePreviewRich, updateGotItRich, bioAlreadyRich, bioPromptRich, bioClaimedRich, claimGroupStatusRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -954,22 +954,23 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     }
     case 'bio': case 'biobonus': {
       const u = needUser();
+      const botUsername = await getBotUsername();
+      const handle = botUsername ?? 'this bot';
       if (await bioBonusClaimed(store, u.id)) {
-        await say(chatId, '💫 Bio bonus already claimed — thanks for repping Summon Bot!');
+        await sendRich(chatId, bioAlreadyRich(handle));
         return;
       }
-      const botUsername = await getBotUsername();
       let bio = '';
       try { const full = await api.getChat({ chat_id: u.id }); bio = full?.bio ?? ''; } catch { bio = ''; }
       if (!botUsername || !bio.includes('@' + botUsername)) {
-        await say(chatId, `💫 Put <b>@${esc(botUsername ?? 'YOUR_BOT')}</b> in your Telegram bio, then run /bio again for +${BIO_BONUS_STARS}⭐ and +${formatCoins(BIO_BONUS_COINS)}🪙.`);
+        await sendRich(chatId, bioPromptRich(handle));
         return;
       }
       const result = await claimBioBonus(store, u, now());
       if (result.status === 'claimed') {
-        await say(chatId, `💫 <b>Bio bonus claimed!</b> +${BIO_BONUS_STARS}⭐ and +${formatCoins(BIO_BONUS_COINS)}🪙 — thank you for repping Summon Bot!`, walletKeyboard());
+        await sendRich(chatId, bioClaimedRich(), walletKeyboard());
       } else {
-        await say(chatId, '💫 Bio bonus already claimed.');
+        await sendRich(chatId, bioAlreadyRich(handle));
       }
       return;
     }
@@ -1250,12 +1251,14 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         if (kind === 'c' || kind === 'coin' || kind === 'coins') {
           const next = Math.max(0, target.balance + amount);
           await store.patchUser(target.id, { balance: next });
-          await sendRich(chatId, adminCreditRich({ amount: formatCoins(Math.abs(amount)), unit: '🪙', targetName: target.firstName || String(target.id), newBalance: formatCoins(next), negative: amount < 0 }));
+          const sign = amount < 0 ? '-' : '+';
+          await sendRich(chatId, adminCreditRich({ targetName: target.firstName || String(target.id), targetId: target.id, added: `💰 ${sign}${Math.abs(amount).toLocaleString('en-US')} Coins`, coins: next, stars: await getStars(store, target.id) }));
         } else {
           const before = await getStars(store, target.id);
           const after = Math.max(0, before + amount);
           await addStars(store, target.id, after - before);
-          await sendRich(chatId, adminCreditRich({ amount: Math.abs(amount), unit: '⭐', targetName: target.firstName || String(target.id), newBalance: `${after}⭐`, negative: amount < 0 }));
+          const sign = amount < 0 ? '-' : '+';
+          await sendRich(chatId, adminCreditRich({ targetName: target.firstName || String(target.id), targetId: target.id, added: `⭐ ${sign}${Math.abs(amount).toLocaleString('en-US')} Stars`, coins: target.balance, stars: after }));
         }
         await audit('Admin /add', `${kind} ${amount} -> ${target.id} by ${from.id}`);
         return;
@@ -2199,7 +2202,10 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         return;
       }
       await store.setWeight(isPriv ? 0 : chatId, rarity.key, weight);
-      await sendRich(chatId, spawnWeightRich(rarityLabel(rarity.key), weight));
+      const weightsNow = await store.getWeights(isPriv ? 0 : chatId);
+      const poolTotal = Object.values(weightsNow).reduce((sum, w) => sum + w, 0) || 1;
+      const sharePct = Math.round((weight / poolTotal) * 10000) / 100;
+      await sendRich(chatId, spawnWeightRich(rarityLabel(rarity.key), weight, sharePct));
       return;
     }
     case 'chancelist': case 'clist': {
@@ -2237,6 +2243,16 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       if (arg === 'off' || arg === 'none' || arg === 'clear') {
         await store.metaSet('claim_group', '');
         await sendRich(chatId, claimGroupRich(0));
+        return;
+      }
+      if (/^-100\d+$/.test(args.trim())) {
+        await store.metaSet('claim_group', args.trim());
+        await sendRich(chatId, claimGroupRich(args.trim()));
+        return;
+      }
+      if (!arg && isPriv) {
+        const current = await store.metaGet('claim_group').catch(() => null);
+        await sendRich(chatId, claimGroupStatusRich(current && Number(current) > 0 ? current : 0));
         return;
       }
       if (isPriv) { await say(chatId, 'Run /allowclaim inside the official claim group to restrict /hclaim there.'); return; }
@@ -2525,8 +2541,11 @@ async function handleCommand(name, args, message, user, group, _ctx) {
       if (!target) { await sendRich(chatId, collectorNotFoundRich()); return; }
       const cards = await store.cardsByUser(targetId);
       await store.setState({ userId: from.id, chatId, action: `removeall:${targetId}`, data: '', expiresAt: now() + 60 });
-      await sendRich(chatId, collectionResetPreviewRich({ cards: cards.length, coins: formatCoins(target.balance), claims: target.claims }), {
-        inline_keyboard: [[{ text: '🧹 Yes, delete all their data', callback_data: `removeall:confirm:${targetId}`, style: 'danger' }]],
+      await sendRich(chatId, collectionResetPreviewRich({ targetName: target.firstName || String(targetId), targetId, cards: cards.length }), {
+        inline_keyboard: [[
+          { text: 'Confirm reset', callback_data: `removeall:confirm:${targetId}`, style: 'danger' },
+          { text: 'Cancel', callback_data: `removeall:x:${targetId}`, style: 'primary' },
+        ]],
       });
       return;
     }

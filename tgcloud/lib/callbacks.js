@@ -2,7 +2,7 @@
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel, getUserLang, setUserLang } from './core.js';
-import { BIO_BONUS_COINS, BIO_BONUS_STARS, EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
+import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
 import { GRANT_DURATIONS, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
 import { uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
 import { LANGUAGES } from './i18n.js';
@@ -15,9 +15,9 @@ import {
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
 import { helpCaption, helpMenuKeyboard, helpModuleCaption, helpModuleKeyboard } from './ui.js';
-import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
+import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, collectionResetCancelledRich, bioAlreadyRich, bioPromptRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
-import { bulletList, cardHeading, note, quote } from './rich.js';
+import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername, hasPerm, audit } from './core.js';
@@ -538,9 +538,7 @@ export async function handleCallback(callback, ctx) {
       const done = await bioBonusClaimed(store, user.id);
       const handle = (await getBotUsername()) ?? 'this bot';
       // Fiona's bio cards: the claimed-already card (✅) and the prompt (💫).
-      const card = done
-        ? [cardHeading('Bio bonus', '✅'), quote(`Your **+${BIO_BONUS_STARS} ⭐ Stars and +${formatCoins(BIO_BONUS_COINS)} coins** bio bonus is already active — thanks for keeping \`@${handle}\` in your bio!`)].join('\n')
-        : [cardHeading('Bio bonus', '💫'), quote(`Put \`@${handle}\` in your Telegram bio, then run /bio to claim **+${BIO_BONUS_STARS} ⭐** and **+${formatCoins(BIO_BONUS_COINS)} 🪙**.`)].join('\n');
+      const card = done ? bioAlreadyRich(handle) : bioPromptRich(handle);
       await showPanel(callback, chatId, card, backKeyboard('nav:wallet'));
       return;
     }
@@ -820,6 +818,13 @@ export async function handleCallback(callback, ctx) {
       await audit('Premium revoked', `${targetId} by ${user.id}`);
       await showPanel(callback, chatId, premiumRevokedRich(target.firstName || String(targetId)), undefined);
       await toast(callback, 'Premium revoked.');
+      return;
+    }
+    if (data.startsWith('removeall:x:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, collectionResetCancelledRich(), undefined);
       return;
     }
     if (data.startsWith('removeall:confirm:')) {

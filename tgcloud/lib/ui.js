@@ -8,7 +8,7 @@ import {
   ACHIEVEMENTS, PREMIUM_TIERS, QUESTS, RARITIES, SHOP_RARITIES, TIER_PERKS, escapeHtml,
   formatCoins, formatDuration, shopPrice,
 } from './game.js';
-import { HINT_PRICE, collectorLevel, levelScore, levelThreshold } from './game.js';
+import { HINT_PRICE, BIO_BONUS_STARS, BIO_BONUS_COINS, collectorLevel, levelScore, levelThreshold } from './game.js';
 import { bulletList, card, cardHeading, mdEscape, note, quote, section, sparkBar, statTable, table as richTable } from './rich.js';
 import { t } from './i18n.js';
 import { pe } from './emoji.js';
@@ -1257,17 +1257,27 @@ export function unavailableRich(commandName) {
 }
 
 /** Fiona's spawn-weight confirmation (/chance). */
-export function spawnWeightRich(rarityLabelText, weight) {
-  const state = weight > 0 ? `enabled at weight ${weight}` : 'disabled';
+export function spawnWeightRich(rarityLabelText, weight, sharePct = 0) {
+  const state = weight > 0 ? `set to ${sharePct}% of the spawn pool` : 'disabled for automatic drops';
   return [cardHeading('Spawn weight updated', '🎯'),
-    quote(`${mdEscape(rarityLabelText)} is ${state} for this chat.\nManual \`/spawn\` can still select any catalog rarity.`)].join('\n');
+    quote(`${mdEscape(rarityLabelText)} is ${state}.\nManual \`/spawn\` can still select any catalog rarity.`)].join('\n');
 }
 
 /** Fiona's claim-weight confirmation (/setclaim). */
 export function claimWeightRich(rarityLabelText, weight) {
-  const state = weight > 0 ? `enabled at weight ${weight}` : 'disabled';
+  const state = weight > 0 ? `set to ${weight}% of the claim pool` : 'disabled';
   return [cardHeading('Claim weight updated', '🎁'),
     quote(`${mdEscape(rarityLabelText)} is ${state} for daily claims.`)].join('\n');
+}
+
+/** Fiona's /allowclaim view: the current gate, or how to set one. */
+export function claimGroupStatusRich(chatIdValue) {
+  if (!chatIdValue) {
+    return [cardHeading('Claim group', '🔔'),
+      quote('No claim group is configured — /hclaim works in every group.\nRun `/allowclaim -100…` here, or `/allowclaim` inside the group you want.')].join('\n');
+  }
+  return [cardHeading('Claim group', '🔔'),
+    quote(`Current claim group: \`${chatIdValue}\`\nSource: owner settings\nClear it with \`/allowclaim off\`.`)].join('\n');
 }
 
 /** Fiona's claim-group confirmations (/allowclaim). */
@@ -1383,10 +1393,40 @@ export function bulkUpdateCancelledRich() {
 }
 
 /** Fiona's Admin credit card (/add). */
-export function adminCreditRich({ amount, unit, targetName, newBalance, negative = false }) {
-  const verb = negative ? 'deducted from' : 'credited to';
+export function adminCreditRich({ targetName, targetId, added, coins, stars }) {
+  const n = (value) => Number(value).toLocaleString('en-US');
   return [cardHeading('Admin credit', '⚡'),
-    quote(`${negative ? '−' : '+'}**${amount}** ${mdEscape(unit)} ${verb} ${mdEscape(targetName)}.\nNew balance: **${newBalance}**`)].join('\n');
+    quote([
+      `👤 **Target:** ${mdEscape(targetName)} (\`${targetId}\`)`,
+      `✨ **Updated:** ${added}`,
+      `💰 **Coins:** \`${n(coins)}\``,
+      `⭐ **Stars:** \`${n(stars)}\``,
+    ].join('\n'))].join('\n');
+}
+
+/** Fiona's Bio bonus prompt (not in the bio yet). */
+export function bioPromptRich(handle) {
+  return [cardHeading('Bio bonus', '💫'),
+    quote(`Put \`@${handle}\` in your Telegram bio, then run /bio to claim **+${BIO_BONUS_STARS} ⭐** and **+${BIO_BONUS_COINS.toLocaleString('en-US')} 🪙**.`)].join('\n');
+}
+
+/** Fiona's Bio bonus card when the bonus was already granted. */
+export function bioAlreadyRich(handle) {
+  return [cardHeading('Bio bonus', '✅'),
+    quote(`Your **+${BIO_BONUS_STARS} ⭐ Stars and +${BIO_BONUS_COINS.toLocaleString('en-US')} coins** bio bonus is already active — thanks for keeping \`@${handle}\` in your bio!`)].join('\n');
+}
+
+/** Fiona's Bio bonus claimed card: granted now. */
+export function bioClaimedRich() {
+  return [cardHeading('Bio bonus claimed', '💫'),
+    quote([
+      '🎉 **Thanks for the shout-out!**',
+      '',
+      `⭐ **+${BIO_BONUS_STARS} Stars**`,
+      `💰 **+${BIO_BONUS_COINS.toLocaleString('en-US')} Coins**`,
+      'added to your wallet.',
+      '_Check it with /balance — Stars convert to coins with /exchange (minimum 100 ⭐)._',
+    ].join('\n'))].join('\n');
 }
 
 /** Fiona's Runtime health card (/health), from [metric, value] pairs. */
@@ -1615,9 +1655,14 @@ export function sudoNotFoundRich() {
 }
 
 /** Fiona's collection-reset preview: what will be deleted, before confirming. */
-export function collectionResetPreviewRich({ cards, coins, claims }) {
-  return [cardHeading('Collection reset', '🧹'),
-    quote(`⚠️ **Full reset preview**\n🎴 ${cards} card(s) · 💰 ${coins} coins · 🎁 ${claims} claim(s) — **all will be deleted.**\nReply \`yes\` within 60 seconds, or tap the button.`)].join('\n');
+export function collectionResetPreviewRich({ targetName, targetId, cards }) {
+  return [cardHeading('Confirm collection reset', '⚠️'),
+    quote([
+      `**Collector:** ${mdEscape(targetName)} (\`${targetId}\`)`,
+      `**Copies to remove:** \`${cards}\``,
+      '',
+      'This deletes their full data: characters, coins, stars, profile, and daily history. This confirmation expires in one minute.',
+    ].join('\n'))].join('\n');
 }
 
 export function collectionResetCancelledRich() {

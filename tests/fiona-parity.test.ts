@@ -151,7 +151,7 @@ describe("owner and admin confirmation cards", () => {
     const m = await import("../tgcloud/lib/ui.js");
     expect(m.spawnWeightRich("Rare", 0)).toContain("#### 🎯 Spawn weight updated");
     expect(m.spawnWeightRich("Rare", 0)).toContain("disabled");
-    expect(m.spawnWeightRich("Rare", 12)).toContain("enabled at weight 12");
+    expect(m.spawnWeightRich("Rare", 12, 25)).toContain("Rare is set to 25% of the spawn pool.");
     expect(m.claimWeightRich("Rare", 5)).toContain("#### 🎁 Claim weight updated");
     expect(m.claimGroupRich(-100123)).toContain("#### 🔒 Claim group set");
     expect(m.claimGroupRich(0)).toContain("#### 🔓 Claim group cleared");
@@ -165,7 +165,7 @@ describe("premium, staff and reset cards", () => {
     expect(m.premiumGrantedRich({ tierLabel: "Gold", until: "2027-01-01 00:00 UTC", perks: "coins" })).toContain("#### 👑 PREMIUM GRANTED");
     expect(m.staffRosterRich([{ name: "Ada", flags: "moderate" }])).toContain("#### 🛡️ Live staff roster");
     expect(m.sudoNotFoundRich()).toContain("#### ⚠️ Sudo account not found");
-    expect(m.collectionResetPreviewRich({ cards: 2, coins: "5K", claims: 1 })).toContain("#### 🧹 Collection reset");
+    expect(m.collectionResetPreviewRich({ targetName: "Ada", targetId: 7, cards: 2 })).toContain("#### ⚠️ Confirm collection reset");
     expect(m.collectionResetCancelledRich()).toContain("#### ✅ Collection reset cancelled");
     expect(m.collectionResetDoneRich(7)).toContain("Full data for user `7` deleted.");
     expect(m.collectorNotFoundRich()).toContain("#### ⚠️ Collector not found");
@@ -211,10 +211,12 @@ describe("character update card", () => {
 describe("admin credit and runtime health cards", () => {
   it("keep Fiona's titles and copy", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const credit = m.adminCreditRich({ amount: "25K", unit: "🪙", targetName: "Ada", newBalance: "1.2K" });
+    const credit = m.adminCreditRich({ targetName: "Ada", targetId: 7, added: "💰 +25,000 Coins", coins: 1200, stars: 3 });
     expect(credit).toContain("#### ⚡ Admin credit");
-    expect(credit).toContain("+**25K** 🪙 credited to Ada.");
-    expect(m.adminCreditRich({ amount: 5, unit: "⭐", targetName: "Ada", newBalance: "3⭐", negative: true })).toContain("−**5** ⭐ deducted from Ada.");
+    expect(credit).toContain("👤 **Target:** Ada (`7`)");
+    expect(credit).toContain("✨ **Updated:** 💰 +25,000 Coins");
+    expect(credit).toContain("💰 **Coins:** `1,200`");
+    expect(credit).toContain("⭐ **Stars:** `3`");
     const health = m.runtimeHealthRich([["Uptime", "1h"], ["Users", "9"]]);
     expect(health).toContain("#### 📈 Runtime health");
     expect(health).toContain("Sampled just now.");

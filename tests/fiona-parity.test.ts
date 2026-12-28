@@ -83,7 +83,7 @@ describe("ported Fiona cards keep her titles and shapes", () => {
       yourBidsRich([{ id: "a1", name: "Aoi", currentBid: 500, leading: true, left: 60 }]),
       weeklyClaimedRich(3),
       exchangeCompleteRich({ stars: 100, coins: 5000, starsLeft: 20, coinsLeft: 9000 }),
-      pinnedRich("Your pinned characters", [{ art: "🌸", name: "Aoi", rarity: "common", series: "Anime" }], 10),
+      pinnedRich("Your pinned characters", [{ id: 7, name: "Aoi", rarity: "common" }], 10),
     ];
     for (const md of samples) expect(one(md)).toBe(1);
     expect(samples[0]).toContain("#### 🏆 Auction won");
@@ -449,13 +449,14 @@ describe("help, wallet and gift cards match Fiona's wording", () => {
     expect(out).toContain("Choose any category below to view detailed command usage.");
   });
 
-  it("wallet: Coins and Stars lines in Fiona's layout", async () => {
+  it("wallet: Collector wallet card in Fiona's layout", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const out = m.walletCaption({ botName: "Summon Bot", name: "Ann", coins: 12500, stars: 7 });
-    expect(out.split("\n")[0]).toBe("<b>🌸 Summon Bot</b> ✦ <i>Wallet</i>");
-    expect(out).toContain(" 👤 Ann");
-    expect(out).toContain(" 💰 Coins: 12,500");
-    expect(out).toContain(" ⭐ Stars: 7");
+    const out = m.walletRich({ firstName: "Ann", balance: 12500 }, 0, 7);
+    expect(out).toContain("#### 👛 Collector wallet");
+    expect(out).toContain("👤 **Ann**");
+    expect(out).toContain("💰 Coins: `12,500`");
+    expect(out).toContain("⭐ Stars: `7`");
+    expect(out).toContain("/exchange (min 100)");
   });
 
   it("daily and weekly gift messages use Fiona's two lines", async () => {

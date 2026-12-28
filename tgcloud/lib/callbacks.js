@@ -3,7 +3,7 @@
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel, getUserLang, setUserLang } from './core.js';
 import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
-import { GRANT_DURATIONS, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { GRANT_DURATIONS, unpinCharacter, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
 import { uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
 import { LANGUAGES } from './i18n.js';
 import { hostsForKind, hostKeys, uploadToHost } from './hosts.js';
@@ -15,11 +15,11 @@ import {
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
 import { helpCaption, helpMenuKeyboard, helpModuleCaption, helpModuleKeyboard } from './ui.js';
-import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, collectionResetCancelledRich, bioAlreadyRich, bioPromptRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
+import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, collectionResetCancelledRich, walletCardKeyboard, bioAlreadyRich, bioPromptRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
 import { bulletList, cardHeading, note } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
-import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { renderPinnedPanel, renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername, hasPerm, audit } from './core.js';
 import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
@@ -63,7 +63,7 @@ export async function handleCallback(callback, ctx) {
         }
         case 'wallet': {
           const fresh = (await freshUser(user)) ?? user;
-          await showPanel(callback, chatId, walletRich(fresh, t), walletKeyboard());
+          await showPanel(callback, chatId, walletRich(fresh, t, await getStars(store, user.id)), walletCardKeyboard());
           break;
         }
         case 'daily': {
@@ -90,7 +90,7 @@ export async function handleCallback(callback, ctx) {
               cardHeading('Daily claimed', '📅'),
               `> **+${formatCoins(result.payout)}🪙** · streak ${result.streak}${extra}`,
               '',
-              walletRich(fresh, t),
+              walletRich(fresh, t, await getStars(store, user.id)),
               ...(await badgeRich(user)),
             ].join('\n'), walletKeyboard());
           } else {
@@ -384,7 +384,7 @@ export async function handleCallback(callback, ctx) {
       const result = await claimQuest(store, user, key, t);
       if (result.status === 'ok') {
         const fresh = (await freshUser(user)) ?? user;
-        await showPanel(callback, chatId, `#### 🎯 Quest claimed\n> **+${formatCoins(result.reward)}🪙**\n\n${walletRich(fresh, t)}`, walletKeyboard());
+        await showPanel(callback, chatId, `#### 🎯 Quest claimed\n> **+${formatCoins(result.reward)}🪙**\n\n${walletRich(fresh, t, await getStars(store, user.id))}`, walletKeyboard());
       } else if (result.status === 'unfinished') {
         await toast(callback, `Not finished yet (${result.progress}/${result.goal}).`, true);
       } else {
@@ -530,7 +530,7 @@ export async function handleCallback(callback, ctx) {
       else if (result.status === 'poor') await toast(callback, `Not enough stars (min ${EXCHANGE_MIN_STARS}⭐). Earn via /referrals and /bio.`, true);
       else await toast(callback, 'Exchange failed.', true);
       const fresh = (await freshUser(user)) ?? user;
-      await showPanel(callback, chatId, walletRich(fresh, t), walletKeyboard());
+      await showPanel(callback, chatId, walletRich(fresh, t, await getStars(store, user.id)), walletCardKeyboard());
       return;
     }
     if (data === 'wallet:bio') {
@@ -818,6 +818,18 @@ export async function handleCallback(callback, ctx) {
       await audit('Premium revoked', `${targetId} by ${user.id}`);
       await showPanel(callback, chatId, premiumRevokedRich(target.firstName || String(targetId)), undefined);
       await toast(callback, 'Premium revoked.');
+      return;
+    }
+    if (data.startsWith('pinnedchars:remove:')) {
+      if (!user) return;
+      const [, , uidRaw, cidRaw] = data.split(':');
+      const uid = Number(uidRaw);
+      const cid = Number(cidRaw);
+      if (uid !== user.id) { await toast(callback, "It's not your pinned list!", true); return; }
+      await unpinCharacter(store, uid, cid);
+      await toast(callback, `Character #${cid} unpinned.`);
+      const panel = await renderPinnedPanel(user, true);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
       return;
     }
     if (data.startsWith('removeall:x:')) {

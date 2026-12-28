@@ -16,8 +16,8 @@ import { languageName } from './i18n.js';
 import { uploadHostPromptHtml, uploadHostKeyboard, nextIdRich, almostDoneRich } from './ui.js';
 import { updateWizardRich, updatePreviewRich, updateGotItRich, bioAlreadyRich, bioPromptRich, bioClaimedRich, claimGroupStatusRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
-import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
-import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletRich, walletCardKeyboard, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, achievementsRich } from './ui.js';
+import { renderPinnedPanel, renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, mdEscape, quote, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
@@ -775,10 +775,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'balance': case 'bal': case 'wallet': {
       const u = needUser();
       const fresh = (await freshUser(u)) ?? u;
-      await sendTextSafe(chatId, walletCaption({
-        name: fresh.firstName || 'collector', coins: fresh.balance, stars: await getStars(store, u.id),
-      }), { reply_markup: walletKeyboard() })
-        .catch(async () => { await say(chatId, walletText(fresh, now()), walletKeyboard()); });
+      await sendRich(chatId, walletRich(fresh, now(), await getStars(store, u.id)), walletCardKeyboard());
       return;
     }
     case 'daily': case 'dailygift': {
@@ -1085,15 +1082,8 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'pinlist': case 'pinnedcharacters': {
       const u = needUser();
       const target = (await resolveTarget(message, '')) ?? u;
-      const pinned = await pinnedOf(store, target.id);
-      if (pinned.length === 0) { await say(chatId, `📌 ${target.id === u.id ? 'You have' : mention(target) + ' has'} no pinned characters yet.`); return; }
-      const entries = [];
-      for (const cid of pinned) {
-        const ch = await store.getCharacter(cid);
-        if (ch) entries.push({ art: ch.art, name: ch.name, rarity: ch.rarity, series: ch.series });
-      }
-      const title = target.id === u.id ? 'Your pinned characters' : `${target.firstName || 'Collector'}'s pinned characters`;
-      await sendRich(chatId, pinnedRich(title, entries, PIN_CAP));
+      const panel = await renderPinnedPanel(target, target.id === u.id);
+      await sendRich(chatId, panel.text, panel.keyboard);
       return;
     }
     case 'wlang': case 'wlanguage': case 'wsetlang': {

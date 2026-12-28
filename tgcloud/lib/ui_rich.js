@@ -102,18 +102,25 @@ export function gearRich({ items, premium }) {
   return lines.join('\n');
 }
 
-/** /inv — gear inventory. */
-export function inventoryRich({ rows, premium }) {
-  const lines = [cardHeading('YOUR INVENTORY', '🎒')];
+/** /inv — Fiona's inventory card: Premium, Harem totals, then the BAG with each item's description. */
+export function inventoryRich({ rows, premium, unique = 0, copies = 0 }) {
+  const lines = [
+    cardHeading('YOUR INVENTORY', '🎒'),
+    '',
+    premium ? '👑 **Premium:** `Active`' : '⭐ **Premium:** `Not active` (see `/buypremium`)',
+    `🎴 **Harem:** \`${Number(unique).toLocaleString('en-US')}\` unique / \`${Number(copies).toLocaleString('en-US')}\` copies`,
+    '',
+    section('BAG', '🎒'),
+  ];
   if (!rows.length) {
-    lines.push(quote('Empty — gear up in `/market`.'));
+    lines.push('', '_Your backpack is empty. Buy items from /market!_');
   } else {
-    lines.push(richTable(
-      ['Item', 'Uses', 'Time left'],
-      rows.map((r) => [`${r.emoji} ${mde(r.name)}`, `×${r.uses}`, `${r.hours}h`]),
-    ));
+    for (const r of rows) {
+      lines.push('', `${mde(r.label ?? `${r.emoji} ${r.name}`)} **×${r.uses}** (⌛ ${r.hours}h left)`);
+      if (r.desc) lines.push(quote(mde(r.desc)));
+    }
   }
-  lines.push('', quote(premium ? '👑 Premium active — shop items are free for you.' : 'Premium members pay 0 coins in the market.'));
+  lines.push('', '💡 _/bomb · /skipticket · /steal — replies or @username also work_');
   return lines.join('\n');
 }
 

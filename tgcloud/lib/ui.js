@@ -8,7 +8,7 @@ import {
   ACHIEVEMENTS, PREMIUM_TIERS, QUESTS, RARITIES, SHOP_RARITIES, TIER_PERKS, escapeHtml,
   formatCoins, formatDuration, shopPrice,
 } from './game.js';
-import { HINT_PRICE, BIO_BONUS_STARS, BIO_BONUS_COINS, collectorLevel, levelScore, levelThreshold } from './game.js';
+import { HINT_PRICE, EXCHANGE_RATE, EXCHANGE_MIN_STARS, BIO_BONUS_STARS, BIO_BONUS_COINS, collectorLevel, levelScore, levelThreshold } from './game.js';
 import { bulletList, card, cardHeading, mdEscape, note, quote, section, sparkBar, statTable, table as richTable } from './rich.js';
 import { t } from './i18n.js';
 import { pe } from './emoji.js';
@@ -160,15 +160,6 @@ export function helpCaption(botName = 'Summon Bot') {
 }
 
 /** Fiona's wallet card. Energy and reset lines are left out: this bot has no energy system. */
-export function walletCaption({ botName = 'Summon Bot', name, coins, stars }) {
-  return [
-    `<b>🌸 ${htmlEsc(botName)}</b> ✦ <i>Wallet</i>`,
-    ` 👤 ${htmlEsc(name)}`,
-    '',
-    ` 💰 Coins: ${Number(coins).toLocaleString('en-US')}`,
-    ` ⭐ Stars: ${Number(stars).toLocaleString('en-US')}`,
-  ].join('\n');
-}
 
 /** Fiona's daily gift message. */
 export function dailyGiftCaption({ name, amount, total }) {
@@ -748,19 +739,25 @@ export function profileRich(user, cardCount, uniqueCount, nowSec) {
   ].join('\n');
 }
 
-export function walletRich(user, nowSec) {
-  const premiumOn = user.premiumUntil > nowSec;
-  const dailyLeft = user.lastDaily > 0 ? Math.max(0, user.lastDaily + 86400 - nowSec) : 0;
-  return [
-    cardHeading('Wallet', '💰'),
-    statTable([
-      ['🪙 Coins', formatCoins(user.balance)],
-      ['👑 Premium', premiumOn ? `${user.premiumTier || 'Premium'} active` : 'none — /premium'],
-      ['🔥 Streak', `${user.streak} days`],
-      ['🎴 Catches', user.claims],
-      ['📅 Next daily', user.lastDaily <= 0 || dailyLeft === 0 ? 'ready now!' : `in ${formatDuration(dailyLeft)}`],
-    ]),
-  ].join('\n');
+/** Fiona's Collector wallet card (/balance and the wallet button). */
+export function walletRich(user, _nowSec, stars = 0) {
+  return [cardHeading('Collector wallet', '👛'),
+    quote([
+      `👤 **${mdEscape(user.firstName || 'User')}**`,
+      `💰 Coins: \`${Number(user.balance).toLocaleString('en-US')}\``,
+      `⭐ Stars: \`${Number(stars).toLocaleString('en-US')}\``,
+      '',
+      `💱 _1 ⭐ = ${EXCHANGE_RATE.toLocaleString('en-US')} 💰 · /exchange (min ${EXCHANGE_MIN_STARS})_`,
+      `💫 _/bio → +${BIO_BONUS_STARS} ⭐ + ${BIO_BONUS_COINS.toLocaleString('en-US')} 💰_`,
+    ].join('\n'))].join('\n');
+}
+
+/** Fiona's wallet keyboard: Exchange and Bio bonus on one row. */
+export function walletCardKeyboard() {
+  return { inline_keyboard: [[
+    btn('Exchange', 'wallet:exchange', { style: 'success', icon: 'COIN' }),
+    btn('Bio bonus', 'wallet:bio', { style: 'success', icon: 'STAR' }),
+  ]] };
 }
 
 /**
@@ -1142,10 +1139,24 @@ export function exchangeCompleteRich({ stars, coins, starsLeft, coinsLeft }) {
 }
 
 /** Fiona's pinned-characters card: one line per pin and the pin count. */
+/** Fiona's pinned list: numbered rows with rarity and #id, then the count. */
 export function pinnedRich(title, entries, cap) {
-  const lines = entries.map((e) => `${e.art} **${mdEscape(e.name)}** · ${rarityLabel(e.rarity)} · ${mdEscape(e.series || '')}`);
+  const lines = entries.map((e, i) => `${i + 1}. **${mdEscape(e.name)}** — ${rarityLabel(e.rarity)} \`#${e.id}\``);
   lines.push('', `${entries.length}/${cap} pinned`);
   return [cardHeading(title, '📌'), quote(lines.join('\n'))].join('\n');
+}
+
+/** Fiona's pinned card when nothing is pinned yet. */
+export function pinnedEmptyRich() {
+  return [cardHeading('Pinned characters', '📌'),
+    quote("You haven't pinned any characters yet. Use /hpin <character name | card id>.")].join('\n');
+}
+
+/** One Unpin button per pinned character, on the owner's own list. */
+export function pinnedKeyboard(userId, entries) {
+  return { inline_keyboard: entries.map((e) => [
+    btn(`Unpin #${e.id}`, `pinnedchars:remove:${userId}:${e.id}`, { style: 'danger', icon: 'CLOSE' }),
+  ]) };
 }
 
 /** Fiona's wrong-guess card, shown when a named guess misses the live character. */

@@ -1,13 +1,13 @@
 // Panel renderers shared by message commands and callback navigation.
 import {
-  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, minBid, premiumActive,
+  ACHIEVEMENTS, MARKET_ITEMS, PIN_CAP, RARITY_BY_KEY, formatCoins, minBid, premiumActive,
 } from './game.js';
 import {
-  buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
+  buyListing, collectionView, getInventory, markSpin, pinnedOf, placeBid, searchCharacters, syncAchievements,
 } from './services.js';
 import { store, now, showPanel, say, toast, badgeLine } from './core.js';
 import {
-  btn, collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard,
+  btn, collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard, pinnedEmptyRich, pinnedKeyboard, pinnedRich,
   setsKeyboard, setsRich, standingLine,
 } from './ui.js';
 import { cardHeading, mdEscape, quote, section, statTable } from './rich.js';
@@ -437,17 +437,17 @@ export async function renderInventoryPanel(user) {
     const g = grouped.get(item.key);
     if (!g) continue;
     rows.push({
-      emoji: item.name.split(' ')[0],
-      name: item.name.split(' ').slice(1).join(' ') || item.name,
+      label: item.name,
+      desc: item.desc,
       uses: g.uses,
       hours: Math.max(0, Math.floor((g.expires - t) / 3600)),
     });
   }
-  const kb = { inline_keyboard: [[
-    { text: '🛍️ Market', callback_data: 'mkt:back' },
-    { text: '💰 Wallet', callback_data: 'nav:wallet' },
-  ]] };
-  return { text: inventoryRich({ rows, premium }), keyboard: kb };
+  const entries = await collectionView(store, user.id);
+  const unique = entries.length;
+  const copies = entries.reduce((sum, e) => sum + e.copies, 0);
+  const kb = { inline_keyboard: [[btn('🛒 Back to Market', 'mkt:back', { style: 'primary', icon: 'CART' })]] };
+  return { text: inventoryRich({ rows, premium, unique, copies }), keyboard: kb };
 }
 export async function performSpin(user) {
   const result = await markSpin(store, user, now());
@@ -551,4 +551,23 @@ export async function performXfer(xid) {
   log.at = now();
   await store.metaSet(`xfer:${xid}`, JSON.stringify(log));
   return { ok: true, moved, log };
+}
+
+/**
+ * Fiona's pinned list. The owner gets an Unpin button per character; other
+ * collectors get the list without buttons.
+ */
+export async function renderPinnedPanel(target, isOwner) {
+  const ids = await pinnedOf(store, target.id);
+  const entries = [];
+  for (const cid of ids) {
+    const ch = await store.getCharacter(cid);
+    if (ch) entries.push({ id: cid, name: ch.name, rarity: ch.rarity });
+  }
+  if (!entries.length) return { text: pinnedEmptyRich(), keyboard: undefined };
+  const title = isOwner ? 'Your pinned characters' : `${target.firstName || 'Collector'}'s pinned characters`;
+  return {
+    text: pinnedRich(title, entries, PIN_CAP),
+    keyboard: isOwner ? pinnedKeyboard(target.id, entries) : undefined,
+  };
 }

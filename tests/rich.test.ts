@@ -129,9 +129,9 @@ describe("rich panel builders", () => {
     expect(md).toContain("Diamond");
   });
 
-  it("walletRich flags a ready daily", () => {
-    expect(walletRich(user, NOW)).toContain("ready now!");
-    expect(walletRich({ ...user, lastDaily: NOW - 3600 }, NOW)).toContain("in 23h");
+  it("walletRich is Fiona's Collector wallet card", () => {
+    expect(walletRich(user, NOW, 3)).toContain("#### 👛 Collector wallet");
+    expect(walletRich(user, NOW, 3)).not.toContain("ready now!");
   });
 
   it("topRich and rarityRich build tables", () => {
@@ -202,7 +202,7 @@ describe("Summon Bot typographic kit", () => {
   it("rich panels open with the canonical heading", () => {
     expect(homeRich(user, true)).toContain("#### ✨🌸 Summon Bot");
     expect(profileRich(user, 63, 18, NOW)).toContain("✨");
-    expect(walletRich(user, NOW)).toContain("#### 💰 Wallet");
+    expect(walletRich(user, NOW, 3)).toContain("#### 👛 Collector wallet");
   });
 });
 
@@ -239,7 +239,7 @@ describe("rich panels part 2", () => {
 
   it("inventoryRich, sipsRich, shopRich and commandsRich render", async () => {
     const { inventoryRich, sipsRich, shopRich, commandsRich } = await import("../tgcloud/lib/ui_rich.js");
-    expect(inventoryRich({ rows: [], premium: false })).toContain("Empty");
+    expect(inventoryRich({ rows: [], premium: false })).toContain("Your backpack is empty");
     expect(inventoryRich({ rows: [{ emoji: "💣", name: "Bomb", uses: 2, hours: 5 }], premium: true })).toContain("×2");
     expect(sipsRich({ query: "moon", results: 1, slice: [{ art: "🌙", name: "Moon", series: "Night", rarityEmoji: "💮", rarityLabel: "Special", owned: 1 }], page: 0, pages: 1, offset: 0 }))
       .toContain("Moon");

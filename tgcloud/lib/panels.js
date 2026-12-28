@@ -192,6 +192,16 @@ export async function renderCollectionPanel(target, page, filter) {
         ? e.character.rarity === filter
         : e.character.series.toLowerCase().includes(filter.toLowerCase())
           || e.character.name.toLowerCase().includes(filter.toLowerCase()));
+  if (filter !== 'all' && !entries.length) {
+    // Fiona's "Collection filter" card: nothing matches, so offer to clear the filter.
+    const label = RARITY_BY_KEY[filter]?.label ?? filter;
+    const what = isRarityFilter ? `rarity: <b>${esc(label)}</b>` : `<b>${esc(label)}</b>`;
+    return {
+      text: `<blockquote><b>🔎 Collection filter</b>\nNo characters found with ${what}. Clear this filter to browse your full collection.</blockquote>`,
+      keyboard: { inline_keyboard: [[btn('Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' })]] },
+      totalCopies,
+    };
+  }
   const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
   const safePage = Math.min(Math.max(0, page), pages - 1);
   const slice = entries.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
@@ -199,14 +209,13 @@ export async function renderCollectionPanel(target, page, filter) {
   for (const c of catalogue) catalogueBySeries.set(c.series, (catalogueBySeries.get(c.series) ?? 0) + 1);
   const ownedBySeries = new Map();
   for (const e of entriesAll) ownedBySeries.set(e.character.series, (ownedBySeries.get(e.character.series) ?? 0) + 1);
-  // Fiona's Harem card: a header with the total, series groups with owned/total,
-  // one line per character (ID, rarity, copies), then the page number.
-  // Fiona's harem header: the bot name, the collector's sanctuary with the page, and the filter.
+  // Fiona's harem_display: "🎒 Name's Collection | filter (Total: n)", then series
+  // groups with owned/total, one line per character (ID, rarity, copies), then the page.
+  const filteredCopies = entries.reduce((sum, e) => sum + e.copies, 0);
+  const titleMode = filter === 'all' ? '' : ` | ${esc(RARITY_BY_KEY[filter]?.label ?? filter)}`;
   const lines = [
-    '<b>🌸 Summon Bot</b> ✦ <i>Harem</i>',
-    `🌸 <b>${esc(target.firstName || 'Collector')}'s Sanctuary</b> (Page ${safePage + 1}/${pages})`,
+    `🎒 <b>${esc(target.firstName || 'Collector')}'s Collection</b>${titleMode} (Total: ${filteredCopies.toLocaleString('en-US')})`,
   ];
-  if (filter !== 'all') lines.push(`🎯 <b>Filtered by:</b> ${esc(RARITY_BY_KEY[filter]?.label ?? filter)}`);
   if (!slice.length) {
     lines.push('', 'No cards yet — chat in a group until one spawns, then type its name!');
   }

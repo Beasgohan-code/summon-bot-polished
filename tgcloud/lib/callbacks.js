@@ -734,7 +734,8 @@ export async function handleCallback(callback, ctx) {
       const [, , idRaw, field] = data.split(':');
       const character = Number.isInteger(Number(idRaw)) ? await store.getCharacter(Number(idRaw)) : null;
       if (!character || !['name', 'series', 'rarity'].includes(field)) { await toast(callback, 'Character not found.', true); return; }
-      await store.setState({ userId: user.id, chatId, action: `upd:field:${character.id}:${field}`, data: '', expiresAt: now() + 120 });
+      // Keep the prompt's message id so the reply can edit it into "Got it".
+      await store.setState({ userId: user.id, chatId, action: `upd:field:${character.id}:${field}`, data: String(callback.message?.message_id ?? ''), expiresAt: now() + 120 });
       await showPanel(callback, chatId, updatePromptRich(field), { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'upd:x' }]] });
       return;
     }

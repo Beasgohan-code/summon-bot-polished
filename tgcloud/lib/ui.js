@@ -1346,6 +1346,11 @@ export function updatePromptRich(field) {
   return [cardHeading('Update character', '✏️'), quote(`Send ${hint} as your next message.`)].join('\n');
 }
 
+/** Fiona's "Got it": the field prompt, edited once the new value arrives. */
+export function updateGotItRich() {
+  return [cardHeading('Got it', '✅'), quote('Confirm or cancel the update below.')].join('\n');
+}
+
 /** Fiona's UPDATE CHARACTER preview with confirm and cancel buttons. */
 export function updatePreviewRich({ id, field, oldValue, newValue }) {
   const clip = (v) => { const t = String(v ?? '—'); return mdEscape(t.length > 80 ? `${t.slice(0, 77)}…` : t); };

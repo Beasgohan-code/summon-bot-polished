@@ -14,7 +14,7 @@ import { UPDATE_FIELDS, FIELD_TITLES, parseRarityInput, fieldPatch } from './cha
 import { requireCharacterMediaUrl, hostsForKind, hostKeys } from './hosts.js';
 import { languageName } from './i18n.js';
 import { uploadHostPromptHtml, uploadHostKeyboard, nextIdRich, almostDoneRich } from './ui.js';
-import { updateWizardRich, updatePreviewRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
+import { updateWizardRich, updatePreviewRich, updateGotItRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletCaption, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, pinnedRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, walletText, achievementsRich } from './ui.js';
 import { renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
@@ -393,6 +393,10 @@ async function processFsm(message, user, chatId) {
     const oldValue = field === 'name' ? character.name : field === 'series' ? (character.series || '—') : rarityLabel(character.rarity);
     const newValue = field === 'rarity' ? rarityLabel(rarityKey) : raw;
     await store.setState({ userId: user.id, chatId, action: `upd:pending:${character.id}:${field}`, data: raw, expiresAt: now() + 120 });
+    const promptId = Number(state.data);
+    if (Number.isInteger(promptId) && promptId > 0) {
+      await api.editMessageText({ chat_id: chatId, message_id: promptId, rich_message: { markdown: updateGotItRich() }, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
+    }
     await sendRich(chatId, updatePreviewRich({ id: character.id, field: FIELD_TITLES[field], oldValue, newValue }), {
       inline_keyboard: [[{ text: '✅ Confirm', callback_data: 'upd:ok', style: 'success' }, { text: '✖ Cancel', callback_data: 'upd:x' }]],
     });

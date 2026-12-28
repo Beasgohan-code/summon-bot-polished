@@ -201,8 +201,12 @@ export async function renderCollectionPanel(target, page, filter) {
   for (const e of entriesAll) ownedBySeries.set(e.character.series, (ownedBySeries.get(e.character.series) ?? 0) + 1);
   // Fiona's Harem card: a header with the total, series groups with owned/total,
   // one line per character (ID, rarity, copies), then the page number.
-  const title = filter !== 'all' ? ` | ${esc(RARITY_BY_KEY[filter]?.label ?? filter)}` : '';
-  const lines = [`🎒 <b>${esc(target.firstName || 'Collector')}'s Collection</b>${title} (Total: ${totalCopies.toLocaleString('en-US')})`];
+  // Fiona's harem header: the bot name, the collector's sanctuary with the page, and the filter.
+  const lines = [
+    '<b>🌸 Summon Bot</b> ✦ <i>Harem</i>',
+    `🌸 <b>${esc(target.firstName || 'Collector')}'s Sanctuary</b> (Page ${safePage + 1}/${pages})`,
+  ];
+  if (filter !== 'all') lines.push(`🎯 <b>Filtered by:</b> ${esc(RARITY_BY_KEY[filter]?.label ?? filter)}`);
   if (!slice.length) {
     lines.push('', 'No cards yet — chat in a group until one spawns, then type its name!');
   }

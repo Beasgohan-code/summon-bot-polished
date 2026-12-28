@@ -5,11 +5,27 @@ import { store, prepare } from '../lib/core.js';
 import { btn, characterInfoRich, rarityLabel, esc } from '../lib/ui.js';
 import { storedMediaKind } from '../lib/hosts.js';
 
+async function collectionCharacters(ownerId, rarity) {
+  const ids = [...new Set((await store.cardsByUser(ownerId)).map((c) => c.characterId))];
+  const out = [];
+  for (const id of ids) {
+    const character = await store.getCharacter(id);
+    if (character && (!rarity || character.rarity === rarity)) out.push(character);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
 export default async function (inlineQuery, ctx) {
   const boot = await prepare(ctx.update, inlineQuery.from, null);
   if (!boot) return;
   const query = String(inlineQuery.query ?? '').trim();
-  const results = await searchCharacters(store, query, 20);
+  // Fiona's harem buttons: "collection.<id>" lists that collector's characters,
+  // "collection.<id>.AMV" only the AMV rarity.
+  const collection = query.match(/^collection\.(\d+)(?:\.([a-z]+))?$/i);
+  const results = collection
+    ? await collectionCharacters(Number(collection[1]), collection[2]?.toLowerCase())
+    : await searchCharacters(store, query, 20);
   const collectorsMarkup = (characterId) => ({
     inline_keyboard: [[btn('Find collectors', `whohaveit_${characterId}`, { style: 'primary', icon: 'USERS_GROUP' })]],
   });

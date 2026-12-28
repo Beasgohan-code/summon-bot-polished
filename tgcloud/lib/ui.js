@@ -248,8 +248,16 @@ Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefi
 };
 
 /** Fiona's Harem buttons: previous / page / next (🚫 at the ends), then Remove filter when filtered. */
-export function collectionKeyboard(page, pages, filter) {
+/** Fiona's harem keyboard: Collection and AMV open the owner's inline collection. */
+export function collectionKeyboard(page, pages, filter, userId) {
   const last = Math.max(1, pages);
+  const rows = [];
+  if (userId) {
+    rows.push([
+      { text: 'Collection', switch_inline_query_current_chat: `collection.${userId}`, style: 'primary', icon_custom_emoji_id: iconId('GLOBE_LANG') || undefined },
+      { text: 'AMV', switch_inline_query_current_chat: `collection.${userId}.AMV`, style: 'success', icon_custom_emoji_id: iconId('VIDEO_ON') || undefined },
+    ]);
+  }
   const nav = [
     page > 0
       ? btn('⬅️', `coll:p:${page - 1}:${filter}`, { style: 'primary', icon: 'BACK_ARROW' })
@@ -259,8 +267,8 @@ export function collectionKeyboard(page, pages, filter) {
       ? btn('➡️', `coll:p:${page + 1}:${filter}`, { style: 'primary', icon: 'FORWARD_ARROW' })
       : btn('🚫', 'coll:noop', { style: 'danger', icon: 'BAN_BLOCK' }),
   ];
-  const rows = [nav];
-  if (filter && filter !== 'all') rows.push([btn('✖ Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' })]);
+  rows.push(nav);
+  if (filter && filter !== 'all') rows.push([btn('Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' })]);
   return { inline_keyboard: rows };
 }
 

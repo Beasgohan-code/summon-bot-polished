@@ -222,7 +222,7 @@ export async function renderCollectionPanel(target, page, filter) {
   }
   lines.push('', `<b>Page: ${safePage + 1}/${pages}</b>`);
   const text = lines.join('\n');
-  return { text, keyboard: collectionKeyboard(safePage, pages, filter), totalCopies };
+  return { text, keyboard: collectionKeyboard(safePage, pages, filter, target.id), totalCopies };
 }
 export async function renderMarketPanel() {
   const listings = await store.listListings(8);

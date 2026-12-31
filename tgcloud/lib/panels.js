@@ -216,8 +216,11 @@ export async function renderCollectionPanel(target, page, filter) {
   const lines = [
     `🎒 <b>${esc(target.firstName || 'Collector')}'s Collection</b>${titleMode} (Total: ${filteredCopies.toLocaleString('en-US')})`,
   ];
-  if (!slice.length) {
-    lines.push('', 'No cards yet — chat in a group until one spawns, then type its name!');
+  if (!entriesAll.length) {
+    // Fiona's empty-harem reply.
+    lines.push('', 'You have not guessed any characters yet. Use /waifu and try again.');
+  } else if (!slice.length) {
+    lines.push('', 'No cards on this page.');
   }
   const groups = new Map();
   for (const e of slice) {

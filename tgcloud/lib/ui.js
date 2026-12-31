@@ -1620,6 +1620,44 @@ export function giftPreviewKeyboard() {
   ] };
 }
 
+/**
+ * Fiona's refer card, without the lines that have no backing here (the
+ * dress-up milestone and the recent-referrals history): earn rates, totals
+ * computed from the referral count, and the invite link.
+ */
+export function referralRich({ count, botUsername, userId, starsPer, coinsPer }) {
+  const link = `https://t.me/${botUsername ?? 'this_bot'}?start=${userId}`;
+  return [
+    cardHeading('Refer & Earn', '🎁'),
+    quote([
+      'Invite your friends to Summon Bot & earn rewards!',
+      '',
+      '**Earn Per Referral:**',
+      `├ ⭐ **${starsPer} Stars**`,
+      `└ 💰 **${Number(coinsPer).toLocaleString('en-US')} Coins**`,
+      '',
+      '**Your Referral Statistics:**',
+      `├ 👥 **Friends Invited:** \`${Number(count).toLocaleString('en-US')} Users\``,
+      `├ ⭐ **Total Stars Earned:** \`${(count * starsPer).toLocaleString('en-US')}\``,
+      `└ 💰 **Total Coins Earned:** \`${(count * coinsPer).toLocaleString('en-US')} coins\``,
+      '',
+      '**Your Exclusive Invite Link:**',
+      `\`${link}\``,
+    ].join('\n')),
+  ].join('\n');
+}
+
+/** Share, Refresh and Home under the refer card. */
+export function referralKeyboard(botUsername, userId) {
+  const link = `https://t.me/${botUsername ?? 'this_bot'}?start=${userId}`;
+  const text = 'Join Summon Bot with me and claim free rewards! 🎁 Play games and collect characters!';
+  const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+  return { inline_keyboard: [
+    [{ text: '🚀 Share', url: share, style: 'primary' }, btn('🔄 Refresh', 'refer:refresh', { style: 'success' })],
+    [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
+  ] };
+}
+
 export function giftCancelledRich() {
   return [cardHeading('Gift cancelled', 'ℹ️'), quote('Nothing was sent.')].join('\n');
 }

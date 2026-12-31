@@ -17,7 +17,7 @@ import { uploadHostPromptHtml, uploadHostKeyboard, nextIdRich, almostDoneRich } 
 import { updateWizardRich, updatePreviewRich, updateGotItRich, bioAlreadyRich, bioPromptRich, bioClaimedRich, claimGroupStatusRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletRich, walletCardKeyboard, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, achievementsRich } from './ui.js';
-import { showGiftPreview, renderPinnedPanel, renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { referralRich, referralKeyboard, showGiftPreview, renderPinnedPanel, renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, mdEscape, quote, table as mdTable } from './rich.js';
 import {
   handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
@@ -872,7 +872,8 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'referrals': case 'referral': case 'ref': case 'refer': {
       const u = needUser();
       const count = await referralCount(store, u.id);
-      await say(chatId, `👥 <b>Your referrals:</b> ${count}\nYou and each friend who starts with your link both earn <b>${formatCoins(REFERRAL_COINS)}🪙 + ${REFERRAL_STARS}⭐</b>:\n<code>https://t.me/${(await getBotUsername()) ?? 'YOUR_BOT'}?start=${u.id}</code>`);
+      const botUsername = await getBotUsername();
+      await sendRich(chatId, referralRich({ count, botUsername, userId: u.id, starsPer: REFERRAL_STARS, coinsPer: REFERRAL_COINS }), referralKeyboard(botUsername, u.id));
       return;
     }
     case 'sets': case 'setbonus': case 'setlist': {

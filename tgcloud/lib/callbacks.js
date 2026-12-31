@@ -2,9 +2,9 @@
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
 import { store, prepare, freshUser, showPanel, toast, sendRich, sendTextSafe, badgeLine, badgeRich, now, isOwner, editPanel, getUserLang, setUserLang } from './core.js';
-import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
-import { GRANT_DURATIONS, giftCard, unpinCharacter, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
-import { giftCancelledRich, uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
+import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, REFERRAL_COINS, REFERRAL_STARS, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
+import { GRANT_DURATIONS, giftCard, referralCount, unpinCharacter, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { referralKeyboard, referralRich, giftCancelledRich, uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
 import { LANGUAGES } from './i18n.js';
 import { hostsForKind, hostKeys, uploadToHost } from './hosts.js';
 import {
@@ -818,6 +818,14 @@ export async function handleCallback(callback, ctx) {
       await audit('Premium revoked', `${targetId} by ${user.id}`);
       await showPanel(callback, chatId, premiumRevokedRich(target.firstName || String(targetId)), undefined);
       await toast(callback, 'Premium revoked.');
+      return;
+    }
+    if (data === 'refer:refresh') {
+      if (!user) return;
+      const count = await referralCount(store, user.id);
+      const botUsername = await getBotUsername();
+      await showPanel(callback, chatId, referralRich({ count, botUsername, userId: user.id, starsPer: REFERRAL_STARS, coinsPer: REFERRAL_COINS }), referralKeyboard(botUsername, user.id));
+      await toast(callback, 'Refreshed');
       return;
     }
     if (data === 'gift:ok') {

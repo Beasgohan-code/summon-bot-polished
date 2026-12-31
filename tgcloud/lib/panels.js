@@ -5,9 +5,9 @@ import {
 import {
   buyListing, collectionView, getInventory, markSpin, pinnedOf, placeBid, searchCharacters, syncAchievements,
 } from './services.js';
-import { store, now, showPanel, say, toast, badgeLine } from './core.js';
+import { store, now, showPanel, say, toast, badgeLine, sendCharacterPhoto } from './core.js';
 import {
-  btn, collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard, pinnedEmptyRich, pinnedKeyboard, pinnedRich,
+  btn, collectionKeyboard, esc, giftPreviewCaption, giftPreviewKeyboard, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard, pinnedEmptyRich, pinnedKeyboard, pinnedRich,
   setsKeyboard, setsRich, standingLine,
 } from './ui.js';
 import { cardHeading, mdEscape, quote, section, statTable } from './rich.js';
@@ -570,4 +570,20 @@ export async function renderPinnedPanel(target, isOwner) {
     text: pinnedRich(title, entries, PIN_CAP),
     keyboard: isOwner ? pinnedKeyboard(target.id, entries) : undefined,
   };
+}
+
+/**
+ * Fiona's /gift step one: remember the pending gift and show the preview with
+ * Confirm and Cancel. Nothing moves until the owner taps Confirm.
+ */
+export async function showGiftPreview(chatId, from, target, cardId) {
+  if (target.id === from.id) return { status: 'self' };
+  const card = await store.getCard(cardId);
+  if (!card || card.userId !== from.id) return { status: 'not_owned' };
+  if (card.locked) return { status: 'locked' };
+  const character = await store.getCharacter(card.characterId);
+  if (!character) return { status: 'not_found' };
+  await store.setState({ userId: from.id, chatId, action: `giftok:${cardId}:${target.id}`, data: '', expiresAt: now() + 3600 });
+  await sendCharacterPhoto(chatId, character, giftPreviewCaption(character.name), giftPreviewKeyboard());
+  return { status: 'ok' };
 }

@@ -1607,6 +1607,19 @@ export function submissionCancelledRich() {
   return [cardHeading('Submission cancelled', 'ℹ️'), quote('No media was downloaded or published.')].join('\n');
 }
 
+/** Fiona's Gift Character preview caption, shown with the character's photo. */
+export function giftPreviewCaption(name) {
+  return `<blockquote><b>🎁 Gift Character</b>\n🌸 <b>${htmlEsc(name)}</b></blockquote>`;
+}
+
+/** Confirm and cancel buttons under the Gift Character preview. */
+export function giftPreviewKeyboard() {
+  return { inline_keyboard: [
+    [btn('✅ Confirm Gift', 'gift:ok', { style: 'success' })],
+    [btn('❌ Cancel Gift', 'gift:x', { style: 'danger' })],
+  ] };
+}
+
 export function giftCancelledRich() {
   return [cardHeading('Gift cancelled', 'ℹ️'), quote('Nothing was sent.')].join('\n');
 }

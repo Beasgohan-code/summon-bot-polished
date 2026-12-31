@@ -1,10 +1,10 @@
 // Inline-button navigation: one message edited in place (nav:*, coll:*,
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel, getUserLang, setUserLang } from './core.js';
+import { store, prepare, freshUser, showPanel, toast, sendRich, sendTextSafe, badgeLine, badgeRich, now, isOwner, editPanel, getUserLang, setUserLang } from './core.js';
 import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
-import { GRANT_DURATIONS, unpinCharacter, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
-import { uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
+import { GRANT_DURATIONS, giftCard, unpinCharacter, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { giftCancelledRich, uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
 import { LANGUAGES } from './i18n.js';
 import { hostsForKind, hostKeys, uploadToHost } from './hosts.js';
 import {
@@ -17,7 +17,7 @@ import { shopRich } from './ui_rich.js';
 import { helpCaption, helpMenuKeyboard, helpModuleCaption, helpModuleKeyboard } from './ui.js';
 import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, collectionResetCancelledRich, walletCardKeyboard, bioAlreadyRich, bioPromptRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
-import { bulletList, cardHeading, note } from './rich.js';
+import { bulletList, cardHeading, mdEscape, note, quote } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
 import { renderPinnedPanel, renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername, hasPerm, audit } from './core.js';
@@ -818,6 +818,27 @@ export async function handleCallback(callback, ctx) {
       await audit('Premium revoked', `${targetId} by ${user.id}`);
       await showPanel(callback, chatId, premiumRevokedRich(target.firstName || String(targetId)), undefined);
       await toast(callback, 'Premium revoked.');
+      return;
+    }
+    if (data === 'gift:ok') {
+      if (!user) return;
+      const state = await store.getState(user.id, chatId);
+      const m = state?.action.match(/^giftok:(\d+):(\d+)$/);
+      if (!m || state.expiresAt <= now()) { await toast(callback, 'This gift expired. Run /gift again.', true); return; }
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      const cardId = Number(m[1]);
+      const targetId = Number(m[2]);
+      const result = await giftCard(store, user, targetId, cardId);
+      if (result.status !== 'ok') { await toast(callback, `Can't gift (${result.status}).`, true); return; }
+      const target = await store.getUser(targetId);
+      await showPanel(callback, chatId, [cardHeading('Gift sent', '🎁'), quote(`Gifted card \`#${cardId}\` to ${mdEscape(target?.firstName || String(targetId))}.`)].join('\n'), undefined);
+      await sendTextSafe(targetId, `🎁 ${user.firstName || 'Someone'} gifted you a card! Check /collection.`).catch(() => undefined);
+      return;
+    }
+    if (data === 'gift:x') {
+      if (!user) return;
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, giftCancelledRich(), undefined);
       return;
     }
     if (data.startsWith('pinnedchars:remove:')) {

@@ -34,14 +34,6 @@ async function sendCard(chatId, markdown, keyboard) {
   return sendRich(chatId, markdown, keyboard).catch(() => say(chatId, markdown));
 }
 
-// ------------------------------------------------------------------ WordSeek
-/** Plain-text WordSeek guess. Returns true when the message was a guess. */
-// ---------------------------------------------------------------------- fun
-// -------------------------------------------------------------------- fonts
-// ----------------------------------------------------------------- stickers
-/** Colour names accepted by Fiona's `/mmf … -back <colour>`. */
-/** Parse Fiona's meme grammar: `top;bottom [-back <colour>]`. */
-/** Resolve a colour name or hex into a chip + hex value, or null when invalid. */
 // ----------------------------------------------------------------------- AI
 async function aiAskCommand(message, user, chat, args, mode) {
   const chatId = chat.id;
@@ -1343,9 +1335,6 @@ export async function handleWaifuCallback(callback, chatId, user, data) {
   return false;
 }
 
-/** Social invitation callback (`fun:<token>:accept|decline|cancel`). */
-/** WordSeek controls (`wordseek:rules`, `wordseek:hint:<token>:<n>`). */
-/** WordSeek suggestion review (`wordseek:suggestion:approve|reject:<word>`). */
 /** Prefix-free command support (owner toggle, private chats only). */
 const PLAIN_COMMANDS = ['balance', 'bal', 'daily', 'spin', 'collection', 'harem', 'profile', 'me', 'quests',
   'achievements', 'badges', 'top', 'rank', 'shop', 'market', 'inv', 'help', 'menu', 'sips',

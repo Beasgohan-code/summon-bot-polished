@@ -207,21 +207,6 @@ describe("Summon Bot typographic kit", () => {
 });
 
 describe("rich panels part 2", () => {
-  it("collectionRich renders stats, series progress and cards", async () => {
-    const { collectionRich } = await import("../tgcloud/lib/ui_rich.js");
-    const md = collectionRich({
-      ownerName: "Ada", totalCopies: 9, page: 0, pages: 2, filter: "all",
-      seriesProgress: [{ series: "Night Stacks", owned: 2, total: 5 }],
-      entries: [{ firstCardId: 7, art: "🌙", name: "Moon Librarian", series: "Night Stacks", rarityEmoji: "💮", rarityLabel: "Special", copies: 2 }],
-    });
-    expect(md).toContain("Ada's Collection");
-    expect(md).toContain("Night Stacks");
-    expect(md).toContain("Moon Librarian");
-    expect(md).toContain("1 spare");
-    expect(collectionRich({ ownerName: "Ada", totalCopies: 0, entries: [], page: 0, pages: 1, filter: "all" }))
-      .toContain("No cards yet");
-  });
-
   it("marketRich, auctionsRich and gearRich build tables", async () => {
     const { marketRich, auctionsRich, gearRich } = await import("../tgcloud/lib/ui_rich.js");
     expect(marketRich([])).toContain("No listings");
@@ -322,14 +307,9 @@ describe("every surface shares the card contract", () => {
   });
 
   it("holds for every Waifu panel", async () => {
-    const { collectionRich, marketRich, auctionsRich, gearRich, inventoryRich, sipsRich, shopRich, commandsRich } =
+    const { marketRich, auctionsRich, gearRich, inventoryRich, sipsRich, shopRich, commandsRich } =
       await import("../tgcloud/lib/ui_rich.js");
     const panels = {
-      collection: collectionRich({
-        ownerName: "Ada", totalCopies: 9, page: 0, pages: 2, filter: "all",
-        seriesProgress: [{ series: "Night Stacks", owned: 2, total: 5 }],
-        entries: [{ firstCardId: 1, name: "Ada", series: "Night Stacks", rarityEmoji: "✨", rarityLabel: "Rare", art: "✨", copies: 2 }],
-      }),
       market: marketRich([{ id: 1, name: "Ada", rarityEmoji: "✨", rarityLabel: "Rare", price: 100, art: "✨" }]),
       auctions: auctionsRich([{ id: 1, name: "Ada", rarityEmoji: "✨", rarityLabel: "Rare", currentBid: 100, left: 60, art: "✨" }]),
       gear: gearRich({ items: [{ emoji: "🧲", name: "Magnet", cost: 100, uses: 5, owned: 1, max: 3, desc: "Better draws" }], premium: false }),

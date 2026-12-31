@@ -3,42 +3,12 @@
 // the panels in ui.js; kept in their own module so each file stays small and
 // easy to read.
 import {
-  bulletList, cardHeading, mdEscape, quote, section, sparkBar, statTable,
+  bulletList, cardHeading, mdEscape, quote, section, statTable,
   table as richTable,
 } from './rich.js';
 import { formatCoins, formatDuration } from './game.js';
 
 const mde = mdEscape;
-
-/** /collection — album grouped by series, with per-series progress. */
-export function collectionRich({ ownerName, totalCopies, entries, page, pages, filter, seriesProgress }) {
-  const lines = [
-    cardHeading(`${mde(ownerName || 'Collector')}'s Collection`, '🎴'),
-    statTable([
-      ['🃏 Total cards', totalCopies],
-      ['✨ Unique', entries.length],
-      ['📄 Page', `${page + 1}/${Math.max(1, pages)}`],
-      ['🎯 Filter', filter && filter !== 'all' ? mde(filter) : 'all rarities'],
-    ]),
-  ];
-  if (!entries.length) {
-    lines.push('', quote('No cards yet — chat in a group until one spawns, then type its name!'));
-    return lines.join('\n');
-  }
-  if (seriesProgress?.length) {
-    lines.push('', section('Series progress', '🗂️'));
-    lines.push(richTable(
-      ['Series', 'Progress'],
-      seriesProgress.map((s) => [mde(s.series), `${sparkBar(s.owned, s.total, 8)} ${s.owned}/${s.total}`]),
-    ));
-  }
-  lines.push('', section('Cards on this page', '🎴'));
-  lines.push(bulletList(entries.map((e) => {
-    const spare = e.copies > 1 ? ` · 💸 ${e.copies - 1} spare` : '';
-    return `\`${e.firstCardId}\` ${e.art} **${mde(e.name)}** · ${mde(e.series)} · ${e.rarityEmoji} ${mde(e.rarityLabel)} ×${e.copies}${spare}`;
-  })));
-  return lines.join('\n');
-}
 
 /** /marketlist — player listings. */
 export function marketRich(listings) {

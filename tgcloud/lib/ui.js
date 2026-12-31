@@ -1620,6 +1620,18 @@ export function giftPreviewKeyboard() {
  * dress-up milestone and the recent-referrals history): earn rates, totals
  * computed from the referral count, and the invite link.
  */
+/**
+ * Owner "Action result" after a backup. Fiona's version also restarts the bot;
+ * Telegram Serverless has no restart, so this card says only what ran.
+ */
+export function backupResultRich({ filename, kib }) {
+  return [cardHeading('Action result', '✅'),
+    quote([
+      `💾 **Backup sent:** \`${filename}\` (${kib} KiB)`,
+      'Restart is not available on this host, so only the backup ran.',
+    ].join('\n'))].join('\n');
+}
+
 export function referralRich({ count, botUsername, userId, starsPer, coinsPer }) {
   const link = `https://t.me/${botUsername ?? 'this_bot'}?start=${userId}`;
   return [

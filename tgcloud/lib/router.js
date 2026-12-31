@@ -17,7 +17,7 @@ import { uploadHostPromptHtml, uploadHostKeyboard, nextIdRich, almostDoneRich } 
 import { updateWizardRich, updatePreviewRich, updateGotItRich, bioAlreadyRich, bioPromptRich, bioClaimedRich, claimGroupStatusRich, bulkConfirmRich, editCollectorPowersRich, adminCreditRich, runtimeHealthRich, characterUpdatedRich, updateCancelledRich, deleteCharacterPromptRich, premiumRevokePromptRich, premiumStatusRich, premiumStatsRich, broadcastProgressRich, targetNotFoundRich, premiumGrantedRich, staffRosterRich, sudoNotFoundRich, collectionResetPreviewRich, collectionResetCancelledRich, collectionResetDoneRich, collectorNotFoundRich, spawnWeightRich, claimWeightRich, claimGroupRich, broadcastDoneRich, unavailableRich, settingsRich, settingsKeyboard, collectionValueRich, duplicateSaleRich, sellReviewRich, tradeOfferRich, wishlistAlertRich } from './ui.js';
 import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.js';
 import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletRich, walletCardKeyboard, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, achievementsRich } from './ui.js';
-import { referralRich, referralKeyboard, showGiftPreview, renderPinnedPanel, renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { backupResultRich, referralRich, referralKeyboard, showGiftPreview, renderPinnedPanel, renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, mdEscape, quote, table as mdTable } from './rich.js';
 import { handleWaifuCommand, plainCommandName } from './waifuCommands.js';
 
@@ -2659,13 +2659,15 @@ async function handleCommand(name, args, message, user, group, _ctx) {
         blog.push({ at: now(), size: bytes.length, kind: 'manual' });
         await store.metaSet('backup_log', JSON.stringify(blog.slice(-12)));
       } catch { /* non-fatal */ }
-      await api.sendDocument({
+      const filename = `summon-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const kib = (bytes.length / 1024).toFixed(1);
+      const sent = await api.sendDocument({
         chat_id: chatId,
-        document: new InputFile(bytes, `summon-backup-${new Date().toISOString().slice(0, 10)}.json`),
+        document: new InputFile(bytes, filename),
         caption: '💾 Summon Bot data export (owner only).',
-      }).catch(async () => {
-        await say(chatId, `💾 Export ready (${(bytes.length / 1024).toFixed(1)} KiB) — document upload unavailable, ask in a serverless-capable client.`);
-      });
+      }).then(() => true, () => false);
+      if (sent) await sendRich(chatId, backupResultRich({ filename, kib }));
+      else await say(chatId, `💾 Export ready (${kib} KiB) — document upload unavailable, ask in a serverless-capable client.`);
       await clearFlash(flash, chatId);
       return;
     }

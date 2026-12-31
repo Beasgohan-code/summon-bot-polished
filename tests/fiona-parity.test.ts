@@ -167,7 +167,8 @@ describe("premium, staff and reset cards", () => {
     expect(m.sudoNotFoundRich()).toContain("#### ⚠️ Sudo account not found");
     expect(m.collectionResetPreviewRich({ targetName: "Ada", targetId: 7, cards: 2 })).toContain("#### ⚠️ Confirm collection reset");
     expect(m.collectionResetCancelledRich()).toContain("#### ✅ Collection reset cancelled");
-    expect(m.collectionResetDoneRich(7)).toContain("Full data for user `7` deleted.");
+    expect(m.collectionResetDoneRich(7)).toContain("#### 🗑️ Collection cleared");
+    expect(m.collectionResetDoneRich(7)).toContain("Coins, stars and profile are kept.");
     expect(m.collectorNotFoundRich()).toContain("#### ⚠️ Collector not found");
   });
 });

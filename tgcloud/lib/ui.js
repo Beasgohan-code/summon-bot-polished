@@ -1730,7 +1730,7 @@ export function collectionResetPreviewRich({ targetName, targetId, cards }) {
       `**Collector:** ${mdEscape(targetName)} (\`${targetId}\`)`,
       `**Copies to remove:** \`${cards}\``,
       '',
-      'This deletes their full data: characters, coins, stars, profile, and daily history. This confirmation expires in one minute.',
+      'This removes every card from their collection. Coins, stars, profile and history are kept. This confirmation expires in one minute.',
     ].join('\n'))].join('\n');
 }
 
@@ -1739,8 +1739,8 @@ export function collectionResetCancelledRich() {
 }
 
 export function collectionResetDoneRich(targetId) {
-  return [cardHeading('Collection reset', '🧹'),
-    quote(`Full data for user \`${targetId}\` deleted.`)].join('\n');
+  return [cardHeading('Collection cleared', '🗑️'),
+    quote(`Collection cleared for user \`${targetId}\`. Coins, stars and profile are kept.`)].join('\n');
 }
 
 export function collectorNotFoundRich() {

@@ -285,6 +285,19 @@ export const store = {
     await run(sql`DELETE FROM meta WHERE key LIKE ${`claimday:${userId}:%`}`);
     await run(sql`DELETE FROM meta WHERE key LIKE ${`jpot:${userId}:%`}`);
   },
+  /** /removeall: clear the collector's cards and anything listed or auctioned from them. Coins, stars, profile and history stay. */
+  async clearCollection(userId) {
+    const myCards = await all(sql`SELECT id FROM cards WHERE user_id = ${userId}`);
+    for (const row of myCards) {
+      const cid = n(row.id);
+      await run(sql`DELETE FROM listings WHERE card_id = ${cid}`);
+      await run(sql`DELETE FROM auctions WHERE card_id = ${cid}`);
+    }
+    await run(sql`DELETE FROM cards WHERE user_id = ${userId}`);
+    await this.patchUser(userId, { favCardId: null });
+    await run(sql`DELETE FROM meta WHERE key = ${`pinned:${userId}`}`);
+    return myCards.length;
+  },
   async countCharacters() {
     const row = await first(sql`SELECT COUNT(*) AS c FROM characters`);
     return n(row?.c);

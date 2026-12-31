@@ -867,10 +867,10 @@ export async function handleCallback(callback, ctx) {
       if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
       const targetId = Number(data.slice('removeall:confirm:'.length));
       if (!Number.isInteger(targetId)) { await toast(callback, 'Invalid user id.', true); return; }
-      await store.deleteUserFull(targetId);
+      await store.clearCollection(targetId);
       await store.deleteState(user.id, chatId).catch(() => undefined);
       await showPanel(callback, chatId, collectionResetDoneRich(targetId), undefined);
-      await toast(callback, `Deleted all data for user ${targetId}.`);
+      await toast(callback, `Cleared the collection for user ${targetId}.`);
       return;
     }
     if (data.startsWith('sips:p:')) {

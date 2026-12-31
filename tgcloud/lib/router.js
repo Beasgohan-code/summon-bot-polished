@@ -468,7 +468,7 @@ async function processFsm(message, user, chatId) {
     const targetId = Number(state.action.slice('removeall:'.length));
     await clear();
     if (text.trim().toLowerCase() !== 'yes') { await sendRich(chatId, collectionResetCancelledRich()); return true; }
-    await store.deleteUserFull(targetId);
+    await store.clearCollection(targetId);
     await sendRich(chatId, collectionResetDoneRich(targetId));
     await audit('Removeall', `${targetId} by ${user.id}`);
     return true;

@@ -39,6 +39,9 @@ const DDL = [
   `CREATE TABLE IF NOT EXISTS cards (
      id INTEGER PRIMARY KEY, user_id INTEGER, character_id INTEGER, source TEXT,
      locked INTEGER DEFAULT 0, obtained_at INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS listings (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, seller_id INTEGER NOT NULL, card_id INTEGER NOT NULL UNIQUE,
+     price INTEGER NOT NULL, created_at INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS auctions (
      id INTEGER PRIMARY KEY, seller_id INTEGER, card_id INTEGER, start_price INTEGER,
      current_bid INTEGER, bidder_id INTEGER, ends_at INTEGER, status TEXT)`,
@@ -156,6 +159,8 @@ export function table(name, columns = {}, constraints) {
     for (const [key, value] of Object.entries(extras)) tableDef.constraints[key] = value;
   }
   tableDef.$infer = tableDef;
+  // Real SDK: marks the table for drop at the next migrate; invisible at runtime.
+  tableDef.deprecated = (reason) => { tableDef.deprecatedReason = reason; return tableDef; };
   return tableDef;
 }
 
@@ -201,7 +206,7 @@ const db = {
   },
   /** Test helper: wipe every table between cases. */
   async reset() {
-    for (const table of ['processed_updates', 'meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions', 'sudos', 'user_states']) {
+    for (const table of ['processed_updates', 'meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'listings', 'auctions', 'sudos', 'user_states']) {
       sqlite.exec(`DELETE FROM ${table}`);
     }
   },

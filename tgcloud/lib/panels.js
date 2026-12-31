@@ -481,31 +481,18 @@ export async function performSpin(user) {
 }
 
 /** Fiona /sips: paginated catalogue search card. */
-export async function renderSipsPanel(query, page, userId) {
+export async function renderSipsPanel(query, page, _userId) {
   const results = await searchCharacters(store, String(query ?? ''), 500);
-  const perPage = 8;
+  const perPage = 10;
   const pages = Math.max(1, Math.ceil(results.length / perPage));
   const p = Math.min(Math.max(0, Math.floor(page) || 0), pages - 1);
   const slice = results.slice(p * perPage, p * perPage + perPage);
-  const owned = new Map();
-  if (userId) {
-    for (const c of await store.cardsByUser(userId)) {
-      owned.set(c.characterId, (owned.get(c.characterId) ?? 0) + 1);
-    }
-  }
   const text = sipsRich({
     query,
     results: results.length,
     slice: slice.map((ch) => {
       const rarity = RARITY_BY_KEY[ch.rarity];
-      return {
-        art: ch.art,
-        name: ch.name,
-        series: ch.series,
-        rarityEmoji: rarity?.emoji ?? '',
-        rarityLabel: rarity?.label ?? ch.rarity,
-        owned: owned.get(ch.id) ?? 0,
-      };
+      return { id: ch.id, name: ch.name, series: ch.series, rarityEmoji: rarity?.emoji ?? '' };
     }),
     page: p,
     pages,
@@ -514,10 +501,9 @@ export async function renderSipsPanel(query, page, userId) {
   const enc = encodeURIComponent(String(query).slice(0, 40));
   const rows = [];
   const nav = [];
-  if (p > 0) nav.push({ text: '⬅️ Prev', callback_data: `sips:p:${p - 1}:${enc}` });
-  if (p < pages - 1) nav.push({ text: 'Next ➡️', callback_data: `sips:p:${p + 1}:${enc}`, style: 'primary' });
+  if (p > 0) nav.push({ text: '⬅️ Back', callback_data: `sips:p:${p - 1}:${enc}` });
+  if (p < pages - 1) nav.push({ text: '➡️ Next', callback_data: `sips:p:${p + 1}:${enc}` });
   if (nav.length) rows.push(nav);
-  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
   return { text, keyboard: { inline_keyboard: rows } };
 }
 export async function deleteRarityCharacters(rarityKey) {

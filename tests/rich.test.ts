@@ -241,8 +241,8 @@ describe("rich panels part 2", () => {
     const { inventoryRich, sipsRich, shopRich, commandsRich } = await import("../tgcloud/lib/ui_rich.js");
     expect(inventoryRich({ rows: [], premium: false })).toContain("Your backpack is empty");
     expect(inventoryRich({ rows: [{ emoji: "💣", name: "Bomb", uses: 2, hours: 5 }], premium: true })).toContain("×2");
-    expect(sipsRich({ query: "moon", results: 1, slice: [{ art: "🌙", name: "Moon", series: "Night", rarityEmoji: "💮", rarityLabel: "Special", owned: 1 }], page: 0, pages: 1, offset: 0 }))
-      .toContain("Moon");
+    expect(sipsRich({ query: "moon", results: 1, slice: [{ id: 3, name: "Moon", series: "Night", rarityEmoji: "💮" }], page: 0, pages: 1, offset: 0 }))
+      .toContain("ID: 3");
     expect(shopRich({ balance: 5000, premium: false, rarities: [{ emoji: "⚪", label: "Common", price: 15000, basePrice: 15000 }] }))
       .toContain("Common");
     expect(commandsRich([{ title: "Collecting", emoji: "🎴", items: [["collection", "your album"]] }]))
@@ -311,7 +311,14 @@ describe("every surface shares the card contract", () => {
       tour: ui.tourRich(0),
       checkspawn: ui.checkspawnRich({ spawn: { name: "Ada", art: "✨", rarity: "rare" }, left: 60, group: { spawnSeconds: 120 } }),
     };
-    for (const [label, markdown] of Object.entries(panels)) expectCardContract(markdown, label);
+    // Fiona's /sips reply is a headerless block-quoted list, so it is the one surface without a heading.
+    for (const [label, markdown] of Object.entries(panels)) {
+      if (label === "sips") {
+        expect(markdown, "sips: block-quoted list with the total").toMatch(/^> \*\*Total Characters Found:\*\*/m);
+        continue;
+      }
+      expectCardContract(markdown, label);
+    }
   });
 
   it("holds for every Waifu panel", async () => {
@@ -334,7 +341,14 @@ describe("every surface shares the card contract", () => {
       shop: shopRich({ balance: 100, premium: false, rarities: [{ emoji: "✨", label: "Rare", price: 100, basePrice: 100 }] }),
       commands: commandsRich([{ title: "Play", emoji: "🎮", items: [["help", "Guide"]] }]),
     };
-    for (const [label, markdown] of Object.entries(panels)) expectCardContract(markdown, label);
+    // Fiona's /sips reply is a headerless block-quoted list, so it is the one surface without a heading.
+    for (const [label, markdown] of Object.entries(panels)) {
+      if (label === "sips") {
+        expect(markdown, "sips: block-quoted list with the total").toMatch(/^> \*\*Total Characters Found:\*\*/m);
+        continue;
+      }
+      expectCardContract(markdown, label);
+    }
   });
 });
 

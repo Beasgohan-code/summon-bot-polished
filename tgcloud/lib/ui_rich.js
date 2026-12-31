@@ -125,27 +125,14 @@ export function inventoryRich({ rows, premium, unique = 0, copies = 0 }) {
 }
 
 /** /sips — paginated catalogue search. */
-export function sipsRich({ query, results, slice, page, pages, owned, offset }) {
-  const lines = [
-    cardHeading('Search', '🔍'),
-    quote(`**${results}** match(es) for “${mde(String(query).slice(0, 60))}”`),
-    `${sparkBar(page + 1, Math.max(1, pages), 10)} ${page + 1}/${pages}`,
-  ];
-  if (!slice.length) {
-    lines.push('', quote('No characters match that search.'));
-    return lines.join('\n');
-  }
-  lines.push('', richTable(
-    ['#', 'Character', 'Series', 'Rarity', 'Yours'],
-    slice.map((ch, i) => [
-      String(offset + i + 1).padStart(2, '0'),
-      `${ch.art} ${mde(ch.name)}`,
-      mde(ch.series),
-      `${ch.rarityEmoji} ${mde(ch.rarityLabel)}`,
-      owned ? `×${owned}` : '—',
-    ]),
-  ));
-  return lines.join('\n');
+/** Fiona /sips: total, then each match as rarity, index, name, anime and ID. */
+export function sipsRich({ query, results, slice, offset }) {
+  if (!slice.length) return quote(`No characters found matching: ${mde(String(query).slice(0, 60))}`);
+  const lines = [`**Total Characters Found:** ${results}`, ''];
+  slice.forEach((ch, i) => {
+    lines.push(`◈⌠${ch.rarityEmoji}⌡ **${offset + i + 1}** ${mde(ch.name)}`, `Anime: ${mde(ch.series)}`, `ID: ${ch.id}`, '');
+  });
+  return quote(lines.join('\n').trimEnd());
 }
 
 /** /shop — rarity storefront. */

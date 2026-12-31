@@ -218,7 +218,7 @@ export async function renderCollectionPanel(target, page, filter) {
   ];
   if (!entriesAll.length) {
     // Fiona's empty-harem reply.
-    lines.push('', 'You have not guessed any characters yet. Use /waifu and try again.');
+    lines.push('', 'You have not guessed any characters yet. Use /start and try again.');
   } else if (!slice.length) {
     lines.push('', 'No cards on this page.');
   }

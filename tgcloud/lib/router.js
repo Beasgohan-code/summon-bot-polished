@@ -19,10 +19,7 @@ import { SETTINGS, SETTING_BY_KEY, readSettings, saveSetting } from './settings.
 import { helpModuleCaption, helpMenuKeyboard, helpModuleKeyboard, helpCaption, walletRich, walletCardKeyboard, dailyGiftCaption, weeklyGiftCaption, HELP_HOME, backKeyboard, btn, characterInfoRich, incorrectGuessHtml, captureCaption, claimEmptyRich, claimQuotaRich, wishlistRich, wishlistAddedRich, yourBidsRich, weeklyClaimedRich, exchangeCompleteRich, favoriteConfirmKeyboard, favoriteConfirmRich, checkspawnRich, esc, groupInfoText, helpKeyboard, helpRich, homeKeyboard, homeText, mention, pinfoRich, premiumKeyboard, premiumRich, premiumText, profileRich, profileText, questKeyboard, questsRich, rankCaptionRich, rarityFilterKeyboard, rarityLabel, rarityRich, shopKeyboard, spawnCaption, spawnKeyboard, tourKeyboard, tourRich, tourText, walletKeyboard, achievementsRich } from './ui.js';
 import { referralRich, referralKeyboard, showGiftPreview, renderPinnedPanel, renderCollectionPanel, renderLeaderboardPanel, renderMarketPanel, renderSetsPanel, renderAuctionsPanel, renderOwnerPanel, renderOwnerRich, renderGearPanel, renderInventoryPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { cardHeading, heading, mdEscape, quote, table as mdTable } from './rich.js';
-import {
-  handleGroupAutomation, handleGroupChatbot, handlePostComposerStep, handleSecretaryDm,
-  handleSecretaryQuickInput, handleWaifuCommand, plainCommandName,
-} from './waifuCommands.js';
+import { handleWaifuCommand, plainCommandName } from './waifuCommands.js';
 
 const PRIVATE = (chat) => chat?.type === 'private';
 
@@ -81,18 +78,8 @@ export const BOT_COMMANDS = [
   { command: 'ctop', description: '🏆 Top catchers in this group' },
   { command: 'topgroups', description: '🏆 Top groups leaderboard' },
   { command: 'auctionstats', description: '📊 Your auction profit stats' },
-  { command: 'ask', description: '🤖 Ask the assistant' },
-  { command: 'tginfo', description: '🪪 Telegram identity info' },
-  { command: 'aimemory', description: '🧠 Assistant memory controls' },
-  { command: 'chatbot', description: '🤖 Toggle group assistant replies' },
-  { command: 'chat', description: '🤖 Chat with the assistant' },
-  { command: 'agent', description: '🤖 Read-only research mode' },
-  { command: 'secretary', description: '🤖 Personal assistant controls' },
-  { command: 'aiapi', description: '🤖 Assistant provider setup (owner)' },
   { command: 'doctor', description: '🩺 Runtime diagnostics' },
   { command: 'prefixcontrol', description: '⌨️ Prefix-free commands (owner)' },
-  { command: 'automation', description: '⚡ Group automation (admin)' },
-  { command: 'post', description: '📝 Compose and publish a post' },
 ];
 
 // ------------------------------------------------------------------ helpers
@@ -421,9 +408,6 @@ async function processFsm(message, user, chatId) {
     }
     return true;
   }
-  if (state.action === 'post_composer') {
-    return handlePostComposerStep(message, user, message.chat);
-  }
   if (state.action === 'auction_bid') {
     const amount = parsePrice(text);
     if (amount === null) {
@@ -544,9 +528,8 @@ const COMMAND_CANDIDATES = [
   'rarities', 'rarity', 'checkspawn', 'claimlist', 'chances', 'warns', 'unwarn', 'pin',
   'purge', 'lock', 'unlock', 'mute', 'unmute', 'kick', 'ban', 'unban', 'setwelcome',
   'tagall', 'owner', 'panel', 'backup', 'export', 'blocklist', 'synccommands',
-  // AI, post, secretary and owner tools
-  'ask', 'chat', 'agent', 'tginfo', 'aimemory', 'secretary', 'chatbot', 'automation',
-  'aiapi', 'post', 'doctor', 'prefixcontrol', 'eval', 'musiccontrol',
+  // owner utilities
+  'doctor', 'prefixcontrol', 'eval', 'musiccontrol',
 ];
 
 function suggestCommand(name) {
@@ -618,12 +601,6 @@ export async function handleMessage(message, ctx) {
       }
     }
 
-    // Private-DM secretary: quick replies first, then the opt-in AI answer.
-    if (user && chat?.type === 'private' && text && !text.startsWith('/')) {
-      if (await handleSecretaryQuickInput(message, user)) return;
-      if (await handleSecretaryDm(message, user)) return;
-    }
-
     const cmd = parseCommand(message.text ?? '');
     if (cmd) {
       // Soft anti-spam throttle: drop double-taps / scripted command floods
@@ -665,10 +642,6 @@ export async function handleMessage(message, ctx) {
           }
         }
       }
-      // Group automation ("change group name to …") runs before spawn counting.
-      if (await handleGroupAutomation(message, user, chat)) return;
-      // Group chatbot: answer a mention or a reply to the bot.
-      if (await handleGroupChatbot(message, user, chat)) return;
       if (!group.enabled) return;
       const { spawnReady } = await noteGroupMessage(store, group, user.id, t);
       if (spawnReady && !alive) await doSpawnNow(chatId, group);
@@ -688,7 +661,7 @@ async function handleCommand(name, args, message, user, group, _ctx) {
   const from = message.from;
   const needUser = () => { if (!user) throw new Error('no user'); return user; };
 
-  // AI, post, secretary and owner commands.
+  // owner utilities.
   if (await handleWaifuCommand(name, args, message, user, group)) return;
 
   switch (name) {
@@ -696,11 +669,6 @@ async function handleCommand(name, args, message, user, group, _ctx) {
     case 'start': {
       const u = needUser();
       const payload = args.trim();
-      // Fiona's secretary deep link (https://t.me/<bot>?start=secretary) opens
-      // the personal control panel instead of the home screen.
-      if (isPriv && payload.toLowerCase() === 'secretary') {
-        if (await handleWaifuCommand('secretary', '', message, user, group)) return;
-      }
       if (isPriv && /^-?\d+$/.test(payload)) {
         const referrerId = Number(payload);
         const credited = await recordReferral(store, referrerId, u.id).catch(() => false);

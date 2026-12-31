@@ -24,9 +24,7 @@ import { getBotUsername, hasPerm, audit } from './core.js';
 import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
 import { adjustPromptRich, adjustDoneRich, adjustCancelledRich, deletingRich, applyingUpdateRich, applyingBulkRich, grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
-import {
-  handleAiControlCallback, handleWaifuCallback,
-} from './waifuCommands.js';
+import { handleWaifuCallback } from './waifuCommands.js';
 
 export async function handleCallback(callback, ctx) {
   const chat = callback.message?.chat;
@@ -39,11 +37,7 @@ export async function handleCallback(callback, ctx) {
   const t = now();
 
   try {
-    if (data.startsWith('aictrl:')) {
-      if (!user || !chatId) return;
-      if (await handleAiControlCallback(callback, chatId, user, data)) return;
-    }
-    if (data.startsWith('prefix:') || data.startsWith('post:')) {
+    if (data.startsWith('prefix:')) {
       if (!user) return;
       if (await handleWaifuCallback(callback, chatId, user, data)) return;
     }

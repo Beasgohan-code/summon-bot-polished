@@ -223,12 +223,9 @@ Owner: <code>/owner</code> <code>/settings</code> <code>/gencode</code> <code>/b
 <code>/premium</code> <code>/grantpremium</code> <code>/revokepremium</code> <code>/premiumstatus</code> <code>/premiumstats</code> · <code>/inspect</code> <code>/adjust</code> <code>/health</code>
 <code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
 <code>/backup</code> <code>/backupstatus</code> <code>/listbackups</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
-  waifu: `<blockquote><b>🤖 Assistant &amp; owner tools</b></blockquote>
-<blockquote expandable><b>🤖 Assistant</b>
-<code>/ask</code> <code>/chat</code> <code>/agent</code> · <code>/tginfo</code> · <code>/aimemory on|off|clear</code> · <code>/secretary</code>
-<code>/chatbot on|off</code> — group toggle · <code>/automation on|off</code> — group edits by request
-<code>/secretary</code> — private panel: DMs, memory, tone, language, quick replies
-Owner: <code>/aiapi</code> <code>/post</code> <code>/prefixcontrol</code> <code>/doctor</code></blockquote>`,
+  waifu: `<blockquote><b>🛠️ Owner tools</b></blockquote>
+<blockquote expandable><b>🛠️ Owner</b>
+<code>/prefixcontrol</code> — prefix-free commands · <code>/doctor</code> — runtime diagnostics</blockquote>`,
 };
 
 /** Fiona's Harem buttons: previous / page / next (🚫 at the ends), then Remove filter when filtered. */
@@ -673,14 +670,9 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'waifu') {
     return [
-      cardHeading('Assistant & owner tools', '🤖'),
-      section('Assistant', '🤖'),
+      cardHeading('Owner tools', '🛠️'),
+      section('Owner', '🛠️'),
       bulletList([
-        '`/ask` `/chat` one-shot answers · `/agent` read-only research mode',
-        '`/tginfo` Telegram identity card · `/aimemory on|off|clear` private memory',
-        '`/secretary` private panel — DMs, memory, tone, language, quick replies',
-        '`/chatbot on|off` group toggle · `/automation on|off` group edits by request',
-        'Owner: `/aiapi` provider setup · `/post` post wizard',
         'Owner: `/prefixcontrol` prefix-free commands · `/doctor` runtime diagnostics',
       ]),
     ].join('\n');

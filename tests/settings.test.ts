@@ -15,7 +15,7 @@ beforeEach(async () => {
   await db.reset();
   resetCalls();
   // config.js caches meta reads for a minute; drop them so each test starts clean.
-  for (const key of ["owner_id", "log_channel_id", "support_url", "webapp_url", "claim_group", "event_mult", "ai:url", "ai:model", "ai:key"]) metaInvalidate(key);
+  for (const key of ["owner_id", "log_channel_id", "support_url", "webapp_url", "claim_group", "event_mult", "endtrz:key"]) metaInvalidate(key);
 });
 
 /** Every outgoing text, plain or rich. */
@@ -59,7 +59,7 @@ describe("parseSettingValue", () => {
     expect(parseSettingValue(SETTING_BY_KEY.support_url, "https://t.me/help/").value).toBe("https://t.me/help");
     expect(parseSettingValue(SETTING_BY_KEY.support_url, "t.me/help").ok).toBe(false);
     expect(parseSettingValue(SETTING_BY_KEY.support_url, "clear")).toEqual({ ok: true, value: "" });
-    expect(parseSettingValue(SETTING_BY_KEY["ai:key"], "").ok).toBe(false);
+    expect(parseSettingValue(SETTING_BY_KEY["endtrz:key"], "").ok).toBe(false);
   });
 
   it("never lets the owner id be cleared", () => {
@@ -68,20 +68,20 @@ describe("parseSettingValue", () => {
 });
 
 describe("readSettings and saveSetting", () => {
-  it("shows the default owner and masks the AI key", async () => {
-    await saveSetting(store, "ai:key", "sk-secret-value");
+  it("shows the default owner and masks the secret key", async () => {
+    await saveSetting(store, "endtrz:key", "sk-secret-value");
     const rows = await readSettings(store);
     const owner = rows.find((r) => r.key === "owner_id");
     expect(owner.value).toBe(String(DEFAULT_OWNER));
     expect(owner.source).toBe("default");
-    const key = rows.find((r) => r.key === "ai:key");
+    const key = rows.find((r) => r.key === "endtrz:key");
     expect(key.value).toBe("••••••");
     expect(JSON.stringify(settingsRich(rows))).not.toContain("sk-secret-value");
   });
 
   it("reports every setting with a tap button", async () => {
     const rows = await readSettings(store);
-    expect(rows.length).toBe(12);
+    expect(rows.length).toBe(9);
     const buttons = settingsKeyboard(rows).inline_keyboard.flat().map((b) => b.callback_data);
     for (const row of rows) expect(buttons).toContain(`cfg:${row.key}`);
   });
@@ -119,12 +119,12 @@ describe("tap-then-type flow", () => {
   it("deletes the owner's message after a secret is saved", async () => {
     const { handleCallback } = await import("../tgcloud/lib/callbacks.js");
     await handleCallback({
-      id: "cb-2", data: "cfg:ai:key", from: { id: DEFAULT_OWNER, first_name: "Owner" },
+      id: "cb-2", data: "cfg:endtrz:key", from: { id: DEFAULT_OWNER, first_name: "Owner" },
       message: { message_id: 4, chat: { id: CHAT }, text: "panel" },
     }, { update: { update_id: 6 } });
     resetCalls();
     await handleMessage(msg("sk-test-123"), { update: { update_id: 7 } });
-    expect(await store.metaGet("ai:key")).toBe("sk-test-123");
+    expect(await store.metaGet("endtrz:key")).toBe("sk-test-123");
     expect(calls.some((c) => c.method === "deleteMessage")).toBe(true);
   });
 });

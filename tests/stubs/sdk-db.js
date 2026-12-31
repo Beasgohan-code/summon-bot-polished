@@ -42,26 +42,6 @@ const DDL = [
   `CREATE TABLE IF NOT EXISTS auctions (
      id INTEGER PRIMARY KEY, seller_id INTEGER, card_id INTEGER, start_price INTEGER,
      current_bid INTEGER, bidder_id INTEGER, ends_at INTEGER, status TEXT)`,
-  `CREATE TABLE IF NOT EXISTS wordseek_games (
-     chat_id INTEGER PRIMARY KEY, word TEXT NOT NULL, token TEXT NOT NULL, length INTEGER NOT NULL,
-     level INTEGER NOT NULL DEFAULT 1, guesses TEXT NOT NULL DEFAULT '[]', hints TEXT NOT NULL DEFAULT '[]',
-     status TEXT NOT NULL DEFAULT 'active', started_at INTEGER NOT NULL DEFAULT 0,
-     last_activity INTEGER NOT NULL DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS wordseek_scores (
-     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-     name TEXT NOT NULL DEFAULT '', points INTEGER NOT NULL, length INTEGER NOT NULL, ts INTEGER NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS wordseek_history (
-     chat_id INTEGER PRIMARY KEY, words TEXT NOT NULL DEFAULT '[]', updated_at INTEGER DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS wordseek_suggestions (
-     word TEXT PRIMARY KEY, length INTEGER NOT NULL, suggested_by INTEGER NOT NULL,
-     status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER DEFAULT 0,
-     reviewed_by INTEGER DEFAULT 0, reviewed_at INTEGER DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS fun_requests (
-     token TEXT PRIMARY KEY, chat_id INTEGER NOT NULL, sender_id INTEGER NOT NULL,
-     sender_name TEXT NOT NULL DEFAULT '', target_id INTEGER NOT NULL, target_name TEXT NOT NULL DEFAULT '',
-     action TEXT NOT NULL, emoji TEXT NOT NULL DEFAULT '', request_text TEXT NOT NULL DEFAULT '',
-     accepted_text TEXT NOT NULL DEFAULT '', message_id INTEGER NOT NULL DEFAULT 0,
-     expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS user_states (
      user_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, action TEXT NOT NULL DEFAULT '',
      data TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL DEFAULT 0,
@@ -69,8 +49,6 @@ const DDL = [
   `CREATE TABLE IF NOT EXISTS sudos (
      user_id INTEGER PRIMARY KEY, moderate INTEGER DEFAULT 0, spawn_flag INTEGER DEFAULT 0,
      chars INTEGER DEFAULT 0, economy INTEGER DEFAULT 0)`,
-  `CREATE TABLE IF NOT EXISTS ai_memory (
-     user_id INTEGER PRIMARY KEY, messages TEXT NOT NULL DEFAULT '[]', updated_at INTEGER DEFAULT 0)`,
 ];
 
 const sqlite = new DatabaseSync(':memory:');
@@ -223,9 +201,7 @@ const db = {
   },
   /** Test helper: wipe every table between cases. */
   async reset() {
-    for (const table of ['processed_updates', 'meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions', 'sudos', 'user_states',
-      'wordseek_games', 'wordseek_scores', 'wordseek_history', 'wordseek_suggestions',
-      'fun_requests', 'ai_memory']) {
+    for (const table of ['processed_updates', 'meta', 'users', 'groups', 'group_members', 'characters', 'cards', 'auctions', 'sudos', 'user_states']) {
       sqlite.exec(`DELETE FROM ${table}`);
     }
   },

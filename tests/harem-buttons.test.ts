@@ -19,12 +19,15 @@ describe("harem keyboard", () => {
     expect(kb.inline_keyboard[1][1].text).toBe("1 / 3");
   });
 
-  it("shows Remove filter only when a rarity filter is on", () => {
-    const plain = collectionKeyboard(0, 1, "all", 42).inline_keyboard.flat().map((b) => b.text);
-    expect(plain).not.toContain("Remove filter");
+  it("offers Filter rarity on every page, and Remove filter only when a filter is on", () => {
+    const plain = collectionKeyboard(0, 1, "all", 42).inline_keyboard.flat();
+    expect(plain.map((b) => b.text)).toContain("Filter rarity");
+    expect(plain.find((b) => b.text === "Filter rarity").callback_data).toBe("coll:filter:all");
+    expect(plain.map((b) => b.text)).not.toContain("Remove filter");
     const filtered = collectionKeyboard(0, 1, "amv", 42).inline_keyboard.at(-1);
-    expect(filtered[0].text).toBe("Remove filter");
-    expect(filtered[0].callback_data).toBe("coll:p:0:all");
+    expect(filtered.map((b) => b.text)).toEqual(["Filter rarity", "Remove filter"]);
+    expect(filtered[0].callback_data).toBe("coll:filter:amv");
+    expect(filtered[1].callback_data).toBe("coll:p:0:all");
   });
 });
 

@@ -249,7 +249,10 @@ export function collectionKeyboard(page, pages, filter, userId) {
       : btn('🚫', 'coll:noop', { style: 'danger', icon: 'BAN_BLOCK' }),
   ];
   rows.push(nav);
-  if (filter && filter !== 'all') rows.push([btn('Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' })]);
+  // Rarity picker (coll:filter opens rarityFilterKeyboard); clearing the filter sits beside it.
+  const filterRow = [btn('Filter rarity', `coll:filter:${filter || 'all'}`, { style: 'primary', icon: 'FILTER' })];
+  if (filter && filter !== 'all') filterRow.push(btn('Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' }));
+  rows.push(filterRow);
   return { inline_keyboard: rows };
 }
 

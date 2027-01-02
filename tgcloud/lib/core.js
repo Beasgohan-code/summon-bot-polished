@@ -2,12 +2,12 @@
 // safe sending (premium-emoji retry + rich fallback), panels, permissions.
 import { api } from 'sdk';
 import { store } from './store.js';
-import { ensureSeeded } from './seed.js';
 import { ensureGroup, ensureUser, syncAchievements } from './services.js';
 import { nowSec } from './game.js';
 import { getLogChannelId, getOwnerId, isOwner } from './config.js';
 import { disableEmoji, emojiOverrides, isEmojiError, stripCustomEmoji } from './emoji.js';
 import { setIcons } from './ui.js';
+import { storedMediaKind } from './hosts.js';
 
 export { store };
 
@@ -36,7 +36,7 @@ export async function loadIcons() {
 }
 
 /**
- * Bootstrap for every update: dedupe retries, seed catalogue, ensure the
+ * Bootstrap for every update: dedupe retries, ensure the
  * acting user/group rows. Returns { user, group } or null when the update is
  * a duplicate / banned user (owner always passes).
  */
@@ -46,7 +46,6 @@ export async function prepare(update, from, chat) {
     const fresh = await store.markUpdate(updateId);
     if (!fresh) return null;
   }
-  await ensureSeeded(store).catch((e) => console.error('[summon] seed failed', e?.message));
   await loadIcons().catch(() => undefined);
   let user = null;
   if (from && !from.is_bot && from.id) {
@@ -175,7 +174,7 @@ export function isRichCard(text) {
 export async function say(chatId, text, replyMarkup) {
   // Panels built with lib/rich.js are markdown cards; classic HTML panels
   // carry panel markup. Both go out as rich messages so every command
-  // surface shares the Nyxa card look; one-line replies stay plain text.
+  // surface shares the Summon Bot card look; one-line replies stay plain text.
   const raw = String(text ?? '');
   if (isHtmlPanel(raw)) return sendRich(chatId, htmlToRich(raw), replyMarkup);
   if (isRichCard(raw)) return sendRich(chatId, raw, replyMarkup);
@@ -276,8 +275,11 @@ export async function toast(callback, text, alert = false) {
 export async function sendCharacterPhoto(chatId, character, caption, replyMarkup) {
   const markup = replyMarkup ? { reply_markup: replyMarkup } : {};
   if (character.photo) {
+    // Hosted or uploaded media keeps its kind: GIFs as animations, videos as videos.
+    const kind = storedMediaKind(character.photo);
+    const send = kind === 'video' ? ['sendVideo', 'video'] : kind === 'animation' ? ['sendAnimation', 'animation'] : ['sendPhoto', 'photo'];
     try {
-      const sent = await api.sendPhoto({ chat_id: chatId, photo: character.photo, caption, ...HTML_OPTS, ...markup });
+      const sent = await api[send[0]]({ chat_id: chatId, [send[1]]: character.photo, caption, ...HTML_OPTS, ...markup });
       return { messageId: sent.message_id };
     } catch (err) {
       if (isEmojiError(err)) disableEmoji();

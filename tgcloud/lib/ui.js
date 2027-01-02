@@ -8,7 +8,7 @@ import {
   ACHIEVEMENTS, PREMIUM_TIERS, QUESTS, RARITIES, SHOP_RARITIES, TIER_PERKS, escapeHtml,
   formatCoins, formatDuration, shopPrice,
 } from './game.js';
-import { HINT_PRICE, collectorLevel, levelScore, levelThreshold } from './game.js';
+import { HINT_PRICE, EXCHANGE_RATE, EXCHANGE_MIN_STARS, BIO_BONUS_STARS, BIO_BONUS_COINS, collectorLevel, levelScore, levelThreshold } from './game.js';
 import { bulletList, card, cardHeading, mdEscape, note, quote, section, sparkBar, statTable, table as richTable } from './rich.js';
 import { t } from './i18n.js';
 import { pe } from './emoji.js';
@@ -60,7 +60,15 @@ export function btn(text, data, opts = {}) {
   }
   return b;
 }
-function urlBtn(text, url) { return { text, url }; }
+function urlBtn(text, url, opts = {}) {
+  const b = { text, url };
+  if (opts.style) b.style = opts.style;
+  if (opts.icon) {
+    const id = iconId(opts.icon);
+    if (id) b.icon_custom_emoji_id = id;
+  }
+  return b;
+}
 function webAppBtn(text, url) { return { text, web_app: { url } }; }
 
 export function homeKeyboard({ lang, botUsername, privateChat, supportUrl, webappUrl }) {
@@ -104,6 +112,69 @@ export function helpKeyboard(topic = 'home', _lang) {
     [btn(`${mark('waifu')}🎉 Waifu`, 'help:waifu', { icon: 'SPARKLES' }), btn(`${mark('staff')}🛡️ Staff`, 'help:staff', { icon: 'SHIELD_ADMIN' })],
     [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
   ] };
+}
+
+import { HELP_MODULES } from './helpData.js';
+
+function helpBodyHtml(text) {
+  return htmlEsc(text).replace(/`([^`\n]+)`/g, '<code>$1</code>');
+}
+
+/** Fiona's help module page: "<emoji> <Module>" then the module's help text. */
+export function helpModuleCaption(key) {
+  const m = HELP_MODULES.find((x) => x.key === key);
+  if (!m) return null;
+  return `<b>${m.glyph} ${htmlEsc(m.label)}</b>\n${helpBodyHtml(m.text)}`;
+}
+
+/** Fiona's help menu: one button per module, three per row, then Back. */
+export function helpMenuKeyboard() {
+  // Fiona's help buttons are all PRIMARY, three per row, then Back.
+  // Fiona's ten help modules, in her order. Our extra modules keep their pages but are not on the menu.
+  const FIONA_HELP_KEYS = ['guess', 'harem', 'profile', 'balance', 'store', 'trade', 'auction', 'search', 'lang', 'admin'];
+  const mods = FIONA_HELP_KEYS
+    .map((key) => HELP_MODULES.find((m) => m.key === key))
+    .filter(Boolean)
+    .map((m) => btn(m.label, `waifuhelp:${m.key}`, { style: 'primary', icon: m.icon }));
+  const rows = [];
+  for (let i = 0; i < mods.length; i += 3) rows.push(mods.slice(i, i + 3));
+  rows.push([btn('Back', 'nav:home', { style: 'primary', icon: 'BACK_ARROW' })]);
+  return { inline_keyboard: rows };
+}
+
+/** Back button under a module page: returns to the help menu. */
+export function helpModuleKeyboard() {
+  return { inline_keyboard: [[btn('Back', 'help:home', { style: 'primary', icon: 'BACK_ARROW' })]] };
+}
+
+/** Fiona's help home (Command Sanctuary). Prefix line lists only the prefix this bot uses. */
+export function helpCaption(botName = 'Summon Bot') {
+  return [
+    `<b>🌸 ${htmlEsc(botName)}</b> ✦ <i>Command Sanctuary</i>`,
+    '',
+    '✨ <b>Welcome to the Command Sanctuary!</b>',
+    '',
+    'Choose any category below to view detailed command usage.',
+    'All commands can be used with prefix: <code>/</code>',
+  ].join('\n');
+}
+
+/** Fiona's wallet card. Energy and reset lines are left out: this bot has no energy system. */
+
+/** Fiona's daily gift message. */
+export function dailyGiftCaption({ name, amount, total }) {
+  return [
+    `🎁 ${htmlEsc(name)}, you received your daily gift!`,
+    `💰 +${Number(amount).toLocaleString('en-US')} coins (Total: ${Number(total).toLocaleString('en-US')} coins)`,
+  ].join('\n');
+}
+
+/** Fiona's weekly gift message. */
+export function weeklyGiftCaption({ name, amount, total }) {
+  return [
+    `🎉 ${htmlEsc(name)}, you received your weekly gift!`,
+    `💰 +${Number(amount).toLocaleString('en-US')} coins (Total: ${Number(total).toLocaleString('en-US')} coins)`,
+  ].join('\n');
 }
 
 export const HELP_HOME = `<blockquote><b>✨ Summon Bot — Waifu Collector</b></blockquote>
@@ -152,37 +223,37 @@ Owner: <code>/owner</code> <code>/settings</code> <code>/gencode</code> <code>/b
 <code>/premium</code> <code>/grantpremium</code> <code>/revokepremium</code> <code>/premiumstatus</code> <code>/premiumstats</code> · <code>/inspect</code> <code>/adjust</code> <code>/health</code>
 <code>/setclaim</code> <code>/claimweights</code> <code>/allowclaim</code> · <code>/blocklist</code> <code>/addblocklistgc</code>
 <code>/backup</code> <code>/backupstatus</code> <code>/listbackups</code> <code>/startbackup</code> <code>/stopbackup</code> · <code>/list</code> <code>/groups</code> · <code>/removeall</code></blockquote>`,
-  waifu: `<blockquote><b>🎉 Waifu plugin suite</b></blockquote>
-<blockquote expandable><b>🔍 WordSeek</b>
-<code>/wordseek</code> <code>/new</code> <code>/new4</code> <code>/new5</code> <code>/new6</code> — start a puzzle
-<code>/hint</code> — reveal one letter (−5 points) · <code>/wordend</code> — end the puzzle
-<code>/leaderboard [today|week|month|year|all]</code> · <code>/myscore</code> · <code>/suggestword &lt;word&gt;</code>
-<b>🎉 Fun</b>
-<code>/hug</code> <code>/kiss</code> <code>/cuddle</code> — consent-first invitations · <code>/couple</code> <code>/mycouple</code>
-<code>/pat</code> <code>/highfive</code> <code>/slap</code> <code>/bonk</code> <code>/kickk</code> <code>/poke</code> <code>/wave</code>
-<code>/waifus</code> <code>/neko</code> <code>/awoo</code> <code>/bully</code> <code>/cry</code> <code>/blush</code> <code>/bite</code> <code>/glomp</code> <code>/handhold</code> <code>/happy</code> <code>/wink</code> <code>/dance</code> <code>/cringe</code> <code>/smug</code> <code>/yeet</code> <code>/nom</code> <code>/lick</code> <code>/smile</code> <code>/shinobu</code> <code>/megumin</code>
-<b>🔤 Fonts</b>
-<code>/font</code> <code>/fonts</code> — browse styles · <code>/style &lt;name&gt; &lt;text&gt;</code>
-<b>🏷️ Stickers</b>
-<code>/stickerid</code> <code>/stickerinfo</code> <code>/stinfo</code> · <code>/getsticker</code> <code>/stickerfile</code> <code>/getvidsticker</code> <code>/getvideo</code>
-<code>/q</code> <code>/qr</code> — quote a message · <code>/mmf top;bottom</code> — caption a photo or static sticker
-<b>🤖 Assistant</b>
-<code>/ask</code> <code>/chat</code> <code>/agent</code> · <code>/tginfo</code> · <code>/aimemory on|off|clear</code> · <code>/secretary</code>
-<code>/chatbot on|off</code> — group toggle · <code>/automation on|off</code> — group edits by request
-<code>/secretary</code> — private panel: DMs, memory, tone, language, quick replies
-Owner: <code>/aiapi</code> <code>/post</code> <code>/plugins</code> <code>/prefixcontrol</code> <code>/doctor</code></blockquote>`,
+  waifu: `<blockquote><b>🛠️ Owner tools</b></blockquote>
+<blockquote expandable><b>🛠️ Owner</b>
+<code>/prefixcontrol</code> — prefix-free commands · <code>/doctor</code> — runtime diagnostics</blockquote>`,
 };
 
-export function collectionKeyboard(page, pages, filter) {
-  const row = [];
-  if (page > 0) row.push(btn('⬅️ Prev', `coll:p:${page - 1}:${filter}`, { style: 'primary', icon: 'LEFT_CHEVRON' }));
-  row.push(btn(`${page + 1}/${Math.max(1, pages)}`, 'coll:noop', { style: 'success', icon: 'GRID' }));
-  if (page + 1 < pages) row.push(btn('Next ➡️', `coll:p:${page + 1}:${filter}`, { style: 'primary', icon: 'RIGHT_CHEVRON' }));
-  return { inline_keyboard: [
-    row,
-    [btn('🎛️ Filter rarity', `coll:filter:${filter}`, { style: 'primary', icon: 'SLIDERS_EQ' }),
-     btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
-  ] };
+/** Fiona's Harem buttons: previous / page / next (🚫 at the ends), then Remove filter when filtered. */
+/** Fiona's harem keyboard: Collection and AMV open the owner's inline collection. */
+export function collectionKeyboard(page, pages, filter, userId) {
+  const last = Math.max(1, pages);
+  const rows = [];
+  if (userId) {
+    rows.push([
+      { text: 'Collection', switch_inline_query_current_chat: `collection.${userId}`, style: 'primary', icon_custom_emoji_id: iconId('GLOBE_LANG') || undefined },
+      { text: 'AMV', switch_inline_query_current_chat: `collection.${userId}.AMV`, style: 'success', icon_custom_emoji_id: iconId('VIDEO_ON') || undefined },
+    ]);
+  }
+  const nav = [
+    page > 0
+      ? btn('⬅️', `coll:p:${page - 1}:${filter}`, { style: 'primary', icon: 'BACK_ARROW' })
+      : btn('🚫', 'coll:noop', { style: 'danger', icon: 'BAN_BLOCK' }),
+    btn(`${page + 1} / ${last}`, 'coll:noop', { style: 'success', icon: 'GRID' }),
+    page + 1 < last
+      ? btn('➡️', `coll:p:${page + 1}:${filter}`, { style: 'primary', icon: 'FORWARD_ARROW' })
+      : btn('🚫', 'coll:noop', { style: 'danger', icon: 'BAN_BLOCK' }),
+  ];
+  rows.push(nav);
+  // Rarity picker (coll:filter opens rarityFilterKeyboard); clearing the filter sits beside it.
+  const filterRow = [btn('Filter rarity', `coll:filter:${filter || 'all'}`, { style: 'primary', icon: 'FILTER' })];
+  if (filter && filter !== 'all') filterRow.push(btn('Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' }));
+  rows.push(filterRow);
+  return { inline_keyboard: rows };
 }
 
 export function rarityFilterKeyboard(current) {
@@ -275,15 +346,44 @@ export function backKeyboard(target = 'nav:home') {
 export function premiumText() {
   const lines = PREMIUM_TIERS.map((tier) =>
     `${tier.emoji} <b>${tier.label}</b> — ${tier.stars} ⭐ / ${tier.days} days\n<i>${tier.perks}</i>`);
-  return `<blockquote><b>${em('crown', '👑')} Summon Premium</b></blockquote>\n${lines.join('\n\n')}\n\nPay with Telegram Stars — activation is instant and stacks if you renew early.`;
+  return `<blockquote><b>${em('crown', '👑')} Summon Bot Premium</b></blockquote>\n${lines.join('\n\n')}\n\nPay with Telegram Stars — activation is instant and stacks if you renew early.`;
 }
 
+/** Fiona's spawn caption (spawn_caption), with the bot name set to Summon Bot. */
 export function spawnCaption(character, group, expiresIn) {
-  void group;
+  void group; void expiresIn;
   const rarity = RARITIES.find((r) => r.key === character.rarity);
-  return `<blockquote><b>${rarity ? `${rarity.emoji} ${rarity.label}` : character.rarity}</b> has appeared!</blockquote>
-A wild character is hiding in this chat. Type its <b>exact name</b> to claim it — first correct guess wins.
-<blockquote expandable>⏳ It flees in ${formatDuration(expiresIn)}. Series hints cost 50🪙 with the button below.</blockquote>`;
+  const label = rarity ? rarity.label : character.rarity;
+  return [
+    '<b>🌸 Summon Bot</b> ✦ <i>Rare Appearance</i>',
+    '',
+    `✨ A Wild <b>${esc(label)}</b> Character Has Appeared!`,
+    '',
+    '🎯 <b>Grab them first:</b>',
+    '💬 Use <b>/grab character name</b> to capture this character!',
+    '⏱️ <i>Hurry before someone else snatches their heart!</i>',
+  ].join('\n');
+}
+
+/**
+ * Fiona's captured card (guess_captured_caption). Energy is left out because
+ * this bot has no energy system. The bounty line includes all bonuses paid.
+ */
+export function captureCaption({ catcherId, catcherName, name, anime, rarity, reactionText, bounty, balance }) {
+  return [
+    '<b>🌸 Summon Bot</b> ✦ <i>Captured</i>',
+    `🎉 <b><a href="tg://user?id=${Number(catcherId)}">${esc(catcherName)}</a></b> caught a new character! 🎊`,
+    '',
+    `💮 <b>Name:</b> <b>${esc(name)}</b>`,
+    `🌸 <b>Anime:</b> <b>${esc(anime)}</b>`,
+    `💎 <b>Rarity:</b> <b>${esc(rarity)}</b>`,
+    '',
+    `⏱️ <b>Reaction Time:</b> <code>${esc(reactionText)}</code>`,
+    `💰 <b>Bounty Won:</b> <code>+${Number(bounty).toLocaleString('en-US')} coins</code>`,
+    `💳 <b>Vault Balance:</b> <code>${Number(balance).toLocaleString('en-US')} coins</code>`,
+    '',
+    '✨ <i>Added to your private harem gallery! Use /harem to admire.</i>',
+  ].join('\n');
 }
 
 /**
@@ -428,43 +528,80 @@ export function pingHealthHtml({ responseMs, uptime, rssMb, cpuPct }) {
   ].join('\n');
 }
 
-/** Fiona's /start caption for private chats (How To Play, latency, uptime). */
-export function startPrivateRich({ botName, pingMs, uptime }) {
+/** HTML escape for captions (Fiona sends /start as HTML). */
+function htmlEsc(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Fiona's /start caption for private chats, same wording and layout as start_private_caption. */
+export function startPrivateCaption({ botName, botUsername, pingMs, uptime }) {
+  const name = htmlEsc(botName);
   return [
-    cardHeading('Your Ultimate Waifu Catcher', '🌸'),
-    quote(`🌸 **Konnichiwa!** I am **${mdEscape(botName)}** ✦\nI wander through your chats dropping rare waifus & husbandos for collectors to claim!`),
+    `<b>🌸 ${name}</b> ✦ <i>Your Ultimate Waifu Catcher</i>`,
     '',
-    '✦ **How To Play** ✦',
-    '• 💠 **Spawn:** Waifus appear as members chat in groups',
-    '• 🎯 **Catch:** Be first to use **/grab character name**',
-    '• 🎴 **Harem:** View your collection via /harem',
-    '• 👤 **Profile:** Check your dossier via /profile',
-    '• 🎮 **Games:** Open 🎮 Games & rewards from the home panel',
-    '• 🎁 **Refer:** Invite friends via /refer',
+    `🌸 <b>Konnichiwa!</b> I am <b>${name}</b> ✦`,
+    'I wander through your chats dropping rare waifus &amp; husbandos for collectors to claim!',
     '',
-    `⚡ **Latency:** \`${pingMs} ms\`    ⏳ **Uptime:** \`${uptime}\``,
+    ' ✦ <b>How To Play</b> ✦',
+    '• 💠 <b>Spawn:</b> Waifus appear as members chat in groups',
+    '• 🎯 <b>Catch:</b> Be first to use <b>/grab character name</b>',
+    '• 🎴 <b>Harem:</b> View your collection via /harem',
+    '• 👤 <b>Profile:</b> Check your dossier via /profile',
+    `• 🎮 <b>Games:</b> Play mini-games via <code>@${htmlEsc(botUsername || name)} games</code>`,
+    '• 🎁 <b>Refer:</b> Earn 25 ⭐ Stars + 1k coins per invite via /refer',
+    '',
+    `⚡ <b>Latency:</b> <code>${pingMs} ms</code>    ⏳ <b>Uptime:</b> <code>${uptime}</code>`,
   ].join('\n');
 }
 
-/** Fiona's /start caption for groups. */
-export function startGroupRich({ groupTitle }) {
+/** Fiona's /start caption for groups, same wording as start_group_caption. */
+export function startGroupCaption({ botName, groupTitle }) {
   return [
-    cardHeading(`Blooming in ${mdEscape(groupTitle)}`, '🌸'),
-    quote('✨ Keep the conversation flowing — rare anime characters spawn as you chat.\nWhen a waifu appears, use **/grab character name** to capture them!'),
+    `<b>🌸 ${htmlEsc(botName)}</b> ✦ <i>Blooming in ${htmlEsc(groupTitle)}</i>`,
     '',
-    quote('🎴 Use /harem to see your collection, or /help for all commands.'),
+    '<blockquote>✨ Keep the conversation flowing — rare anime characters spawn as you chat.\nWhen a waifu appears, use <b>/grab character name</b> to capture them!</blockquote>',
+    '',
+    '<blockquote>🎴 Use /harem to see your collection, or /help for all commands.</blockquote>',
   ].join('\n');
 }
 
-/** Buttons under /start: add to group, support, help, and back to home (private). */
-export function startKeyboard({ botUsername, supportUrl, privateChat }) {
+/**
+ * Buttons under /start, in Fiona's order: Add to Group; Support and Updates
+ * (when a link is configured); Help; Owner. Language is left out until the
+ * bot has a /lang command.
+ */
+export function startKeyboard({ botUsername, supportUrl, updatesUrl, ownerId, languageLabel = 'English' }) {
   const rows = [];
-  if (botUsername) rows.push([urlBtn('➕ Add to Group', `https://t.me/${botUsername}?startgroup=true`)]);
-  if (supportUrl) rows.push([urlBtn('💬 Support', supportUrl)]);
-  const nav = [btn('📖 Help', 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' })];
-  if (privateChat) nav.push(btn('🏠 Home', 'nav:home', { icon: 'HOME' }));
-  rows.push(nav);
+  if (botUsername) rows.push([urlBtn('Add to Group', `https://t.me/${botUsername}?startgroup=true`, { style: 'primary', icon: 'BOT' })]);
+  const links = [];
+  if (supportUrl) links.push(urlBtn('Support', supportUrl, { style: 'success', icon: 'CHAT_BUBBLE' }));
+  if (updatesUrl) links.push(urlBtn('Updates', updatesUrl, { style: 'success', icon: 'MEGAPHONE' }));
+  if (links.length) rows.push(links);
+  // Fiona: Help and Language share a row.
+  rows.push([
+    btn('Help', 'nav:help', { style: 'success', icon: 'HELP_SUPPORT' }),
+    btn(`Language (${languageLabel})`, 'lang:open', { style: 'primary', icon: 'GLOBE_LANG' }),
+  ]);
+  if (ownerId) rows.push([urlBtn('Owner', `tg://user?id=${ownerId}`, { style: 'primary', icon: 'CROWN_OWNER' })]);
   return { inline_keyboard: rows };
+}
+
+/** Language picker card, with the current language marked. */
+export function languagePickerRich(currentCode, languages) {
+  const current = languages.find((l) => l.code === currentCode) ?? languages[0];
+  return [
+    cardHeading('Language', '🌐'),
+    quote(`Current language: **${current.name}**\nChoose the language for panels and replies where translations exist.`),
+  ].join('\n');
+}
+
+export function languagePickerKeyboard(currentCode, languages) {
+  const rows = languages.map((l) => [btn(`${l.code === currentCode ? '✅ ' : ''}${l.name}`, `lang:set:${l.code}`, { style: 'primary' })]);
+  return { inline_keyboard: rows };
+}
+
+export function languageSetRich(name) {
+  return [cardHeading('Language set', '🌐'), quote(`Panels and replies now use **${name}** where translations exist.`)].join('\n');
 }
 
 export function homeRich(user, privateChat) {
@@ -536,34 +673,9 @@ export function helpRich(topic = 'home') {
   }
   if (topic === 'waifu') {
     return [
-      cardHeading('Waifu plugin suite', '🎉'),
-      section('WordSeek', '🔍'),
+      cardHeading('Owner tools', '🛠️'),
+      section('Owner', '🛠️'),
       bulletList([
-        '`/wordseek` `/new` `/new4` `/new5` `/new6` — start a 4/5/6-letter puzzle',
-        '`/hint` reveal one letter (−5 points) · `/wordend` end the puzzle',
-        '`/leaderboard [today|week|month|year|all]` · `/myscore` · `/suggestword <word>`',
-      ]),
-      section('Fun & social', '🎉'),
-      bulletList([
-        '`/hug` `/kiss` `/cuddle` — consent-first invitations with accept/pass buttons',
-        '`/couple` today\'s pair · `/mycouple` your daily partner',
-        '`/pat` `/highfive` `/slap` `/bonk` `/kickk` `/poke` `/wave` — reply to a member',
-        '`/waifus` `/neko` `/awoo` `/bully` `/cry` `/blush` `/bite` `/glomp` `/handhold` `/happy` `/wink` `/dance` `/cringe` `/smug` `/yeet` `/nom` `/lick` `/smile` `/shinobu` `/megumin`',
-      ]),
-      section('Fonts & stickers', '🔤'),
-      bulletList([
-        '`/font` `/fonts` browse Unicode styles · `/style <name> <text>` apply one',
-        '`/stickerid` `/stickerinfo` `/stinfo` — sticker metadata and IDs',
-        '`/getsticker` `/stickerfile` `/getvidsticker` `/getvideo` — original file export',
-        '`/q` `/qr` quote a message · `/mmf top;bottom` caption a photo or static sticker',
-      ]),
-      section('Assistant', '🤖'),
-      bulletList([
-        '`/ask` `/chat` one-shot answers · `/agent` read-only research mode',
-        '`/tginfo` Telegram identity card · `/aimemory on|off|clear` private memory',
-        '`/secretary` private panel — DMs, memory, tone, language, quick replies',
-        '`/chatbot on|off` group toggle · `/automation on|off` group edits by request',
-        'Owner: `/aiapi` provider setup · `/post` post wizard · `/plugins` plugin switches',
         'Owner: `/prefixcontrol` prefix-free commands · `/doctor` runtime diagnostics',
       ]),
     ].join('\n');
@@ -622,19 +734,25 @@ export function profileRich(user, cardCount, uniqueCount, nowSec) {
   ].join('\n');
 }
 
-export function walletRich(user, nowSec) {
-  const premiumOn = user.premiumUntil > nowSec;
-  const dailyLeft = user.lastDaily > 0 ? Math.max(0, user.lastDaily + 86400 - nowSec) : 0;
-  return [
-    cardHeading('Wallet', '💰'),
-    statTable([
-      ['🪙 Coins', formatCoins(user.balance)],
-      ['👑 Premium', premiumOn ? `${user.premiumTier || 'Premium'} active` : 'none — /premium'],
-      ['🔥 Streak', `${user.streak} days`],
-      ['🎴 Catches', user.claims],
-      ['📅 Next daily', user.lastDaily <= 0 || dailyLeft === 0 ? 'ready now!' : `in ${formatDuration(dailyLeft)}`],
-    ]),
-  ].join('\n');
+/** Fiona's Collector wallet card (/balance and the wallet button). */
+export function walletRich(user, _nowSec, stars = 0) {
+  return [cardHeading('Collector wallet', '👛'),
+    quote([
+      `👤 **${mdEscape(user.firstName || 'User')}**`,
+      `💰 Coins: \`${Number(user.balance).toLocaleString('en-US')}\``,
+      `⭐ Stars: \`${Number(stars).toLocaleString('en-US')}\``,
+      '',
+      `💱 _1 ⭐ = ${EXCHANGE_RATE.toLocaleString('en-US')} 💰 · /exchange (min ${EXCHANGE_MIN_STARS})_`,
+      `💫 _/bio → +${BIO_BONUS_STARS} ⭐ + ${BIO_BONUS_COINS.toLocaleString('en-US')} 💰_`,
+    ].join('\n'))].join('\n');
+}
+
+/** Fiona's wallet keyboard: Exchange and Bio bonus on one row. */
+export function walletCardKeyboard() {
+  return { inline_keyboard: [[
+    btn('Exchange', 'wallet:exchange', { style: 'success', icon: 'COIN' }),
+    btn('Bio bonus', 'wallet:bio', { style: 'success', icon: 'STAR' }),
+  ]] };
 }
 
 /**
@@ -653,7 +771,7 @@ export function premiumRich() {
     '',
     '_Payments are processed by Telegram in ⭐ Stars. Ask the owner for owner-granted time instead, or use /pinfo to view your membership._',
   ];
-  return [cardHeading('Summon Premium', '👑'), ...lines].join('\n');
+  return [cardHeading('Summon Bot Premium', '👑'), ...lines].join('\n');
 }
 
 /** The 30-day term bar Fiona shows on the membership card. */
@@ -678,7 +796,7 @@ export function pinfoRich(user, nowSec) {
   if (on) {
     const expiry = new Date(user.premiumUntil * 1000).toISOString().slice(0, 16).replace('T', ' ');
     lines.push(
-      `🟢 **${tier?.emoji ?? '👑'} ${tier?.label ?? 'Premium'} Summon Premium** — active`,
+      `🟢 **${tier?.emoji ?? '👑'} ${tier?.label ?? 'Premium'} Summon Bot Premium** — active`,
       `⏳ **${formatDuration(user.premiumUntil - nowSec)}** left · expires \`${expiry} UTC\``,
       premiumTermBar(user.premiumUntil - nowSec, tier?.days ?? 30),
       '',
@@ -1016,16 +1134,30 @@ export function exchangeCompleteRich({ stars, coins, starsLeft, coinsLeft }) {
 }
 
 /** Fiona's pinned-characters card: one line per pin and the pin count. */
+/** Fiona's pinned list: numbered rows with rarity and #id, then the count. */
 export function pinnedRich(title, entries, cap) {
-  const lines = entries.map((e) => `${e.art} **${mdEscape(e.name)}** · ${rarityLabel(e.rarity)} · ${mdEscape(e.series || '')}`);
+  const lines = entries.map((e, i) => `${i + 1}. **${mdEscape(e.name)}** — ${rarityLabel(e.rarity)} \`#${e.id}\``);
   lines.push('', `${entries.length}/${cap} pinned`);
   return [cardHeading(title, '📌'), quote(lines.join('\n'))].join('\n');
 }
 
+/** Fiona's pinned card when nothing is pinned yet. */
+export function pinnedEmptyRich() {
+  return [cardHeading('Pinned characters', '📌'),
+    quote("You haven't pinned any characters yet. Use /hpin <character name | card id>.")].join('\n');
+}
+
+/** One Unpin button per pinned character, on the owner's own list. */
+export function pinnedKeyboard(userId, entries) {
+  return { inline_keyboard: entries.map((e) => [
+    btn(`Unpin #${e.id}`, `pinnedchars:remove:${userId}:${e.id}`, { style: 'danger', icon: 'CLOSE' }),
+  ]) };
+}
+
 /** Fiona's wrong-guess card, shown when a named guess misses the live character. */
-export function incorrectGuessRich() {
-  return [cardHeading('INCORRECT GUESS', '❌'),
-    quote('❌ **Incorrect Guess!** That wasn\'t the right name, senpai.\nTry again and claim this character!')].join('\n');
+/** Fiona's wrong-guess reply (guess_incorrect), sent as HTML. */
+export function incorrectGuessHtml() {
+  return "❌ <b>Incorrect Guess!</b> That wasn't the right name, senpai.\nTry again and claim this character!";
 }
 
 /**
@@ -1131,17 +1263,27 @@ export function unavailableRich(commandName) {
 }
 
 /** Fiona's spawn-weight confirmation (/chance). */
-export function spawnWeightRich(rarityLabelText, weight) {
-  const state = weight > 0 ? `enabled at weight ${weight}` : 'disabled';
+export function spawnWeightRich(rarityLabelText, weight, sharePct = 0) {
+  const state = weight > 0 ? `set to ${sharePct}% of the spawn pool` : 'disabled for automatic drops';
   return [cardHeading('Spawn weight updated', '🎯'),
-    quote(`${mdEscape(rarityLabelText)} is ${state} for this chat.\nManual \`/spawn\` can still select any catalog rarity.`)].join('\n');
+    quote(`${mdEscape(rarityLabelText)} is ${state}.\nManual \`/spawn\` can still select any catalog rarity.`)].join('\n');
 }
 
 /** Fiona's claim-weight confirmation (/setclaim). */
 export function claimWeightRich(rarityLabelText, weight) {
-  const state = weight > 0 ? `enabled at weight ${weight}` : 'disabled';
+  const state = weight > 0 ? `set to ${weight}% of the claim pool` : 'disabled';
   return [cardHeading('Claim weight updated', '🎁'),
     quote(`${mdEscape(rarityLabelText)} is ${state} for daily claims.`)].join('\n');
+}
+
+/** Fiona's /allowclaim view: the current gate, or how to set one. */
+export function claimGroupStatusRich(chatIdValue) {
+  if (!chatIdValue) {
+    return [cardHeading('Claim group', '🔔'),
+      quote('No claim group is configured — /hclaim works in every group.\nRun `/allowclaim -100…` here, or `/allowclaim` inside the group you want.')].join('\n');
+  }
+  return [cardHeading('Claim group', '🔔'),
+    quote(`Current claim group: \`${chatIdValue}\`\nSource: owner settings\nClear it with \`/allowclaim off\`.`)].join('\n');
 }
 
 /** Fiona's claim-group confirmations (/allowclaim). */
@@ -1220,6 +1362,11 @@ export function updatePromptRich(field) {
   return [cardHeading('Update character', '✏️'), quote(`Send ${hint} as your next message.`)].join('\n');
 }
 
+/** Fiona's "Got it": the field prompt, edited once the new value arrives. */
+export function updateGotItRich() {
+  return [cardHeading('Got it', '✅'), quote('Confirm or cancel the update below.')].join('\n');
+}
+
 /** Fiona's UPDATE CHARACTER preview with confirm and cancel buttons. */
 export function updatePreviewRich({ id, field, oldValue, newValue }) {
   const clip = (v) => { const t = String(v ?? '—'); return mdEscape(t.length > 80 ? `${t.slice(0, 77)}…` : t); };
@@ -1252,10 +1399,40 @@ export function bulkUpdateCancelledRich() {
 }
 
 /** Fiona's Admin credit card (/add). */
-export function adminCreditRich({ amount, unit, targetName, newBalance, negative = false }) {
-  const verb = negative ? 'deducted from' : 'credited to';
+export function adminCreditRich({ targetName, targetId, added, coins, stars }) {
+  const n = (value) => Number(value).toLocaleString('en-US');
   return [cardHeading('Admin credit', '⚡'),
-    quote(`${negative ? '−' : '+'}**${amount}** ${mdEscape(unit)} ${verb} ${mdEscape(targetName)}.\nNew balance: **${newBalance}**`)].join('\n');
+    quote([
+      `👤 **Target:** ${mdEscape(targetName)} (\`${targetId}\`)`,
+      `✨ **Updated:** ${added}`,
+      `💰 **Coins:** \`${n(coins)}\``,
+      `⭐ **Stars:** \`${n(stars)}\``,
+    ].join('\n'))].join('\n');
+}
+
+/** Fiona's Bio bonus prompt (not in the bio yet). */
+export function bioPromptRich(handle) {
+  return [cardHeading('Bio bonus', '💫'),
+    quote(`Put \`@${handle}\` in your Telegram bio, then run /bio to claim **+${BIO_BONUS_STARS} ⭐** and **+${BIO_BONUS_COINS.toLocaleString('en-US')} 🪙**.`)].join('\n');
+}
+
+/** Fiona's Bio bonus card when the bonus was already granted. */
+export function bioAlreadyRich(handle) {
+  return [cardHeading('Bio bonus', '✅'),
+    quote(`Your **+${BIO_BONUS_STARS} ⭐ Stars and +${BIO_BONUS_COINS.toLocaleString('en-US')} coins** bio bonus is already active — thanks for keeping \`@${handle}\` in your bio!`)].join('\n');
+}
+
+/** Fiona's Bio bonus claimed card: granted now. */
+export function bioClaimedRich() {
+  return [cardHeading('Bio bonus claimed', '💫'),
+    quote([
+      '🎉 **Thanks for the shout-out!**',
+      '',
+      `⭐ **+${BIO_BONUS_STARS} Stars**`,
+      `💰 **+${BIO_BONUS_COINS.toLocaleString('en-US')} Coins**`,
+      'added to your wallet.',
+      '_Check it with /balance — Stars convert to coins with /exchange (minimum 100 ⭐)._',
+    ].join('\n'))].join('\n');
 }
 
 /** Fiona's Runtime health card (/health), from [metric, value] pairs. */
@@ -1272,6 +1449,20 @@ export function editCollectorPowersRich(name, powers) {
 }
 
 /** Upload wizard step card (1/3 name, 2/3 series, 3/3 rarity). */
+/** Host question asked after a media reply to /gupload (HTML). */
+export function uploadHostPromptHtml(kind) {
+  const what = kind === 'photo' ? 'image' : kind === 'animation' ? 'GIF' : 'video';
+  return `<blockquote><b>📤 Where should this ${what} be hosted?</b></blockquote>\nTelegram keeps the file as it is. A host returns a permanent link instead.`;
+}
+
+/** One button per host this owner can use, plus cancel. */
+export function uploadHostKeyboard(hosts) {
+  const labels = { telegram: 'Telegram', imgbb: 'ImgBB', catbox: 'Catbox', endtrz: 'Endtrz' };
+  const rows = hosts.map((h) => [{ text: labels[h] ?? h, callback_data: `up:host:${h}`, style: 'primary' }]);
+  rows.push([{ text: '✖ Cancel', callback_data: 'up:x' }]);
+  return { inline_keyboard: rows };
+}
+
 export function uploadStepRich(step, text) {
   return [cardHeading(`Upload wizard · ${step}/3`, '🎴'), quote(text)].join('\n');
 }
@@ -1285,6 +1476,11 @@ export function uploadReviewRich({ name, series, rarity }) {
   return [cardHeading('Review character details', '🔎'),
     quote([`🎴 **${mdEscape(name)}**`, `📚 **Series:** ${mdEscape(series)}`, `✨ **Rarity:** ${mdEscape(rarity)}`,
       '', 'Confirm to add it, or cancel.'].join('\n'))].join('\n');
+}
+
+/** Fiona's /find card: the ID after the highest one in use. */
+export function nextIdRich(id) {
+  return [cardHeading('Next character ID', '🔎'), quote(`\`#${id}\``)].join('\n');
 }
 
 export function uploadDoneRich({ id, name, series, rarity }) {
@@ -1406,6 +1602,69 @@ export function submissionCancelledRich() {
   return [cardHeading('Submission cancelled', 'ℹ️'), quote('No media was downloaded or published.')].join('\n');
 }
 
+/** Fiona's Gift Character preview caption, shown with the character's photo. */
+export function giftPreviewCaption(name) {
+  return `<blockquote><b>🎁 Gift Character</b>\n🌸 <b>${htmlEsc(name)}</b></blockquote>`;
+}
+
+/** Confirm and cancel buttons under the Gift Character preview. */
+export function giftPreviewKeyboard() {
+  return { inline_keyboard: [
+    [btn('✅ Confirm Gift', 'gift:ok', { style: 'success' })],
+    [btn('❌ Cancel Gift', 'gift:x', { style: 'danger' })],
+  ] };
+}
+
+/**
+ * Fiona's refer card, without the lines that have no backing here (the
+ * dress-up milestone and the recent-referrals history): earn rates, totals
+ * computed from the referral count, and the invite link.
+ */
+/**
+ * Owner "Action result" after a backup. Fiona's version also restarts the bot;
+ * Telegram Serverless has no restart, so this card says only what ran.
+ */
+export function backupResultRich({ filename, kib }) {
+  return [cardHeading('Action result', '✅'),
+    quote([
+      `💾 **Backup sent:** \`${filename}\` (${kib} KiB)`,
+      'Restart is not available on this host, so only the backup ran.',
+    ].join('\n'))].join('\n');
+}
+
+export function referralRich({ count, botUsername, userId, starsPer, coinsPer }) {
+  const link = `https://t.me/${botUsername ?? 'this_bot'}?start=${userId}`;
+  return [
+    cardHeading('Refer & Earn', '🎁'),
+    quote([
+      'Invite your friends to Summon Bot & earn rewards!',
+      '',
+      '**Earn Per Referral:**',
+      `├ ⭐ **${starsPer} Stars**`,
+      `└ 💰 **${Number(coinsPer).toLocaleString('en-US')} Coins**`,
+      '',
+      '**Your Referral Statistics:**',
+      `├ 👥 **Friends Invited:** \`${Number(count).toLocaleString('en-US')} Users\``,
+      `├ ⭐ **Total Stars Earned:** \`${(count * starsPer).toLocaleString('en-US')}\``,
+      `└ 💰 **Total Coins Earned:** \`${(count * coinsPer).toLocaleString('en-US')} coins\``,
+      '',
+      '**Your Exclusive Invite Link:**',
+      `\`${link}\``,
+    ].join('\n')),
+  ].join('\n');
+}
+
+/** Share, Refresh and Home under the refer card. */
+export function referralKeyboard(botUsername, userId) {
+  const link = `https://t.me/${botUsername ?? 'this_bot'}?start=${userId}`;
+  const text = 'Join Summon Bot with me and claim free rewards! 🎁 Play games and collect characters!';
+  const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+  return { inline_keyboard: [
+    [{ text: '🚀 Share', url: share, style: 'primary' }, btn('🔄 Refresh', 'refer:refresh', { style: 'success' })],
+    [btn('🏠 Home', 'nav:home', { icon: 'HOME' })],
+  ] };
+}
+
 export function giftCancelledRich() {
   return [cardHeading('Gift cancelled', 'ℹ️'), quote('Nothing was sent.')].join('\n');
 }
@@ -1465,9 +1724,14 @@ export function sudoNotFoundRich() {
 }
 
 /** Fiona's collection-reset preview: what will be deleted, before confirming. */
-export function collectionResetPreviewRich({ cards, coins, claims }) {
-  return [cardHeading('Collection reset', '🧹'),
-    quote(`⚠️ **Full reset preview**\n🎴 ${cards} card(s) · 💰 ${coins} coins · 🎁 ${claims} claim(s) — **all will be deleted.**\nReply \`yes\` within 60 seconds, or tap the button.`)].join('\n');
+export function collectionResetPreviewRich({ targetName, targetId, cards }) {
+  return [cardHeading('Confirm collection reset', '⚠️'),
+    quote([
+      `**Collector:** ${mdEscape(targetName)} (\`${targetId}\`)`,
+      `**Copies to remove:** \`${cards}\``,
+      '',
+      'This removes every card from their collection. Coins, stars, profile and history are kept. This confirmation expires in one minute.',
+    ].join('\n'))].join('\n');
 }
 
 export function collectionResetCancelledRich() {
@@ -1475,8 +1739,8 @@ export function collectionResetCancelledRich() {
 }
 
 export function collectionResetDoneRich(targetId) {
-  return [cardHeading('Collection reset', '🧹'),
-    quote(`Full data for user \`${targetId}\` deleted.`)].join('\n');
+  return [cardHeading('Collection cleared', '🗑️'),
+    quote(`Collection cleared for user \`${targetId}\`. Coins, stars and profile are kept.`)].join('\n');
 }
 
 export function collectorNotFoundRich() {
@@ -1577,3 +1841,9 @@ export function tourRich(index) {
 }
 
 export { card as richCard };
+
+/** Fiona's "Almost done" reply: text typed while a confirm button is waiting. */
+export function almostDoneRich() {
+  return [cardHeading('Almost done', '👆'),
+    'Tap **✅ Confirm** or **✖ Cancel** in the panel above.'].join('\n');
+}

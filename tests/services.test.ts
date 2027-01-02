@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryStore } from "../src/store/memory.js";
-import { ensureSeeded } from "../src/seed.js";
 import {
   addStars, bioBonusClaimed, bombTarget, buyHint, buyItem, buyListing, buyShop, claimBioBonus,
   claimDaily, claimQuest, claimSetBonus, claimWeekly, collectionValue, consumeItem,
@@ -25,20 +24,26 @@ async function makeUser(id: number, balance = 100_000): Promise<User> {
   return (await store.getUser(id)) ?? user;
 }
 
+// Test-only fixture characters. The bot ships with no characters of its own.
+const FIXTURES = [
+  ...["Ash", "Birch", "Cedar", "Dune", "Elm", "Fern"].map((n, i) => ({ name: `River ${n}`, series: "River Mile", rarity: i < 4 ? "common" : "rare" })),
+  { name: "Lumen Mirror", series: "Glass Court", rarity: "rare" },
+  { name: "Orbit Sable", series: "High Arc", rarity: "mythic" },
+  { name: "Quill Ember", series: "Glass Court", rarity: "common" },
+  { name: "Heart Lantern", series: "Valentine Ward", rarity: "valentine" },
+];
+
 beforeEach(async () => {
   store = new MemoryStore();
-  await ensureSeeded(store);
+  for (const f of FIXTURES) {
+    const key = f.name.toLowerCase();
+    await store.addCharacter({ name: f.name, nameKey: key, series: f.series, rarity: f.rarity, photo: null, catchCount: 0, art: "🎴" });
+  }
 });
 
 describe("seeding + users", () => {
-  it("seeds the catalogue and global weights idempotently", async () => {
-    const count = await store.countCharacters();
-    expect(count).toBeGreaterThan(30);
-    await ensureSeeded(store);
-    expect(await store.countCharacters()).toBe(count);
-    const weights = await store.getWeights(0);
-    expect(weights.common).toBe(46);
-    expect(weights.mythic).toBe(4);
+  it("starts with only the characters the owner adds", async () => {
+    expect(await store.countCharacters()).toBe(FIXTURES.length);
   });
 
   it("new users start with the starter balance", async () => {

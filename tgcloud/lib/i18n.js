@@ -28,6 +28,17 @@ const packs = {
         back: "Atrás", profile: "Perfil",
     },
 };
+/** Languages a user can pick with the /start Language button. */
+export const LANGUAGES = [
+    { code: 'en', name: 'English' },
+    { code: 'hi', name: 'हिन्दी' },
+    { code: 'ml', name: 'മലയാളം' },
+    { code: 'es', name: 'Español' },
+];
+export function languageName(code) {
+    const lang = langOf(code);
+    return LANGUAGES.find((l) => l.code === lang)?.name ?? 'English';
+}
 export function langOf(languageCode) {
     const lang = (languageCode ?? "en").slice(0, 2).toLowerCase();
     return packs[lang] ? lang : "en";

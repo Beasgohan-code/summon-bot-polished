@@ -1,4 +1,4 @@
-// Telegram Premium (custom) emoji registry — Fiona / Nyxa parity.
+// Telegram Premium (custom) emoji registry — Fiona / Summon Bot parity.
 //
 // The reference bot ships a fixed registry of 175 semantic icons
 // (key -> [custom emoji id, standard-emoji fallback]). Buttons carry the id

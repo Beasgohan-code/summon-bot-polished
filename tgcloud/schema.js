@@ -233,7 +233,7 @@ export const wordseekGames = table('wordseek_games', {
   lastActivity: integer('last_activity').notNull().default(0),
 }, (t) => ({
   idxStatus: index('idx_wordseek_status').on(t.status, t.lastActivity),
-}));
+})).deprecated('WordSeek removed');
 
 export const wordseekScores = table('wordseek_scores', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -246,13 +246,13 @@ export const wordseekScores = table('wordseek_scores', {
 }, (t) => ({
   idxChat: index('idx_wordseek_scores_chat').on(t.chatId, t.ts),
   idxUser: index('idx_wordseek_scores_user').on(t.chatId, t.userId),
-}));
+})).deprecated('WordSeek removed');
 
 export const wordseekHistory = table('wordseek_history', {
   chatId: integer('chat_id').primaryKey(),
   words: text('words').notNull().default('[]'),
   updatedAt: integer('updated_at').notNull().default(0),
-});
+}).deprecated('WordSeek removed');
 
 export const wordseekSuggestions = table('wordseek_suggestions', {
   word: text('word').primaryKey(),
@@ -264,7 +264,7 @@ export const wordseekSuggestions = table('wordseek_suggestions', {
   reviewedAt: integer('reviewed_at').notNull().default(0),
 }, (t) => ({
   idxStatus: index('idx_wordseek_sugg_status').on(t.status, t.createdAt),
-}));
+})).deprecated('WordSeek removed');
 
 export const funRequests = table('fun_requests', {
   token: text('token').primaryKey(),
@@ -281,10 +281,10 @@ export const funRequests = table('fun_requests', {
   expiresAt: integer('expires_at').notNull(),
 }, (t) => ({
   idxExpires: index('idx_fun_requests_expires').on(t.expiresAt),
-}));
+})).deprecated('fun features removed');
 
 export const aiMemory = table('ai_memory', {
   userId: integer('user_id').primaryKey(),
   messages: text('messages').notNull().default('[]'),
   updatedAt: integer('updated_at').notNull().default(0),
-});
+}).deprecated('AI assistant removed');

@@ -109,7 +109,7 @@ describe("rich panel builders", () => {
     expect(md).toContain("Premium membership");
     expect(md).toContain("Gold");
     // Fiona's membership line, the expiry and the 10-block term bar.
-    expect(md).toContain("Summon Premium** — active");
+    expect(md).toContain("Summon Bot Premium** — active");
     expect(md).toMatch(/🟩*⬛* \d+%/);
     // Her perk lines and the tier ladder with claims, odds, coins and stars.
     expect(md).toContain("**💎 Your perks**");
@@ -129,9 +129,9 @@ describe("rich panel builders", () => {
     expect(md).toContain("Diamond");
   });
 
-  it("walletRich flags a ready daily", () => {
-    expect(walletRich(user, NOW)).toContain("ready now!");
-    expect(walletRich({ ...user, lastDaily: NOW - 3600 }, NOW)).toContain("in 23h");
+  it("walletRich is Fiona's Collector wallet card", () => {
+    expect(walletRich(user, NOW, 3)).toContain("#### 👛 Collector wallet");
+    expect(walletRich(user, NOW, 3)).not.toContain("ready now!");
   });
 
   it("topRich and rarityRich build tables", () => {
@@ -179,7 +179,7 @@ describe("rich panel builders", () => {
   });
 });
 
-describe("Nyxa typographic kit", () => {
+describe("Summon Bot typographic kit", () => {
   it("sansBold maps ASCII to mathematical sans-serif bold", async () => {
     const { sansBold } = await import("../tgcloud/lib/rich.js");
     expect(sansBold("Aa1")).toBe("\u{1D5D4}\u{1D5EE}\u{1D7ED}");
@@ -202,26 +202,11 @@ describe("Nyxa typographic kit", () => {
   it("rich panels open with the canonical heading", () => {
     expect(homeRich(user, true)).toContain("#### ✨🌸 Summon Bot");
     expect(profileRich(user, 63, 18, NOW)).toContain("✨");
-    expect(walletRich(user, NOW)).toContain("#### 💰 Wallet");
+    expect(walletRich(user, NOW, 3)).toContain("#### 👛 Collector wallet");
   });
 });
 
 describe("rich panels part 2", () => {
-  it("collectionRich renders stats, series progress and cards", async () => {
-    const { collectionRich } = await import("../tgcloud/lib/ui_rich.js");
-    const md = collectionRich({
-      ownerName: "Ada", totalCopies: 9, page: 0, pages: 2, filter: "all",
-      seriesProgress: [{ series: "Night Stacks", owned: 2, total: 5 }],
-      entries: [{ firstCardId: 7, art: "🌙", name: "Moon Librarian", series: "Night Stacks", rarityEmoji: "💮", rarityLabel: "Special", copies: 2 }],
-    });
-    expect(md).toContain("Ada's Collection");
-    expect(md).toContain("Night Stacks");
-    expect(md).toContain("Moon Librarian");
-    expect(md).toContain("1 spare");
-    expect(collectionRich({ ownerName: "Ada", totalCopies: 0, entries: [], page: 0, pages: 1, filter: "all" }))
-      .toContain("No cards yet");
-  });
-
   it("marketRich, auctionsRich and gearRich build tables", async () => {
     const { marketRich, auctionsRich, gearRich } = await import("../tgcloud/lib/ui_rich.js");
     expect(marketRich([])).toContain("No listings");
@@ -239,10 +224,10 @@ describe("rich panels part 2", () => {
 
   it("inventoryRich, sipsRich, shopRich and commandsRich render", async () => {
     const { inventoryRich, sipsRich, shopRich, commandsRich } = await import("../tgcloud/lib/ui_rich.js");
-    expect(inventoryRich({ rows: [], premium: false })).toContain("Empty");
+    expect(inventoryRich({ rows: [], premium: false })).toContain("Your backpack is empty");
     expect(inventoryRich({ rows: [{ emoji: "💣", name: "Bomb", uses: 2, hours: 5 }], premium: true })).toContain("×2");
-    expect(sipsRich({ query: "moon", results: 1, slice: [{ art: "🌙", name: "Moon", series: "Night", rarityEmoji: "💮", rarityLabel: "Special", owned: 1 }], page: 0, pages: 1, offset: 0 }))
-      .toContain("Moon");
+    expect(sipsRich({ query: "moon", results: 1, slice: [{ id: 3, name: "Moon", series: "Night", rarityEmoji: "💮" }], page: 0, pages: 1, offset: 0 }))
+      .toContain("ID: 3");
     expect(shopRich({ balance: 5000, premium: false, rarities: [{ emoji: "⚪", label: "Common", price: 15000, basePrice: 15000 }] }))
       .toContain("Common");
     expect(commandsRich([{ title: "Collecting", emoji: "🎴", items: [["collection", "your album"]] }]))
@@ -311,18 +296,20 @@ describe("every surface shares the card contract", () => {
       tour: ui.tourRich(0),
       checkspawn: ui.checkspawnRich({ spawn: { name: "Ada", art: "✨", rarity: "rare" }, left: 60, group: { spawnSeconds: 120 } }),
     };
-    for (const [label, markdown] of Object.entries(panels)) expectCardContract(markdown, label);
+    // Fiona's /sips reply is a headerless block-quoted list, so it is the one surface without a heading.
+    for (const [label, markdown] of Object.entries(panels)) {
+      if (label === "sips") {
+        expect(markdown, "sips: block-quoted list with the total").toMatch(/^> \*\*Total Characters Found:\*\*/m);
+        continue;
+      }
+      expectCardContract(markdown, label);
+    }
   });
 
   it("holds for every Waifu panel", async () => {
-    const { collectionRich, marketRich, auctionsRich, gearRich, inventoryRich, sipsRich, shopRich, commandsRich } =
+    const { marketRich, auctionsRich, gearRich, inventoryRich, sipsRich, shopRich, commandsRich } =
       await import("../tgcloud/lib/ui_rich.js");
     const panels = {
-      collection: collectionRich({
-        ownerName: "Ada", totalCopies: 9, page: 0, pages: 2, filter: "all",
-        seriesProgress: [{ series: "Night Stacks", owned: 2, total: 5 }],
-        entries: [{ firstCardId: 1, name: "Ada", series: "Night Stacks", rarityEmoji: "✨", rarityLabel: "Rare", art: "✨", copies: 2 }],
-      }),
       market: marketRich([{ id: 1, name: "Ada", rarityEmoji: "✨", rarityLabel: "Rare", price: 100, art: "✨" }]),
       auctions: auctionsRich([{ id: 1, name: "Ada", rarityEmoji: "✨", rarityLabel: "Rare", currentBid: 100, left: 60, art: "✨" }]),
       gear: gearRich({ items: [{ emoji: "🧲", name: "Magnet", cost: 100, uses: 5, owned: 1, max: 3, desc: "Better draws" }], premium: false }),
@@ -334,37 +321,14 @@ describe("every surface shares the card contract", () => {
       shop: shopRich({ balance: 100, premium: false, rarities: [{ emoji: "✨", label: "Rare", price: 100, basePrice: 100 }] }),
       commands: commandsRich([{ title: "Play", emoji: "🎮", items: [["help", "Guide"]] }]),
     };
-    for (const [label, markdown] of Object.entries(panels)) expectCardContract(markdown, label);
-  });
-});
-
-describe("the sticker cards", () => {
-  const info = {
-    fileId: "AgADfile", fileUniqueId: "BAADunique", setName: "MyPack", emoji: "😀",
-    kind: "static", width: 512, height: 512, mimeType: "image/webp", fileSize: 2048,
-  };
-
-  it("shows the information card as a card", async () => {
-    const { stickerInfoCard } = await import("../tgcloud/lib/stickers.js");
-    const markdown = htmlToRich(stickerInfoCard(info));
-    expect(markdown).toContain("#### 🎨 Sticker information");
-    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
-    expect(markdown).toContain("**Format** · Static sticker");
-    expect(markdown).toContain("**Dimensions** · `512 × 512`");
-    // Fiona writes the pack as code text — the pack link lives on the button.
-    expect(markdown).toContain("**Pack** · `MyPack`");
-    expect(markdown).not.toMatch(/<blockquote>|<b>|<i>|<code>/);
-  });
-
-  it("shows the ID card with the file IDs, exactly as Fiona writes it", async () => {
-    const { stickerIdCard } = await import("../tgcloud/lib/stickers.js");
-    const markdown = htmlToRich(stickerIdCard(info));
-    expect(markdown).toContain("#### 🆔 Sticker IDs");
-    expect(markdown.match(/^#{1,6} /gm)?.length ?? 0).toBe(1);
-    expect(markdown).toContain("**File ID**");
-    expect(markdown).toContain("`AgADfile`");
-    expect(markdown).toContain("**Unique ID**");
-    expect(markdown).toContain("`BAADunique`");
+    // Fiona's /sips reply is a headerless block-quoted list, so it is the one surface without a heading.
+    for (const [label, markdown] of Object.entries(panels)) {
+      if (label === "sips") {
+        expect(markdown, "sips: block-quoted list with the total").toMatch(/^> \*\*Total Characters Found:\*\*/m);
+        continue;
+      }
+      expectCardContract(markdown, label);
+    }
   });
 });
 
@@ -427,7 +391,7 @@ describe("Fiona's leaderboard card", () => {
 describe("Fiona's premium panels", () => {
   it("lists the tiers the way her picker does", () => {
     const md = premiumRich();
-    expect(md.split("\n")[0]).toBe("#### 👑 Summon Premium");
+    expect(md.split("\n")[0]).toBe("#### 👑 Summon Bot Premium");
     expect(md).toContain("Pick a tier — Telegram opens its ⭐ payment sheet for you. Every tier runs 30 days and extends your active term.");
     expect(md).toContain("Higher tier is kept; you never get demoted.");
     expect(md).toContain("🥈 **Silver** — `60 ⭐` / 30 days");

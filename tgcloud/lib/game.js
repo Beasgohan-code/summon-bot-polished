@@ -359,7 +359,7 @@ export function minBid(currentBid, startPrice) {
     return currentBid + Math.max(100, Math.floor(currentBid * 0.05));
 }
 export function escapeHtml(value) {
-    return value
+    return String(value ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");

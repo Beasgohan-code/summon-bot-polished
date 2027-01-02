@@ -7,8 +7,9 @@ import { calls, resetCalls } from "./stubs/sdk.js";
 import { handleMessage } from "../tgcloud/lib/router.js";
 import {
   auctionSettledRich, claimEmptyRich, claimQuotaRich, exchangeCompleteRich, favoriteConfirmKeyboard,
-  favoriteConfirmRich, favoriteResultRich, incorrectGuessRich, pinnedRich, weeklyClaimedRich,
+  favoriteConfirmRich, favoriteResultRich, pinnedRich, weeklyClaimedRich,
   wishlistAddedRich, wishlistRich, yourBidsRich,
+  incorrectGuessHtml, captureCaption, spawnCaption,
 } from "../tgcloud/lib/ui.js";
 
 const OWNER_ID = 4242;
@@ -82,8 +83,7 @@ describe("ported Fiona cards keep her titles and shapes", () => {
       yourBidsRich([{ id: "a1", name: "Aoi", currentBid: 500, leading: true, left: 60 }]),
       weeklyClaimedRich(3),
       exchangeCompleteRich({ stars: 100, coins: 5000, starsLeft: 20, coinsLeft: 9000 }),
-      pinnedRich("Your pinned characters", [{ art: "🌸", name: "Aoi", rarity: "common", series: "Anime" }], 10),
-      incorrectGuessRich(),
+      pinnedRich("Your pinned characters", [{ id: 7, name: "Aoi", rarity: "common" }], 10),
     ];
     for (const md of samples) expect(one(md)).toBe(1);
     expect(samples[0]).toContain("#### 🏆 Auction won");
@@ -93,7 +93,30 @@ describe("ported Fiona cards keep her titles and shapes", () => {
     expect(samples[4]).toContain("#### 🎁 Weekly reward claimed");
     expect(samples[5]).toContain("#### 💱 Exchange complete");
     expect(samples[6]).toContain("1/10 pinned");
-    expect(samples[7]).toContain("#### ❌ INCORRECT GUESS");
+  });
+});
+
+describe("Fiona catch and grab wording", () => {
+  it("wrong guess uses Fiona's text", () => {
+    const out = incorrectGuessHtml();
+    expect(out).toContain("❌ <b>Incorrect Guess!</b> That wasn't the right name, senpai.");
+    expect(out).toContain("Try again and claim this character!");
+  });
+
+  it("spawn caption names Summon Bot and the grab command", () => {
+    const out = spawnCaption({ name: "Aoi", rarity: "common" }, {}, 60);
+    expect(out).toContain("<b>🌸 Summon Bot</b> ✦ <i>Rare Appearance</i>");
+    expect(out).toContain("Use <b>/grab character name</b> to capture this character!");
+    expect(out).not.toContain("Nyxa");
+  });
+
+  it("captured card carries Fiona's labels and the bounty", () => {
+    const out = captureCaption({ catcherId: 7, catcherName: "Ann", name: "Aoi", anime: "Anime", rarity: "Common", reactionText: "4 seconds", bounty: 1500, balance: 9000 });
+    expect(out).toContain("<b>🌸 Summon Bot</b> ✦ <i>Captured</i>");
+    expect(out).toContain("caught a new character! 🎊");
+    expect(out).toContain("<code>+1,500 coins</code>");
+    expect(out).toContain("<code>9,000 coins</code>");
+    expect(out).not.toContain("Nyxa");
   });
 });
 
@@ -128,7 +151,7 @@ describe("owner and admin confirmation cards", () => {
     const m = await import("../tgcloud/lib/ui.js");
     expect(m.spawnWeightRich("Rare", 0)).toContain("#### 🎯 Spawn weight updated");
     expect(m.spawnWeightRich("Rare", 0)).toContain("disabled");
-    expect(m.spawnWeightRich("Rare", 12)).toContain("enabled at weight 12");
+    expect(m.spawnWeightRich("Rare", 12, 25)).toContain("Rare is set to 25% of the spawn pool.");
     expect(m.claimWeightRich("Rare", 5)).toContain("#### 🎁 Claim weight updated");
     expect(m.claimGroupRich(-100123)).toContain("#### 🔒 Claim group set");
     expect(m.claimGroupRich(0)).toContain("#### 🔓 Claim group cleared");
@@ -142,9 +165,10 @@ describe("premium, staff and reset cards", () => {
     expect(m.premiumGrantedRich({ tierLabel: "Gold", until: "2027-01-01 00:00 UTC", perks: "coins" })).toContain("#### 👑 PREMIUM GRANTED");
     expect(m.staffRosterRich([{ name: "Ada", flags: "moderate" }])).toContain("#### 🛡️ Live staff roster");
     expect(m.sudoNotFoundRich()).toContain("#### ⚠️ Sudo account not found");
-    expect(m.collectionResetPreviewRich({ cards: 2, coins: "5K", claims: 1 })).toContain("#### 🧹 Collection reset");
+    expect(m.collectionResetPreviewRich({ targetName: "Ada", targetId: 7, cards: 2 })).toContain("#### ⚠️ Confirm collection reset");
     expect(m.collectionResetCancelledRich()).toContain("#### ✅ Collection reset cancelled");
-    expect(m.collectionResetDoneRich(7)).toContain("Full data for user `7` deleted.");
+    expect(m.collectionResetDoneRich(7)).toContain("#### 🗑️ Collection cleared");
+    expect(m.collectionResetDoneRich(7)).toContain("Coins, stars and profile are kept.");
     expect(m.collectorNotFoundRich()).toContain("#### ⚠️ Collector not found");
   });
 });
@@ -188,10 +212,12 @@ describe("character update card", () => {
 describe("admin credit and runtime health cards", () => {
   it("keep Fiona's titles and copy", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const credit = m.adminCreditRich({ amount: "25K", unit: "🪙", targetName: "Ada", newBalance: "1.2K" });
+    const credit = m.adminCreditRich({ targetName: "Ada", targetId: 7, added: "💰 +25,000 Coins", coins: 1200, stars: 3 });
     expect(credit).toContain("#### ⚡ Admin credit");
-    expect(credit).toContain("+**25K** 🪙 credited to Ada.");
-    expect(m.adminCreditRich({ amount: 5, unit: "⭐", targetName: "Ada", newBalance: "3⭐", negative: true })).toContain("−**5** ⭐ deducted from Ada.");
+    expect(credit).toContain("👤 **Target:** Ada (`7`)");
+    expect(credit).toContain("✨ **Updated:** 💰 +25,000 Coins");
+    expect(credit).toContain("💰 **Coins:** `1,200`");
+    expect(credit).toContain("⭐ **Stars:** `3`");
     const health = m.runtimeHealthRich([["Uptime", "1h"], ["Users", "9"]]);
     expect(health).toContain("#### 📈 Runtime health");
     expect(health).toContain("Sampled just now.");
@@ -290,28 +316,40 @@ describe("owner inspect and adjust wizard cards", () => {
 });
 
 describe("start command cards", () => {
-  it("private /start uses Fiona's How To Play card with latency and uptime", async () => {
+  it("private /start matches Fiona's caption, with the bot's own name", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const out = m.startPrivateRich({ botName: "Summon Bot", pingMs: 42, uptime: "1h 2m 3s" });
-    expect(out).toContain("#### 🌸 Your Ultimate Waifu Catcher");
-    expect(out).toContain("✦ **How To Play** ✦");
-    expect(out).toContain("`42 ms`");
-    expect(out).toContain("`1h 2m 3s`");
+    const out = m.startPrivateCaption({ botName: "Summon Bot", botUsername: "summonbot", pingMs: 3, uptime: "96h 52m 5s" });
+    expect(out.startsWith("<b>🌸 Summon Bot</b> ✦ <i>Your Ultimate Waifu Catcher</i>")).toBe(true);
+    expect(out).toContain("<b>Konnichiwa!</b> I am <b>Summon Bot</b> ✦");
+    expect(out).toContain("I wander through your chats dropping rare waifus &amp; husbandos");
+    expect(out).toContain("✦ <b>How To Play</b> ✦");
+    expect(out).toContain("• 🎮 <b>Games:</b> Play mini-games via <code>@summonbot games</code>");
+    expect(out).toContain("⚡ <b>Latency:</b> <code>3 ms</code>    ⏳ <b>Uptime:</b> <code>96h 52m 5s</code>");
+    expect(out).not.toContain("Nyxa");
   });
 
-  it("group /start names the group and points at /grab", async () => {
+  it("group /start matches Fiona's caption and names the group", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const out = m.startGroupRich({ groupTitle: "Lounge" });
-    expect(out).toContain("#### 🌸 Blooming in Lounge");
-    expect(out).toContain("/grab character name");
+    const out = m.startGroupCaption({ botName: "Summon Bot", groupTitle: "Lounge" });
+    expect(out.startsWith("<b>🌸 Summon Bot</b> ✦ <i>Blooming in Lounge</i>")).toBe(true);
+    expect(out).toContain("use <b>/grab character name</b> to capture them!");
+    expect(out).toContain("🎴 Use /harem to see your collection");
   });
 
-  it("start keyboard has add-to-group, help and home for private chats", async () => {
+  it("start buttons follow Fiona's order: Add to Group, Support/Updates, Help, Owner", async () => {
     const m = await import("../tgcloud/lib/ui.js");
-    const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "", privateChat: true });
-    expect(kb.inline_keyboard[0][0]).toEqual({ text: "➕ Add to Group", url: "https://t.me/summonbot?startgroup=true" });
-    const last = kb.inline_keyboard[kb.inline_keyboard.length - 1].map((b) => b.callback_data);
-    expect(last).toEqual(["nav:help", "nav:home"]);
+    const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "https://t.me/s", updatesUrl: "https://t.me/u", ownerId: 6265999542 });
+    const rows = kb.inline_keyboard.map((r) => r.map((b) => b.text));
+    expect(rows).toEqual([["Add to Group"], ["Support", "Updates"], ["Help", "Language (English)"], ["Owner"]]);
+    expect(kb.inline_keyboard[0][0].url).toBe("https://t.me/summonbot?startgroup=true");
+    expect(kb.inline_keyboard[2][0].callback_data).toBe("nav:help");
+    expect(kb.inline_keyboard[3][0].url).toBe("tg://user?id=6265999542");
+  });
+
+  it("buttons without a configured link are left out", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const kb = m.startKeyboard({ botUsername: "summonbot", supportUrl: "", updatesUrl: "", ownerId: 0 });
+    expect(kb.inline_keyboard.map((r) => r.map((b) => b.text))).toEqual([["Add to Group"], ["Help", "Language (English)"]]);
   });
 });
 
@@ -400,5 +438,65 @@ describe("schema indexes", () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+});
+
+describe("help, wallet and gift cards match Fiona's wording", () => {
+  it("help home: Command Sanctuary caption", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.helpCaption("Summon Bot");
+    expect(out.startsWith("<b>🌸 Summon Bot</b> ✦ <i>Command Sanctuary</i>")).toBe(true);
+    expect(out).toContain("✨ <b>Welcome to the Command Sanctuary!</b>");
+    expect(out).toContain("Choose any category below to view detailed command usage.");
+  });
+
+  it("wallet: Collector wallet card in Fiona's layout", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.walletRich({ firstName: "Ann", balance: 12500 }, 0, 7);
+    expect(out).toContain("#### 👛 Collector wallet");
+    expect(out).toContain("👤 **Ann**");
+    expect(out).toContain("💰 Coins: `12,500`");
+    expect(out).toContain("⭐ Stars: `7`");
+    expect(out).toContain("/exchange (min 100)");
+  });
+
+  it("daily and weekly gift messages use Fiona's two lines", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.dailyGiftCaption({ name: "Ann", amount: 500, total: 9000 })).toBe(
+      "🎁 Ann, you received your daily gift!\n💰 +500 coins (Total: 9,000 coins)",
+    );
+    expect(m.weeklyGiftCaption({ name: "Ann", amount: 2000, total: 11000 })).toBe(
+      "🎉 Ann, you received your weekly gift!\n💰 +2,000 coins (Total: 11,000 coins)",
+    );
+  });
+});
+
+describe("help menu matches Fiona's", () => {
+  it("menu lists Fiona's 10 help modules, three per row, then Back", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const kb = m.helpMenuKeyboard();
+    const rows = kb.inline_keyboard;
+    expect(rows.length).toBe(5);
+    expect(rows.slice(0, 3).every((r) => r.length === 3)).toBe(true);
+    expect(rows[3].length).toBe(1);
+    const labels = rows.slice(0, 4).flat().map((b) => b.text);
+    expect(labels).toContain("Catch");
+    expect(labels).toContain("Collection");
+    expect(rows[4][0].callback_data).toBe("nav:home");
+    const modButtons = rows.slice(0, 4).flat();
+    expect(modButtons.length).toBe(10);
+    expect(modButtons.some((b) => b.callback_data === "waifuhelp:harem")).toBe(true);
+  });
+
+  it("module page shows Fiona's header and text, with backticks turned into code", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    const out = m.helpModuleCaption("guess");
+    expect(out.startsWith("<b>🎮 Catch</b>\n")).toBe(true);
+    expect(out).toContain("<code>/guess &lt;name&gt;</code>");
+  });
+
+  it("the AI module is not in the help menu", async () => {
+    const m = await import("../tgcloud/lib/ui.js");
+    expect(m.helpModuleCaption("chatbot")).toBeNull();
   });
 });

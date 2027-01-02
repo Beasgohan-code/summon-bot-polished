@@ -1,9 +1,12 @@
 // Inline-button navigation: one message edited in place (nav:*, coll:*,
 // shop:*, mkt:*, auc:*, spawn:*, prem:*, quest:*, card:*, trade:*, own:*).
 import { api, InputFile } from 'sdk';
-import { store, prepare, freshUser, showPanel, toast, sendRich, badgeLine, badgeRich, now, isOwner, editPanel } from './core.js';
-import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
-import { GRANT_DURATIONS, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { store, prepare, freshUser, showPanel, toast, sendRich, sendTextSafe, badgeLine, badgeRich, now, isOwner, editPanel, getUserLang, setUserLang } from './core.js';
+import { EXCHANGE_MIN_STARS, EXCHANGE_RATE, REFERRAL_COINS, REFERRAL_STARS, HINT_PRICE, MAGNET_BONUS, MARKET_ITEMS, PREMIUM_TIER_BY_KEY, PREMIUM_TIERS, formatCoins, normalizeName, premiumActive } from './game.js';
+import { GRANT_DURATIONS, giftCard, referralCount, unpinCharacter, addStars, bioBonusClaimed, buyHint, buyItem, buyShop, cancelAuction, claimDaily, claimQuest, consumeItem, exchangeStars, getStars, grantItem, ownedUses, respondTrade, rollQuestDay, sellAllDuplicates, sellCard, setFavorite, setsProgress, syncAchievements } from './services.js';
+import { referralKeyboard, referralRich, giftCancelledRich, uploadStepRich, uploadCancelKeyboard, languagePickerRich, languagePickerKeyboard, languageSetRich } from './ui.js';
+import { LANGUAGES } from './i18n.js';
+import { hostsForKind, hostKeys, uploadToHost } from './hosts.js';
 import {
   HELP_TOPICS, achievementsRich, backKeyboard, checkspawnRich, esc, helpKeyboard,
   helpRich, homeKeyboard, homeRich, premiumKeyboard, premiumRich, profileRich, questKeyboard,
@@ -11,19 +14,17 @@ import {
   tourKeyboard, tourRich, walletKeyboard, walletRich,
 } from './ui.js';
 import { shopRich } from './ui_rich.js';
-import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
+import { helpCaption, helpMenuKeyboard, helpModuleCaption, helpModuleKeyboard } from './ui.js';
+import { staffChangeCancelledRich, staffChangeDoneRich, collectionResetDoneRich, collectionResetCancelledRich, walletCardKeyboard, bioAlreadyRich, bioPromptRich, favoriteResultRich, settingPromptRich, settingsKeyboard, settingsRich, duplicateSaleRich, tradeCancelledRich } from './ui.js';
 import { SETTING_BY_KEY, readSettings } from './settings.js';
-import { bulletList, cardHeading, note } from './rich.js';
+import { bulletList, cardHeading, mdEscape, note, quote } from './rich.js';
 import { getSupportUrl, getWebappUrl } from './config.js';
-import { renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
+import { renderPinnedPanel, renderAuctionsPanel, renderCollectionPanel, renderGearPanel, renderInventoryPanel, renderLeaderboardPanel, renderMarketPanel, renderOwnerPanel, renderSetsPanel, renderSipsPanel, deleteRarityCharacters, performXfer, performSpin, doBuyListing, doPlaceBid } from './panels.js';
 import { getBotUsername, hasPerm, audit } from './core.js';
 import { characterDeletedRich, deletionCancelledRich, premiumRevokedRich, characterUpdatedRich, updateCancelledRich, updatePromptRich, bulkUpdateDoneRich, bulkUpdateCancelledRich } from './ui.js';
 import { FIELD_TITLES, applyFieldUpdate, parseRarityInput } from './charUpdate.js';
 import { adjustPromptRich, adjustDoneRich, adjustCancelledRich, deletingRich, applyingUpdateRich, applyingBulkRich, grantStepRich, grantCancelledRich, uploadCancelledRich, uploadDoneRich, uploadFailedRich, sudoPowersKeyboard, sudoClosedRich, staffChangeFailedRich, editCollectorPowersRich } from './ui.js';
-import {
-  handleAiControlCallback, handleFontCallback, handleFunCallback, handleWaifuCallback,
-  handleWordseekCallback, handleWordseekReviewCallback,
-} from './waifuCommands.js';
+import { handleWaifuCallback } from './waifuCommands.js';
 
 export async function handleCallback(callback, ctx) {
   const chat = callback.message?.chat;
@@ -36,26 +37,7 @@ export async function handleCallback(callback, ctx) {
   const t = now();
 
   try {
-    // Fiona / Waifu plugin buttons: font previews, social invitations,
-    // WordSeek boards and suggestion review, plugin + prefix switches.
-    if (data.startsWith('font:')) {
-      if (!user) return;
-      if (await handleFontCallback(callback, chatId, user, data)) return;
-    }
-    if (data.startsWith('fun:')) {
-      if (!user) return;
-      if (await handleFunCallback(callback, chatId, user, data)) return;
-    }
-    if (data.startsWith('wordseek:')) {
-      if (!user) return;
-      if (await handleWordseekCallback(callback, chatId, user, data)) return;
-      if (await handleWordseekReviewCallback(callback, chatId, user, data)) return;
-    }
-    if (data.startsWith('aictrl:')) {
-      if (!user || !chatId) return;
-      if (await handleAiControlCallback(callback, chatId, user, data)) return;
-    }
-    if (data.startsWith('plugins:') || data.startsWith('prefix:') || data.startsWith('post:')) {
+    if (data.startsWith('prefix:')) {
       if (!user) return;
       if (await handleWaifuCallback(callback, chatId, user, data)) return;
     }
@@ -75,7 +57,7 @@ export async function handleCallback(callback, ctx) {
         }
         case 'wallet': {
           const fresh = (await freshUser(user)) ?? user;
-          await showPanel(callback, chatId, walletRich(fresh, t), walletKeyboard());
+          await showPanel(callback, chatId, walletRich(fresh, t, await getStars(store, user.id)), walletCardKeyboard());
           break;
         }
         case 'daily': {
@@ -102,7 +84,7 @@ export async function handleCallback(callback, ctx) {
               cardHeading('Daily claimed', '📅'),
               `> **+${formatCoins(result.payout)}🪙** · streak ${result.streak}${extra}`,
               '',
-              walletRich(fresh, t),
+              walletRich(fresh, t, await getStars(store, user.id)),
               ...(await badgeRich(user)),
             ].join('\n'), walletKeyboard());
           } else {
@@ -163,7 +145,7 @@ export async function handleCallback(callback, ctx) {
           await showPanel(callback, chatId, premiumRich(), premiumKeyboard());
           break;
         case 'help':
-          await showPanel(callback, chatId, helpRich('home'), helpKeyboard('home', from?.language_code));
+          await showPanel(callback, chatId, helpCaption('Summon Bot'), helpMenuKeyboard());
           break;
         case 'profile': {
           const cards = await store.cardsByUser(user.id);
@@ -377,7 +359,7 @@ export async function handleCallback(callback, ctx) {
       try {
         await api.sendInvoice({
           chat_id: chatId,
-          title: `${tier.emoji} Summon Premium — ${tier.label}`,
+          title: `${tier.emoji} Summon Bot Premium — ${tier.label}`,
           description: `${tier.perks}. Valid ${tier.days} days.`,
           payload: `premium:${tier.key}:${user.id}`,
           currency: 'XTR',
@@ -396,7 +378,7 @@ export async function handleCallback(callback, ctx) {
       const result = await claimQuest(store, user, key, t);
       if (result.status === 'ok') {
         const fresh = (await freshUser(user)) ?? user;
-        await showPanel(callback, chatId, `#### 🎯 Quest claimed\n> **+${formatCoins(result.reward)}🪙**\n\n${walletRich(fresh, t)}`, walletKeyboard());
+        await showPanel(callback, chatId, `#### 🎯 Quest claimed\n> **+${formatCoins(result.reward)}🪙**\n\n${walletRich(fresh, t, await getStars(store, user.id))}`, walletKeyboard());
       } else if (result.status === 'unfinished') {
         await toast(callback, `Not finished yet (${result.progress}/${result.goal}).`, true);
       } else {
@@ -406,8 +388,14 @@ export async function handleCallback(callback, ctx) {
     }
     if (data.startsWith('help:')) {
       const topic = data.slice('help:'.length);
-      if (topic === 'home') await showPanel(callback, chatId, helpRich('home'), helpKeyboard('home', from?.language_code));
+      if (topic === 'home') await showPanel(callback, chatId, helpCaption('Summon Bot'), helpMenuKeyboard());
       else if (HELP_TOPICS[topic]) await showPanel(callback, chatId, helpRich(topic), helpKeyboard(topic, from?.language_code));
+      await toast(callback, 'Help');
+      return;
+    }
+    if (data.startsWith('waifuhelp:')) {
+      const body = helpModuleCaption(data.slice('waifuhelp:'.length));
+      if (body) await showPanel(callback, chatId, body, helpModuleKeyboard());
       await toast(callback, 'Help');
       return;
     }
@@ -536,16 +524,16 @@ export async function handleCallback(callback, ctx) {
       else if (result.status === 'poor') await toast(callback, `Not enough stars (min ${EXCHANGE_MIN_STARS}⭐). Earn via /referrals and /bio.`, true);
       else await toast(callback, 'Exchange failed.', true);
       const fresh = (await freshUser(user)) ?? user;
-      await showPanel(callback, chatId, walletRich(fresh, t), walletKeyboard());
+      await showPanel(callback, chatId, walletRich(fresh, t, await getStars(store, user.id)), walletCardKeyboard());
       return;
     }
     if (data === 'wallet:bio') {
       if (!user) return;
       const done = await bioBonusClaimed(store, user.id);
-      await showPanel(callback, chatId, `#### 💫 Bio bonus\n> ${done
-        ? 'Already claimed — thanks for repping Summon Bot!'
-        : 'Put this bot\'s @username in your Telegram bio, then run /bio to claim +8⭐ and +20,000🪙.'}`,
-        backKeyboard('nav:wallet'));
+      const handle = (await getBotUsername()) ?? 'this bot';
+      // Fiona's bio cards: the claimed-already card (✅) and the prompt (💫).
+      const card = done ? bioAlreadyRich(handle) : bioPromptRich(handle);
+      await showPanel(callback, chatId, card, backKeyboard('nav:wallet'));
       return;
     }
     if (data.startsWith('adj:k:')) {
@@ -590,6 +578,37 @@ export async function handleCallback(callback, ctx) {
       await showPanel(callback, chatId, adjustCancelledRich(), undefined);
       return;
     }
+    if (data === 'lang:open') {
+      if (!user) return;
+      const current = await getUserLang(user.id);
+      await showPanel(callback, chatId, languagePickerRich(current ?? 'en', LANGUAGES), languagePickerKeyboard(current ?? 'en', LANGUAGES));
+      return;
+    }
+    if (data.startsWith('lang:set:')) {
+      if (!user) return;
+      const code = data.slice('lang:set:'.length);
+      const picked = LANGUAGES.find((l) => l.code === code);
+      if (!picked) { await toast(callback, 'Unknown language.', true); return; }
+      await setUserLang(user.id, picked.code);
+      await showPanel(callback, chatId, languageSetRich(picked.name), undefined);
+      return;
+    }
+    if (data.startsWith('up:host:')) {
+      if (!user) return;
+      if (!(await hasPerm(user.id, 'chars', chatId))) { await toast(callback, '⛔ No permission.', true); return; }
+      const state = await store.getState(user.id, chatId);
+      if (state?.action !== 'up:host' || state.expiresAt <= now()) { await toast(callback, 'This upload expired. Run /gupload again.', true); return; }
+      const host = data.slice('up:host:'.length);
+      const draft = JSON.parse(state.data);
+      const offers = hostsForKind(draft.mediaKind, await hostKeys(store));
+      if (!offers.includes(host)) { await toast(callback, 'That host is not available for this file.', true); return; }
+      draft.host = host;
+      const action = draft.name ? 'up:series' : 'up:name';
+      await store.setState({ userId: user.id, chatId, action, data: JSON.stringify(draft), expiresAt: now() + 300 });
+      const prompt = draft.name ? 'Send the series, or `-` to leave it blank.' : 'Send the character name.';
+      await showPanel(callback, chatId, uploadStepRich(draft.name ? 2 : 1, prompt), uploadCancelKeyboard());
+      return;
+    }
     if (data === 'up:x') {
       if (!user) return;
       await store.deleteState(user.id, chatId).catch(() => undefined);
@@ -604,8 +623,18 @@ export async function handleCallback(callback, ctx) {
       const draft = JSON.parse(state.data);
       await store.deleteState(user.id, chatId).catch(() => undefined);
       if (await store.getCharacterByKey(normalizeName(draft.name))) { await showPanel(callback, chatId, uploadFailedRich('A character with that name already exists.'), undefined); return; }
+      let photo = draft.photo;
+      if (draft.host && draft.host !== 'telegram') {
+        try {
+          const hosted = await uploadToHost(draft.host, { fileId: draft.source, kind: draft.mediaKind ?? 'photo', store });
+          photo = hosted.url;
+        } catch (err) {
+          await showPanel(callback, chatId, uploadFailedRich(`Could not host the file: ${String(err?.message ?? err).slice(0, 200)}`), undefined);
+          return;
+        }
+      }
       try {
-        const character = await store.addCharacter({ name: draft.name, nameKey: normalizeName(draft.name), series: draft.series ?? '', rarity: draft.rarity, photo: draft.photo, catchCount: 0, art: '✨' });
+        const character = await store.addCharacter({ name: draft.name, nameKey: normalizeName(draft.name), series: draft.series ?? '', rarity: draft.rarity, photo, catchCount: 0, art: '✨' });
         await audit('Character added', `${character.name} · ${character.rarity} · by ${user.id}`);
         await showPanel(callback, chatId, uploadDoneRich({ id: character.id, name: character.name, series: character.series, rarity: rarityLabel(character.rarity) }), undefined);
       } catch {
@@ -697,7 +726,8 @@ export async function handleCallback(callback, ctx) {
       const [, , idRaw, field] = data.split(':');
       const character = Number.isInteger(Number(idRaw)) ? await store.getCharacter(Number(idRaw)) : null;
       if (!character || !['name', 'series', 'rarity'].includes(field)) { await toast(callback, 'Character not found.', true); return; }
-      await store.setState({ userId: user.id, chatId, action: `upd:field:${character.id}:${field}`, data: '', expiresAt: now() + 120 });
+      // Keep the prompt's message id so the reply can edit it into "Got it".
+      await store.setState({ userId: user.id, chatId, action: `upd:field:${character.id}:${field}`, data: String(callback.message?.message_id ?? ''), expiresAt: now() + 120 });
       await showPanel(callback, chatId, updatePromptRich(field), { inline_keyboard: [[{ text: '✖ Cancel', callback_data: 'upd:x' }]] });
       return;
     }
@@ -784,15 +814,63 @@ export async function handleCallback(callback, ctx) {
       await toast(callback, 'Premium revoked.');
       return;
     }
+    if (data === 'refer:refresh') {
+      if (!user) return;
+      const count = await referralCount(store, user.id);
+      const botUsername = await getBotUsername();
+      await showPanel(callback, chatId, referralRich({ count, botUsername, userId: user.id, starsPer: REFERRAL_STARS, coinsPer: REFERRAL_COINS }), referralKeyboard(botUsername, user.id));
+      await toast(callback, 'Refreshed');
+      return;
+    }
+    if (data === 'gift:ok') {
+      if (!user) return;
+      const state = await store.getState(user.id, chatId);
+      const m = state?.action.match(/^giftok:(\d+):(\d+)$/);
+      if (!m || state.expiresAt <= now()) { await toast(callback, 'This gift expired. Run /gift again.', true); return; }
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      const cardId = Number(m[1]);
+      const targetId = Number(m[2]);
+      const result = await giftCard(store, user, targetId, cardId);
+      if (result.status !== 'ok') { await toast(callback, `Can't gift (${result.status}).`, true); return; }
+      const target = await store.getUser(targetId);
+      await showPanel(callback, chatId, [cardHeading('Gift sent', '🎁'), quote(`Gifted card \`#${cardId}\` to ${mdEscape(target?.firstName || String(targetId))}.`)].join('\n'), undefined);
+      await sendTextSafe(targetId, `🎁 ${user.firstName || 'Someone'} gifted you a card! Check /collection.`).catch(() => undefined);
+      return;
+    }
+    if (data === 'gift:x') {
+      if (!user) return;
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, giftCancelledRich(), undefined);
+      return;
+    }
+    if (data.startsWith('pinnedchars:remove:')) {
+      if (!user) return;
+      const [, , uidRaw, cidRaw] = data.split(':');
+      const uid = Number(uidRaw);
+      const cid = Number(cidRaw);
+      if (uid !== user.id) { await toast(callback, "It's not your pinned list!", true); return; }
+      await unpinCharacter(store, uid, cid);
+      await toast(callback, `Character #${cid} unpinned.`);
+      const panel = await renderPinnedPanel(user, true);
+      await showPanel(callback, chatId, panel.text, panel.keyboard);
+      return;
+    }
+    if (data.startsWith('removeall:x:')) {
+      if (!user) return;
+      if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
+      await store.deleteState(user.id, chatId).catch(() => undefined);
+      await showPanel(callback, chatId, collectionResetCancelledRich(), undefined);
+      return;
+    }
     if (data.startsWith('removeall:confirm:')) {
       if (!user) return;
       if (!(await isOwner(store, user.id))) { await toast(callback, '⛔ Owner only.', true); return; }
       const targetId = Number(data.slice('removeall:confirm:'.length));
       if (!Number.isInteger(targetId)) { await toast(callback, 'Invalid user id.', true); return; }
-      await store.deleteUserFull(targetId);
+      await store.clearCollection(targetId);
       await store.deleteState(user.id, chatId).catch(() => undefined);
       await showPanel(callback, chatId, collectionResetDoneRich(targetId), undefined);
-      await toast(callback, `Deleted all data for user ${targetId}.`);
+      await toast(callback, `Cleared the collection for user ${targetId}.`);
       return;
     }
     if (data.startsWith('sips:p:')) {

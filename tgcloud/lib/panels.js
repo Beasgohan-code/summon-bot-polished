@@ -1,18 +1,18 @@
 // Panel renderers shared by message commands and callback navigation.
 import {
-  ACHIEVEMENTS, MARKET_ITEMS, RARITY_BY_KEY, formatCoins, formatDuration, minBid, premiumActive,
+  ACHIEVEMENTS, MARKET_ITEMS, PIN_CAP, RARITY_BY_KEY, formatCoins, minBid, premiumActive,
 } from './game.js';
 import {
-  buyListing, collectionView, getInventory, markSpin, placeBid, searchCharacters, syncAchievements,
+  buyListing, collectionView, getInventory, markSpin, pinnedOf, placeBid, searchCharacters, syncAchievements,
 } from './services.js';
-import { store, now, showPanel, say, toast, badgeLine } from './core.js';
+import { store, now, showPanel, say, toast, badgeLine, sendCharacterPhoto } from './core.js';
 import {
-  btn, collectionKeyboard, esc, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard,
+  btn, collectionKeyboard, esc, giftPreviewCaption, giftPreviewKeyboard, leaderboardKeyboard, leaderboardRich, mention, ownerKeyboard, pinnedEmptyRich, pinnedKeyboard, pinnedRich,
   setsKeyboard, setsRich, standingLine,
 } from './ui.js';
-import { cardHeading, section, statTable } from './rich.js';
+import { cardHeading, mdEscape, quote, section, statTable } from './rich.js';
 import {
-  auctionsRich, collectionRich, gearRich, inventoryRich, marketRich, sipsRich,
+  auctionsRich, gearRich, inventoryRich, marketRich, sipsRich,
 } from './ui_rich.js';
 
 const PAGE_SIZE = 10;
@@ -192,6 +192,16 @@ export async function renderCollectionPanel(target, page, filter) {
         ? e.character.rarity === filter
         : e.character.series.toLowerCase().includes(filter.toLowerCase())
           || e.character.name.toLowerCase().includes(filter.toLowerCase()));
+  if (filter !== 'all' && !entries.length) {
+    // Fiona's "Collection filter" card: nothing matches, so offer to clear the filter.
+    const label = RARITY_BY_KEY[filter]?.label ?? filter;
+    const what = isRarityFilter ? `rarity: <b>${esc(label)}</b>` : `<b>${esc(label)}</b>`;
+    return {
+      text: `<blockquote><b>🔎 Collection filter</b>\nNo characters found with ${what}. Clear this filter to browse your full collection.</blockquote>`,
+      keyboard: { inline_keyboard: [[btn('Remove filter', 'coll:p:0:all', { style: 'danger', icon: 'CLOSE' })]] },
+      totalCopies,
+    };
+  }
   const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
   const safePage = Math.min(Math.max(0, page), pages - 1);
   const slice = entries.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
@@ -199,31 +209,36 @@ export async function renderCollectionPanel(target, page, filter) {
   for (const c of catalogue) catalogueBySeries.set(c.series, (catalogueBySeries.get(c.series) ?? 0) + 1);
   const ownedBySeries = new Map();
   for (const e of entriesAll) ownedBySeries.set(e.character.series, (ownedBySeries.get(e.character.series) ?? 0) + 1);
-  const seriesProgress = [...ownedBySeries.entries()]
-    .map(([series, owned]) => ({ series, owned, total: catalogueBySeries.get(series) ?? owned }))
-    .sort((a, b) => b.owned - a.owned)
-    .slice(0, 6);
-  const text = collectionRich({
-    ownerName: target.firstName || 'Collector',
-    totalCopies,
-    entries: slice.map((e) => {
+  // Fiona's harem_display: "🎒 Name's Collection | filter (Total: n)", then series
+  // groups with owned/total, one line per character (ID, rarity, copies), then the page.
+  const filteredCopies = entries.reduce((sum, e) => sum + e.copies, 0);
+  const titleMode = filter === 'all' ? '' : ` | ${esc(RARITY_BY_KEY[filter]?.label ?? filter)}`;
+  const lines = [
+    `🎒 <b>${esc(target.firstName || 'Collector')}'s Collection</b>${titleMode} (Total: ${filteredCopies.toLocaleString('en-US')})`,
+  ];
+  if (!entriesAll.length) {
+    // Fiona's empty-harem reply.
+    lines.push('', 'You have not guessed any characters yet. Use /start and try again.');
+  } else if (!slice.length) {
+    lines.push('', 'No cards on this page.');
+  }
+  const groups = new Map();
+  for (const e of slice) {
+    if (!groups.has(e.character.series)) groups.set(e.character.series, []);
+    groups.get(e.character.series).push(e);
+  }
+  for (const [series, rows] of groups) {
+    const owned = ownedBySeries.get(series) ?? rows.length;
+    const total = catalogueBySeries.get(series) ?? owned;
+    lines.push('', ` <b>${esc(series)}</b>  ${owned}/${total}`);
+    for (const e of rows) {
       const rarity = RARITY_BY_KEY[e.character.rarity];
-      return {
-        firstCardId: e.firstCardId,
-        art: e.character.art,
-        name: e.character.name,
-        series: e.character.series,
-        rarityEmoji: rarity?.emoji ?? '',
-        rarityLabel: rarity?.label ?? e.character.rarity,
-        copies: e.copies,
-      };
-    }),
-    page: safePage,
-    pages,
-    filter,
-    seriesProgress,
-  });
-  return { text, keyboard: collectionKeyboard(safePage, pages, filter), totalCopies };
+      lines.push(`◈ <code>${e.character.id}</code> ⌠${rarity?.emoji ?? '❔'}⌡ ${esc(e.character.name)} ×${e.copies}`);
+    }
+  }
+  lines.push('', `<b>Page: ${safePage + 1}/${pages}</b>`);
+  const text = lines.join('\n');
+  return { text, keyboard: collectionKeyboard(safePage, pages, filter, target.id), totalCopies };
 }
 export async function renderMarketPanel() {
   const listings = await store.listListings(8);
@@ -425,67 +440,62 @@ export async function renderInventoryPanel(user) {
     const g = grouped.get(item.key);
     if (!g) continue;
     rows.push({
-      emoji: item.name.split(' ')[0],
-      name: item.name.split(' ').slice(1).join(' ') || item.name,
+      label: item.name,
+      desc: item.desc,
       uses: g.uses,
       hours: Math.max(0, Math.floor((g.expires - t) / 3600)),
     });
   }
-  const kb = { inline_keyboard: [[
-    { text: '🛍️ Market', callback_data: 'mkt:back' },
-    { text: '💰 Wallet', callback_data: 'nav:wallet' },
-  ]] };
-  return { text: inventoryRich({ rows, premium }), keyboard: kb };
+  const entries = await collectionView(store, user.id);
+  const unique = entries.length;
+  const copies = entries.reduce((sum, e) => sum + e.copies, 0);
+  const kb = { inline_keyboard: [[btn('🛒 Back to Market', 'mkt:back', { style: 'primary', icon: 'CART' })]] };
+  return { text: inventoryRich({ rows, premium, unique, copies }), keyboard: kb };
 }
 export async function performSpin(user) {
   const result = await markSpin(store, user, now());
   if (result.status === 'wait') {
+    // Fiona's "Daily spin used" card: the time left until the next spin.
+    const hours = Math.floor(result.waitSeconds / 3600);
+    const minutes = Math.floor((result.waitSeconds % 3600) / 60);
     return {
       wait: true,
       waitSeconds: result.waitSeconds,
-      text: `#### 🎲 Daily spin\n> Ready in **${formatDuration(result.waitSeconds)}**.`,
+      text: [cardHeading('Daily spin used', '⏳'),
+        quote(`🕓 Your next spin is ready in **${hours}h ${minutes}m**.`)].join('\n'),
     };
   }
   const fresh = (await store.getUser(user.id)) ?? user;
+  // Fiona's spin card: greeting, every wheel segment with the hit marked, payout, footer.
   const wheel = [50, 100, 250, 500, 1000, 2500]
     .map((v) => (v === result.baseReward ? `👉 **${formatCoins(v)}** 👈` : formatCoins(v)))
     .join(' · ');
+  const boost = result.reward !== result.baseReward ? ' *(👑 premium boost applied)*' : '';
   return {
     wait: false,
     text: [
-      cardHeading("Today's spin", '🎲'),
-      `> ${wheel}`,
-      `> Won **+${formatCoins(result.reward)}🪙**${result.reward !== result.baseReward ? ' 👑 premium boost' : ''} · Balance ${formatCoins(fresh.balance)}`,
-    ].join('\n'),
+      cardHeading('Daily spin', '🎰'),
+      quote(`🎉 **${mdEscape(user.firstName || 'Collector')}**, the wheel chose you!`),
+      `🎡 ${wheel}`,
+      quote(`🏆 Payout: **+${formatCoins(result.reward)} coins**${boost}\n💰 Wallet balance: \`${formatCoins(fresh.balance)}\``),
+      '*Your next spin unlocks in 24 hours. Good luck next time!*',
+    ].join('\n\n'),
   };
 }
 
 /** Fiona /sips: paginated catalogue search card. */
-export async function renderSipsPanel(query, page, userId) {
+export async function renderSipsPanel(query, page, _userId) {
   const results = await searchCharacters(store, String(query ?? ''), 500);
-  const perPage = 8;
+  const perPage = 10;
   const pages = Math.max(1, Math.ceil(results.length / perPage));
   const p = Math.min(Math.max(0, Math.floor(page) || 0), pages - 1);
   const slice = results.slice(p * perPage, p * perPage + perPage);
-  const owned = new Map();
-  if (userId) {
-    for (const c of await store.cardsByUser(userId)) {
-      owned.set(c.characterId, (owned.get(c.characterId) ?? 0) + 1);
-    }
-  }
   const text = sipsRich({
     query,
     results: results.length,
     slice: slice.map((ch) => {
       const rarity = RARITY_BY_KEY[ch.rarity];
-      return {
-        art: ch.art,
-        name: ch.name,
-        series: ch.series,
-        rarityEmoji: rarity?.emoji ?? '',
-        rarityLabel: rarity?.label ?? ch.rarity,
-        owned: owned.get(ch.id) ?? 0,
-      };
+      return { id: ch.id, name: ch.name, series: ch.series, rarityEmoji: rarity?.emoji ?? '' };
     }),
     page: p,
     pages,
@@ -494,10 +504,9 @@ export async function renderSipsPanel(query, page, userId) {
   const enc = encodeURIComponent(String(query).slice(0, 40));
   const rows = [];
   const nav = [];
-  if (p > 0) nav.push({ text: '⬅️ Prev', callback_data: `sips:p:${p - 1}:${enc}` });
-  if (p < pages - 1) nav.push({ text: 'Next ➡️', callback_data: `sips:p:${p + 1}:${enc}`, style: 'primary' });
+  if (p > 0) nav.push({ text: '⬅️ Back', callback_data: `sips:p:${p - 1}:${enc}` });
+  if (p < pages - 1) nav.push({ text: '➡️ Next', callback_data: `sips:p:${p + 1}:${enc}` });
   if (nav.length) rows.push(nav);
-  rows.push([{ text: '🏠 Home', callback_data: 'nav:home' }]);
   return { text, keyboard: { inline_keyboard: rows } };
 }
 export async function deleteRarityCharacters(rarityKey) {
@@ -531,4 +540,39 @@ export async function performXfer(xid) {
   log.at = now();
   await store.metaSet(`xfer:${xid}`, JSON.stringify(log));
   return { ok: true, moved, log };
+}
+
+/**
+ * Fiona's pinned list. The owner gets an Unpin button per character; other
+ * collectors get the list without buttons.
+ */
+export async function renderPinnedPanel(target, isOwner) {
+  const ids = await pinnedOf(store, target.id);
+  const entries = [];
+  for (const cid of ids) {
+    const ch = await store.getCharacter(cid);
+    if (ch) entries.push({ id: cid, name: ch.name, rarity: ch.rarity });
+  }
+  if (!entries.length) return { text: pinnedEmptyRich(), keyboard: undefined };
+  const title = isOwner ? 'Your pinned characters' : `${target.firstName || 'Collector'}'s pinned characters`;
+  return {
+    text: pinnedRich(title, entries, PIN_CAP),
+    keyboard: isOwner ? pinnedKeyboard(target.id, entries) : undefined,
+  };
+}
+
+/**
+ * Fiona's /gift step one: remember the pending gift and show the preview with
+ * Confirm and Cancel. Nothing moves until the owner taps Confirm.
+ */
+export async function showGiftPreview(chatId, from, target, cardId) {
+  if (target.id === from.id) return { status: 'self' };
+  const card = await store.getCard(cardId);
+  if (!card || card.userId !== from.id) return { status: 'not_owned' };
+  if (card.locked) return { status: 'locked' };
+  const character = await store.getCharacter(card.characterId);
+  if (!character) return { status: 'not_found' };
+  await store.setState({ userId: from.id, chatId, action: `giftok:${cardId}:${target.id}`, data: '', expiresAt: now() + 3600 });
+  await sendCharacterPhoto(chatId, character, giftPreviewCaption(character.name), giftPreviewKeyboard());
+  return { status: 'ok' };
 }
